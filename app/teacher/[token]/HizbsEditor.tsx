@@ -364,11 +364,11 @@ function TeacherReportStyles() {
       @media (max-width: 640px) {
         .st-desktop-view { display: none !important; }
         .st-mobile-view { display: block !important; }
+        .st-mobile-view.st-cards-list { display: flex !important; }
         .st-rpt-head { padding: 12px 14px; }
       }
 
       .st-cards-list {
-        display: flex;
         flex-direction: column;
       }
       .st-stu-card {
@@ -843,20 +843,20 @@ export function TeacherPortalClient({
     return [...rows].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
   }, [rows]);
 
-  if (sel != null) {
-    const student = rows.find((r) => r.id === sel);
-    if (!student) {
-      setSel(null);
-      return null;
-    }
+  const selectedStudent = sel == null ? null : rows.find((row) => row.id === sel) || null;
+  useEffect(() => {
+    if (sel != null && !selectedStudent) setSel(null);
+  }, [sel, selectedStudent]);
+
+  if (selectedStudent) {
     return (
       <StudentDetail
         token={token}
-        student={student}
+        student={selectedStudent}
         circleName={circleName}
         waTemplate={waTemplate}
         onBack={() => setSel(null)}
-        onSaved={(newHizbs, newStatus) => handleStudentSaved(student.id, newHizbs, newStatus)}
+        onSaved={(newHizbs, newStatus) => handleStudentSaved(selectedStudent.id, newHizbs, newStatus)}
       />
     );
   }
