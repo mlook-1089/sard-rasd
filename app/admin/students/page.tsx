@@ -29,6 +29,7 @@ type SortKey = 'name' | 'level' | 'circleName' | 'committeeName' | 'hizbs' | 'st
 
 type ConfirmAction =
   | { kind: 'delete'; student: Row }
+  | { kind: 'bulk-delete'; studentIds: number[]; count: number }
   | { kind: 'bulk-password'; mode: 'numeric' | 'strong'; studentIds: number[]; count: number }
   | { kind: 'bulk-hizbs-lock'; locked: boolean; studentIds: number[]; count: number };
 
@@ -230,6 +231,17 @@ export default function StudentsPage() {
         await fetch(`/api/students/${confirmAction.student.id}`, { method: 'DELETE' });
         setConfirmAction(null);
         await load();
+      } else if (confirmAction.kind === 'bulk-delete') {
+        const res = await fetch('/api/students/bulk-delete', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ studentIds: confirmAction.studentIds })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'تعذر حذف الطلاب المحددين');
+        setConfirmAction(null);
+        setSelectedIds(new Set());
+        await load();
       } else if (confirmAction.kind === 'bulk-password') {
         const res = await fetch('/api/students/bulk-password', {
           method: 'POST',
@@ -369,6 +381,17 @@ export default function StudentsPage() {
                   })}
                 >
                   كلمات مرور قوية
+                </button>
+                <button
+                  type="button"
+                  className="u-btn u-btn-bad sm"
+                  onClick={() => setConfirmAction({
+                    kind: 'bulk-delete',
+                    studentIds: selectedRows.map((row) => row.id),
+                    count: selectedRows.length
+                  })}
+                >
+                  حذف المحددين
                 </button>
                 <button type="button" className="u-btn u-btn-g sm" onClick={() => setSelectedIds(new Set())}>
                   إلغاء التحديد
@@ -583,10 +606,19 @@ function ConfirmModal({
   }, [busy, onCancel]);
 
   const isDelete = action.kind === 'delete';
+  const isBulkDelete = action.kind === 'bulk-delete';
   const isBulkLock = action.kind === 'bulk-hizbs-lock';
-  const title = isDelete ? 'تأكيد حذف الطالب' : isBulkLock ? (action.locked ? 'قفل أحزاب الطلاب المحددين' : 'فتح قفل الطلاب المحددين') : 'تأكيد توليد كلمات المرور';
+  const title = isDelete
+    ? 'تأكيد حذف الطالب'
+    : isBulkDelete
+      ? 'تأكيد حذف الطلاب المحددين'
+      : isBulkLock
+        ? (action.locked ? 'قفل أحزاب الطلاب المحددين' : 'فتح قفل الطلاب المحددين')
+        : 'تأكيد توليد كلمات المرور';
   const desc = isDelete
     ? `هل أنت متأكد من حذف الطالب "${action.student.name}"؟`
+    : isBulkDelete
+      ? `سيتم حذف ${action.count} طالب محدد وجميع بياناتهم المرتبطة نهائياً. لا يمكن التراجع عن هذا الإجراء.`
     : isBulkLock
       ? action.locked
         ? `سيُمنع المعلمون من تعديل أحزاب ${action.count} طالب محدد. يمكن فتح القفل لاحقاً.`
@@ -619,7 +651,7 @@ function ConfirmModal({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`u-btn ${isDelete ? 'u-btn-bad' : isBulkLock && action.locked ? 'u-btn-s' : 'u-btn-p'}`}
+            className={`u-btn ${isDelete || isBulkDelete ? 'u-btn-bad' : isBulkLock && action.locked ? 'u-btn-s' : 'u-btn-p'}`}
           >
             {busy ? 'جاري الحفظ...' : 'تأكيد'}
           </button>
