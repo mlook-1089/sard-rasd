@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import BrandLogo, { announceBrandLogoChange } from '@/components/BrandLogo';
+import type { LevelGroup } from '@/lib/levelGroups';
 
 export default function SettingsPage() {
   const [s, setS] = useState<any | null>(null);
@@ -11,10 +12,23 @@ export default function SettingsPage() {
   const [savingField, setSavingField] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [msg, setMsg] = useState<null | { ok: boolean; text: string }>(null);
+  const [levelGroups, setLevelGroups] = useState<LevelGroup[]>([]);
+  const [studentLevels, setStudentLevels] = useState<string[]>([]);
 
   async function load() {
-    const d = await fetch('/api/settings').then((r) => r.json());
+    const [d, studentsData] = await Promise.all([
+      fetch('/api/settings').then((r) => r.json()),
+      fetch('/api/students').then((r) => r.json()).catch(() => ({ rows: [] }))
+    ]);
     setS(d.settings);
+    setLevelGroups(Array.isArray(d.settings?.levelGroups) ? d.settings.levelGroups : []);
+    const savedGroupLevels = (Array.isArray(d.settings?.levelGroups) ? d.settings.levelGroups : [])
+      .flatMap((group: LevelGroup) => group.levels || []);
+    const levels = Array.from(new Set<string>([
+      ...(studentsData.rows || []).map((row: any) => String(row.level || '').trim()).filter(Boolean),
+      ...savedGroupLevels
+    ])).sort((a, b) => a.localeCompare(b, 'ar'));
+    setStudentLevels(levels);
   }
   useEffect(() => { load(); }, []);
 
@@ -96,6 +110,21 @@ export default function SettingsPage() {
     } finally {
       setUploadingLogo(false);
     }
+  }
+
+  function updateLevelGroup(index: number, patch: Partial<LevelGroup>) {
+    setLevelGroups((current) => current.map((group, i) => i === index ? { ...group, ...patch } : group));
+  }
+
+  function toggleGroupLevel(groupIndex: number, level: string) {
+    setLevelGroups((current) => current.map((group, index) => {
+      const withoutLevel = group.levels.filter((item) => item !== level);
+      if (index !== groupIndex) return { ...group, levels: withoutLevel };
+      return {
+        ...group,
+        levels: group.levels.includes(level) ? withoutLevel : [...withoutLevel, level]
+      };
+    }));
   }
 
   if (!s) return <div className="u-page"><div className="u-empty">...جاري التحميل</div></div>;
@@ -192,6 +221,85 @@ export default function SettingsPage() {
             <input id="set-stuckSessionMinutes" type="number" min={0} step={1} defaultValue={s.stuckSessionMinutes} onBlur={(e) => handleNumericBlur('stuckSessionMinutes', e)} className="u-input" />
           </div>
         </div>
+      </Section>
+
+      <Section title="تجميع مستويات الطلاب">
+        <div className="u-note brand" style={{ marginBottom: 12 }}>
+          اجمع المستويات التفصيلية تحت فئة واحدة للترتيب ولوحة الشرف. مثال: «نجيب 1، نجيب 2، نجيب 3» ← «النجباء». المستوى الأصلي للطالب لن يتغير.
+        </div>
+
+        {studentLevels.length === 0 ? (
+          <div className="u-empty" style={{ margin: 0 }}>لا توجد مستويات مسجلة لدى الطلاب بعد</div>
+        ) : (
+          <div style={{ display: 'grid', gap: 12 }}>
+            {levelGroups.map((group, groupIndex) => (
+              <div key={groupIndex} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 12, background: 'var(--card2)' }}>
+                <div className="u-row" style={{ gap: 8, alignItems: 'flex-end', marginBottom: 10 }}>
+                  <div className="u-field" style={{ flex: 1, margin: 0 }}>
+                    <label htmlFor={`level-group-${groupIndex}`}>اسم الفئة المجمّعة</label>
+                    <input
+                      id={`level-group-${groupIndex}`}
+                      value={group.name}
+                      onChange={(event) => updateLevelGroup(groupIndex, { name: event.target.value })}
+                      placeholder="مثال: النجباء"
+                      className="u-input"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="u-btn u-btn-bad sm"
+                    onClick={() => setLevelGroups((current) => current.filter((_, index) => index !== groupIndex))}
+                  >
+                    حذف
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                  {studentLevels.map((level) => {
+                    const checked = group.levels.includes(level);
+                    const owner = levelGroups.findIndex((item) => item.levels.includes(level));
+                    return (
+                      <label
+                        key={level}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer',
+                          padding: '6px 9px', borderRadius: 9,
+                          border: `1px solid ${checked ? 'var(--brand)' : 'var(--line)'}`,
+                          background: checked ? 'var(--brand-soft)' : 'var(--card)', fontSize: 12.5
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleGroupLevel(groupIndex, level)}
+                          disabled={!checked && owner >= 0 && owner !== groupIndex}
+                        />
+                        {level}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            <div className="u-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="u-btn u-btn-g"
+                onClick={() => setLevelGroups((current) => [...current, { name: '', levels: [] }])}
+              >
+                + إضافة فئة
+              </button>
+              <button
+                type="button"
+                className="u-btn u-btn-p"
+                disabled={savingField}
+                onClick={() => save({ levelGroups })}
+              >
+                حفظ التجميع
+              </button>
+            </div>
+          </div>
+        )}
       </Section>
 
       <Section title="لوحة الشرف — تسميات الإحصائيات">

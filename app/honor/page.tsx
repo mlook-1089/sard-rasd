@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { students, studentHizbs, sessions, circles, settings } from '@/lib/schema';
 import { and, count, eq, isNull, or, sql } from 'drizzle-orm';
 import { getActiveProgram } from '@/lib/activeProgram';
+import { groupedLevelName } from '@/lib/levelGroups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -112,7 +113,9 @@ async function getHonorInitialData() {
     const hasDistinctLevels = studs.some((s) => Boolean(s.level && s.level.trim()));
     const byLevel = new Map<string, { id: number; name: string; memorized: number; target: number }[]>();
     for (const s of studs) {
-      const key = hasDistinctLevels ? (s.level?.trim() || 'طلاب البرنامج') : 'أوائل الطلاب';
+      const key = hasDistinctLevels
+        ? (groupedLevelName(s.level, set?.levelGroups) || 'طلاب البرنامج')
+        : 'أوائل الطلاب';
       const bucket = byLevel.get(key) ?? [];
       const mem = byId.get(s.id) ?? 0;
       const rawTgt = targetById.get(s.id) ?? 0;

@@ -1,11 +1,12 @@
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { students, studentHizbs, sessionMarks, sessions, committees } from '@/lib/schema';
+import { students, studentHizbs, sessionMarks, sessions, committees, settings } from '@/lib/schema';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import StudentActions from './StudentActions';
 import { surahName } from '@/lib/quranSurahs';
 import BrandLogo from '@/components/BrandLogo';
+import { groupedLevelName } from '@/lib/levelGroups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,6 +30,8 @@ export default async function StudentPage() {
   const studentId = session.id!;
   const [student] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
   if (!student) redirect('/student/login');
+  const [appSettings] = await db.select({ levelGroups: settings.levelGroups }).from(settings).where(eq(settings.id, 1)).limit(1);
+  const studentLevelGroup = groupedLevelName(student.level, appSettings?.levelGroups);
 
   const committee = student.committeeId
     ? (await db.select().from(committees).where(eq(committees.id, student.committeeId)).limit(1))[0]
@@ -79,7 +82,9 @@ export default async function StudentPage() {
     .map((s) => ({ id: s.id, level: s.level, m: byId.get(s.id) ?? 0 }))
     .sort((a, b) => b.m - a.m);
   const rankOverall = ranked.findIndex((r) => r.id === studentId) + 1;
-  const inLevel = ranked.filter((r) => (r.level ?? null) === (student.level ?? null));
+  const inLevel = ranked.filter((r) =>
+    groupedLevelName(r.level, appSettings?.levelGroups) === studentLevelGroup
+  );
   const rankInLevel = inLevel.findIndex((r) => r.id === studentId) + 1;
 
   return (
@@ -127,6 +132,7 @@ export default async function StudentPage() {
           <div className="big">{student.name}</div>
           <div className="meta" style={{ margin: '8px 0' }}>
             {student.level && <span>المستوى: <b>{student.level}</b></span>}
+            {studentLevelGroup && studentLevelGroup !== student.level?.trim() && <span>الفئة: <b>{studentLevelGroup}</b></span>}
             {committee && <span>اللجنة: <b>{committee.name}</b></span>}
             {student.nationalId && <span>الرقم: <b dir="ltr">{student.nationalId}</b></span>}
           </div>
@@ -145,7 +151,7 @@ export default async function StudentPage() {
           <div className="u-stat"><div className="l">الهدف</div><div className="v">{target}</div></div>
           <div className="u-stat"><div className="l">المنجز</div><div className="v" style={{ color: 'var(--ok)' }}>{memorized}</div></div>
           <div className="u-stat"><div className="l">الترتيب العام</div><div className="v" style={{ color: 'var(--gold)' }}>{rankOverall > 0 ? <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{rankOverall} / {ranked.length}</span> : '—'}</div></div>
-          <div className="u-stat"><div className="l">ترتيبك في مستواك</div><div className="v" style={{ color: 'var(--info)' }}>{rankInLevel > 0 ? <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{rankInLevel} / {inLevel.length}</span> : '—'}</div></div>
+          <div className="u-stat"><div className="l">ترتيبك في فئتك</div><div className="v" style={{ color: 'var(--info)' }}>{rankInLevel > 0 ? <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{rankInLevel} / {inLevel.length}</span> : '—'}</div></div>
         </section>
 
         <section className="u-card">

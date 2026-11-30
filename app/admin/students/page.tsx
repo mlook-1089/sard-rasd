@@ -29,8 +29,8 @@ type SortKey = 'name' | 'level' | 'circleName' | 'committeeName' | 'hizbs' | 'st
 
 type ConfirmAction =
   | { kind: 'delete'; student: Row }
-  | { kind: 'bulk-password'; mode: 'numeric' | 'strong' }
-  | { kind: 'bulk-hizbs-lock'; locked: boolean };
+  | { kind: 'bulk-password'; mode: 'numeric' | 'strong'; studentIds: number[]; count: number }
+  | { kind: 'bulk-hizbs-lock'; locked: boolean; studentIds: number[]; count: number };
 
 const STATUS_PILL: Record<string, { label: string; variant: string }> = {
   waiting_hizbs: { label: 'بانتظار الأحزاب', variant: 'warn' },
@@ -98,6 +98,7 @@ export default function StudentsPage() {
   const [pwOutput, setPwOutput] = useState<null | { id: number; name: string; password: string }[]>(null);
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 767px)');
@@ -116,7 +117,10 @@ export default function StudentsPage() {
         fetch('/api/committees', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({})),
         fetch('/api/settings', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}))
       ]);
-      setRows(r1.rows || []);
+      const nextRows: Row[] = r1.rows || [];
+      setRows(nextRows);
+      const validIds = new Set(nextRows.map((row) => row.id));
+      setSelectedIds((current) => new Set([...current].filter((id) => validIds.has(id))));
       setCircles(r2.rows || []);
       setCommittees(r3.rows || []);
       const tpl = r4?.settings?.whatsappTemplate || r4?.whatsappTemplate;
@@ -137,7 +141,6 @@ export default function StudentsPage() {
     }
     return Array.from(s).sort((a, b) => a.localeCompare(b, 'ar'));
   }, [rows]);
-  const allHizbsLocked = rows.length > 0 && rows.every((row) => row.hizbsLocked);
 
   function clearFilters() {
     setQ('');
@@ -190,6 +193,35 @@ export default function StudentsPage() {
     });
   }, [rows, q, circleFilter, committeeFilter, statusFilter, levelFilter, sortKey, sortDir]);
 
+  const selectedRows = useMemo(
+    () => rows.filter((row) => selectedIds.has(row.id)),
+    [rows, selectedIds]
+  );
+  const visibleIds = useMemo(
+    () => filteredAndSorted.map((row) => row.id),
+    [filteredAndSorted]
+  );
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+  const selectedAllLocked = selectedRows.length > 0 && selectedRows.every((row) => row.hizbsLocked);
+
+  function toggleStudent(studentId: number) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(studentId)) next.delete(studentId);
+      else next.add(studentId);
+      return next;
+    });
+  }
+
+  function toggleAllVisible() {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) visibleIds.forEach((id) => next.delete(id));
+      else visibleIds.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
   async function executeConfirmedAction() {
     if (!confirmAction || confirmBusy) return;
     setConfirmBusy(true);
@@ -202,16 +234,17 @@ export default function StudentsPage() {
         const res = await fetch('/api/students/bulk-password', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ mode: confirmAction.mode })
+          body: JSON.stringify({ mode: confirmAction.mode, studentIds: confirmAction.studentIds })
         });
         const data = await res.json().catch(() => ({}));
         setConfirmAction(null);
+        if (!res.ok) throw new Error(data.error || 'تعذر توليد كلمات المرور');
         setPwOutput(data.updated || []);
       } else if (confirmAction.kind === 'bulk-hizbs-lock') {
         const res = await fetch('/api/students/bulk-hizbs-lock', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ locked: confirmAction.locked })
+          body: JSON.stringify({ locked: confirmAction.locked, studentIds: confirmAction.studentIds })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'تعذر تحديث القفل');
@@ -285,18 +318,66 @@ export default function StudentsPage() {
               ✕ مسح الفلتر
             </button>
           </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button
-              type="button"
-              onClick={() => setConfirmAction({ kind: 'bulk-hizbs-lock', locked: !allHizbsLocked })}
-              className={`u-btn ${allHizbsLocked ? 'u-btn-g' : 'u-btn-s'} sm`}
-              style={{ height: 38 }}
-            >
-              {allHizbsLocked ? '🔓 فتح قفل أحزاب الجميع' : '🔒 قفل أحزاب جميع الطلاب'}
-            </button>
-          </div>
         </div>
       </div>
+
+      {!loading && rows.length > 0 && (
+        <div className="u-card" style={{ padding: 12 }}>
+          <div className="u-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 700, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={toggleAllVisible}
+                disabled={visibleIds.length === 0}
+              />
+              تحديد الكل الظاهر ({visibleIds.length})
+            </label>
+            <span className={`u-pill ${selectedRows.length > 0 ? 'brand' : 'mute'}`}>
+              المحدد: {selectedRows.length}
+            </span>
+            {selectedRows.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className={`u-btn ${selectedAllLocked ? 'u-btn-g' : 'u-btn-s'} sm`}
+                  onClick={() => setConfirmAction({
+                    kind: 'bulk-hizbs-lock',
+                    locked: !selectedAllLocked,
+                    studentIds: selectedRows.map((row) => row.id),
+                    count: selectedRows.length
+                  })}
+                >
+                  {selectedAllLocked ? '🔓 فتح قفل المحددين' : '🔒 قفل أحزاب المحددين'}
+                </button>
+                <button
+                  type="button"
+                  className="u-btn u-btn-g sm"
+                  onClick={() => setConfirmAction({
+                    kind: 'bulk-password', mode: 'numeric',
+                    studentIds: selectedRows.map((row) => row.id), count: selectedRows.length
+                  })}
+                >
+                  كلمات مرور قصيرة
+                </button>
+                <button
+                  type="button"
+                  className="u-btn u-btn-g sm"
+                  onClick={() => setConfirmAction({
+                    kind: 'bulk-password', mode: 'strong',
+                    studentIds: selectedRows.map((row) => row.id), count: selectedRows.length
+                  })}
+                >
+                  كلمات مرور قوية
+                </button>
+                <button type="button" className="u-btn u-btn-g sm" onClick={() => setSelectedIds(new Set())}>
+                  إلغاء التحديد
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
@@ -311,7 +392,10 @@ export default function StudentsPage() {
             return (
               <div key={r.id} className="u-card" style={{ margin: 0, padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                  <div className="font-bold" style={{ fontSize: 15 }}>{r.name}</div>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', minWidth: 0 }}>
+                    <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleStudent(r.id)} />
+                    <span className="font-bold" style={{ fontSize: 15 }}>{r.name}</span>
+                  </label>
                   <span className={`u-pill ${pill.variant}`}>{pill.label}</span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px', fontSize: 13, marginBottom: 12 }}>
@@ -345,6 +429,14 @@ export default function StudentsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-right">
+                <th className="py-2 px-2" style={{ width: 36 }}>
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleAllVisible}
+                    aria-label="تحديد كل الطلاب الظاهرين"
+                  />
+                </th>
                 <th
                   className="py-2 px-2"
                   style={{ cursor: 'pointer', userSelect: 'none' }}
@@ -399,6 +491,14 @@ export default function StudentsPage() {
                 const hasPhone = Boolean(r.parentPhone && formatSaudiPhone(r.parentPhone));
                 return (
                   <tr key={r.id} className="border-b last:border-0">
+                    <td className="py-2 px-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(r.id)}
+                        onChange={() => toggleStudent(r.id)}
+                        aria-label={`تحديد ${r.name}`}
+                      />
+                    </td>
                     <td className="py-2 px-2 font-semibold">{r.name}</td>
                     <td className="py-2 px-2"><span className="u-muted">{r.nationalId || '—'}</span></td>
                     <td className="py-2 px-2"><span className="u-muted" dir="ltr">{r.parentPhone || '—'}</span></td>
@@ -484,14 +584,14 @@ function ConfirmModal({
 
   const isDelete = action.kind === 'delete';
   const isBulkLock = action.kind === 'bulk-hizbs-lock';
-  const title = isDelete ? 'تأكيد حذف الطالب' : isBulkLock ? (action.locked ? 'قفل أحزاب جميع الطلاب' : 'فتح قفل جميع الطلاب') : 'تأكيد توليد كلمات المرور';
+  const title = isDelete ? 'تأكيد حذف الطالب' : isBulkLock ? (action.locked ? 'قفل أحزاب الطلاب المحددين' : 'فتح قفل الطلاب المحددين') : 'تأكيد توليد كلمات المرور';
   const desc = isDelete
     ? `هل أنت متأكد من حذف الطالب "${action.student.name}"؟`
     : isBulkLock
       ? action.locked
-        ? 'سيُمنع جميع المعلمين من تعديل أحزاب أي طالب. يمكن فتح القفل لاحقاً من الزر نفسه.'
-        : 'سيُسمح للمعلمين بإضافة أحزاب جديدة لجميع الطلاب.'
-      : `سيُعاد توليد كلمات مرور كل الطلاب (${action.mode === 'numeric' ? 'قصيرة' : 'قوية'}). هل تريد المتابعة؟`;
+        ? `سيُمنع المعلمون من تعديل أحزاب ${action.count} طالب محدد. يمكن فتح القفل لاحقاً.`
+        : `سيُسمح للمعلمين بإضافة أحزاب جديدة لـ ${action.count} طالب محدد.`
+      : `سيُعاد توليد كلمات مرور ${action.count} طالب محدد (${action.mode === 'numeric' ? 'قصيرة' : 'قوية'}). هل تريد المتابعة؟`;
 
   return (
     <div

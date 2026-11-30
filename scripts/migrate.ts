@@ -23,11 +23,13 @@ async function main() {
     slow_session_minutes INTEGER NOT NULL DEFAULT 5,
     stuck_session_minutes INTEGER NOT NULL DEFAULT 10,
     honor_labels JSONB NOT NULL DEFAULT '{}'::jsonb,
+    level_groups JSONB NOT NULL DEFAULT '[]'::jsonb,
     whatsapp_template TEXT NOT NULL DEFAULT '',
     admin_password_hash TEXT NOT NULL,
     reciter_password_hash TEXT NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
   )`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS level_groups JSONB NOT NULL DEFAULT '[]'::jsonb`;
 
   await sql`CREATE TABLE IF NOT EXISTS circles (
     id SERIAL PRIMARY KEY, name TEXT NOT NULL,

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { students, studentHizbs, sessionMarks, sessions, committees } from '@/lib/schema';
+import { students, studentHizbs, sessionMarks, sessions, committees, settings } from '@/lib/schema';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
+import { groupedLevelName } from '@/lib/levelGroups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,8 @@ export async function GET() {
 
   const [student] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
   if (!student) return NextResponse.json({ error: 'not found' }, { status: 404 });
+  const [appSettings] = await db.select({ levelGroups: settings.levelGroups }).from(settings).where(eq(settings.id, 1)).limit(1);
+  const studentLevelGroup = groupedLevelName(student.level, appSettings?.levelGroups);
 
   const committee = student.committeeId
     ? (await db.select().from(committees).where(eq(committees.id, student.committeeId)).limit(1))[0]
@@ -72,7 +75,9 @@ export async function GET() {
     .sort((a, b) => b.m - a.m);
   const rankOverall = ranked.findIndex((r) => r.id === studentId) + 1;
 
-  const inLevel = ranked.filter((r) => (r.level ?? null) === (student.level ?? null));
+  const inLevel = ranked.filter((r) =>
+    groupedLevelName(r.level, appSettings?.levelGroups) === studentLevelGroup
+  );
   const rankInLevel = inLevel.findIndex((r) => r.id === studentId) + 1;
 
   const sessionsOut = rawSessions.map((s) => ({
@@ -94,6 +99,7 @@ export async function GET() {
       id: student.id,
       name: student.name,
       level: student.level,
+      levelGroup: studentLevelGroup,
       nationalId: student.nationalId,
       committeeName: committee?.name ?? null
     },

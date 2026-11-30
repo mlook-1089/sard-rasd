@@ -15,7 +15,13 @@ export async function POST(req: Request) {
   const gen = mode === 'strong' ? () => randomStrongPassword(10) : () => randomPassword(6);
 
   const all = await db.select({ id: students.id, name: students.name }).from(students);
-  const target = studentIds && studentIds.length > 0 ? all.filter((s) => studentIds.includes(s.id)) : all;
+  const cleanIds = Array.isArray(studentIds)
+    ? Array.from(new Set(studentIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)))
+    : null;
+  if (cleanIds && cleanIds.length === 0) {
+    return NextResponse.json({ error: 'حدد طالباً واحداً على الأقل' }, { status: 400 });
+  }
+  const target = cleanIds ? all.filter((s) => cleanIds.includes(s.id)) : all;
 
   const out: Array<{ id: number; name: string; password: string }> = [];
   for (const s of target) {

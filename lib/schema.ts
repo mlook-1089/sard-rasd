@@ -33,6 +33,7 @@ export const settings = pgTable('settings', {
     completion: 'نسبة الإنجاز',
     sessions: 'جلسات التسميع'
   }),
+  levelGroups: jsonb('level_groups').$type<Array<{ name: string; levels: string[] }>>().default([]).notNull(),
   whatsappTemplate: text('whatsapp_template').default(
     'السلام عليكم ورحمة الله\nتقرير الطالب {name}\nالمنجز: {memorized} / {hizbs}\nالأخطاء: {errors} | التنبيهات: {alerts}\nنسبة الإنجاز: {completion}%'
   ).notNull(),

@@ -4,6 +4,7 @@ import { settings } from '@/lib/schema';
 import { eq } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
 import { hash, passwordCollides } from '@/lib/auth';
+import { normalizeLevelGroups } from '@/lib/levelGroups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,16 @@ export async function PATCH(req: Request) {
     'honorLabels', 'whatsappTemplate'
   ] as const) {
     if (f in b) patch[f] = b[f];
+  }
+  if ('levelGroups' in b) {
+    if (!Array.isArray(b.levelGroups)) {
+      return NextResponse.json({ error: 'صيغة مجموعات المستويات غير صحيحة' }, { status: 400 });
+    }
+    const groups = normalizeLevelGroups(b.levelGroups);
+    if (groups.length > 50 || groups.some((group) => group.name.length > 80 || group.levels.length > 100)) {
+      return NextResponse.json({ error: 'تجاوزت مجموعات المستويات الحد المسموح' }, { status: 400 });
+    }
+    patch.levelGroups = groups;
   }
   // Numeric fields: clamp to non-negative integers via Math.max(0, Math.floor(Number(val) || 0)).
   for (const f of [
