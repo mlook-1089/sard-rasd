@@ -11,11 +11,12 @@ export const dynamic = 'force-dynamic';
 type PreviewRow = {
   rowNumber: number;
   name: string;
+  juzs: number[];
   hizbs: number[];
   status: 'matched' | 'not_found' | 'ambiguous' | 'invalid' | 'duplicate';
   message: string;
   studentId?: number;
-  currentMandatory?: number[];
+  currentMandatoryJuzs?: number[];
 };
 
 function normalizeArabicDigits(value: string): string {
@@ -63,6 +64,39 @@ function parseHizbs(raw: string): { hizbs: number[]; error?: string } {
   return { hizbs: Array.from(values).sort((a, b) => a - b) };
 }
 
+function parseJuzs(raw: string): { juzs: number[]; error?: string } {
+  const cleaned = normalizeArabicDigits(raw)
+    .replace(/الأجزاء|الاجزاء|الجزء|جزء/g, ' ')
+    .replace(/إلى|الى/g, '-')
+    .replace(/[\[\]"']/g, ' ')
+    .replace(/[،,؛;]/g, ' ')
+    .trim();
+  if (!cleaned) return { juzs: [], error: 'خانة الأجزاء فارغة' };
+
+  const values = new Set<number>();
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    const match = token.match(/^(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?$/);
+    if (!match) return { juzs: [], error: `صيغة غير مفهومة: ${token}` };
+    const start = Number(match[1]);
+    const end = match[2] ? Number(match[2]) : start;
+    if (start < 1 || start > 30 || end < 1 || end > 30) {
+      return { juzs: [], error: 'أرقام الأجزاء يجب أن تكون من 1 إلى 30' };
+    }
+    if (end < start) return { juzs: [], error: `النطاق ${token} معكوس` };
+    for (let n = start; n <= end; n++) values.add(n);
+  }
+  return { juzs: Array.from(values).sort((a, b) => a - b) };
+}
+
+function juzsToHizbs(juzs: number[]): number[] {
+  return juzs.flatMap((juz) => [juz * 2 - 1, juz * 2]);
+}
+
+function hizbsToJuzs(hizbs: number[]): number[] {
+  return Array.from(new Set(hizbs.map((hizb) => Math.ceil(hizb / 2)))).sort((a, b) => a - b);
+}
+
 async function readRows(req: Request): Promise<string[][]> {
   const contentType = (req.headers.get('content-type') || '').toLowerCase();
   let buffer: ArrayBuffer;
@@ -83,9 +117,11 @@ async function buildPreview(rows: string[][]): Promise<PreviewRow[]> {
   if (rows.length < 2) throw new Error('الملف فارغ أو لا يحتوي على بيانات');
   const headers = rows[0].map((h) => normalizeName(String(h || '')));
   const nameIndex = headers.findIndex((h) => h.includes('اسم') && (h.includes('طالب') || h === 'الاسم'));
+  const juzsIndex = headers.findIndex((h) => h.includes('جزء') || h.includes('اجزاء'));
   const hizbsIndex = headers.findIndex((h) => h.includes('حزب') || h.includes('احزاب'));
+  const selectionIndex = juzsIndex !== -1 ? juzsIndex : hizbsIndex;
   if (nameIndex === -1) throw new Error('عمود «اسم الطالب» مفقود');
-  if (hizbsIndex === -1) throw new Error('عمود «الأحزاب الإجبارية» مفقود');
+  if (selectionIndex === -1) throw new Error('عمود «الأجزاء» مفقود');
 
   const [allStudents, allHizbs] = await Promise.all([
     db.select({ id: students.id, name: students.name }).from(students),
@@ -110,41 +146,44 @@ async function buildPreview(rows: string[][]): Promise<PreviewRow[]> {
   const preview: PreviewRow[] = [];
   for (let i = 1; i < rows.length; i++) {
     const name = String(rows[i][nameIndex] || '').trim();
-    const rawHizbs = String(rows[i][hizbsIndex] || '').trim();
-    if (!name && !rawHizbs) continue;
+    const rawSelection = String(rows[i][selectionIndex] || '').trim();
+    if (!name && !rawSelection) continue;
     const key = normalizeName(name);
     if (!name) {
-      preview.push({ rowNumber: i + 1, name: `الصف ${i + 1}`, hizbs: [], status: 'invalid', message: 'اسم الطالب فارغ' });
+      preview.push({ rowNumber: i + 1, name: `الصف ${i + 1}`, juzs: [], hizbs: [], status: 'invalid', message: 'اسم الطالب فارغ' });
       continue;
     }
     if (seen.has(key)) {
-      preview.push({ rowNumber: i + 1, name, hizbs: [], status: 'duplicate', message: 'اسم مكرر داخل الملف' });
+      preview.push({ rowNumber: i + 1, name, juzs: [], hizbs: [], status: 'duplicate', message: 'اسم مكرر داخل الملف' });
       continue;
     }
     seen.add(key);
-    const parsed = parseHizbs(rawHizbs);
+    const parsed = juzsIndex !== -1 ? parseJuzs(rawSelection) : parseHizbs(rawSelection);
     if (parsed.error) {
-      preview.push({ rowNumber: i + 1, name, hizbs: [], status: 'invalid', message: parsed.error });
+      preview.push({ rowNumber: i + 1, name, juzs: [], hizbs: [], status: 'invalid', message: parsed.error });
       continue;
     }
+    const juzs = 'juzs' in parsed ? parsed.juzs : hizbsToJuzs(parsed.hizbs);
+    const hizbs = 'juzs' in parsed ? juzsToHizbs(parsed.juzs) : parsed.hizbs;
     const matches = studentsByName.get(key) || [];
     if (matches.length === 0) {
-      preview.push({ rowNumber: i + 1, name, hizbs: parsed.hizbs, status: 'not_found', message: 'الاسم غير موجود في المنصة' });
+      preview.push({ rowNumber: i + 1, name, juzs, hizbs, status: 'not_found', message: 'الاسم غير موجود في المنصة' });
       continue;
     }
     if (matches.length > 1) {
-      preview.push({ rowNumber: i + 1, name, hizbs: parsed.hizbs, status: 'ambiguous', message: 'يوجد أكثر من طالب بهذا الاسم' });
+      preview.push({ rowNumber: i + 1, name, juzs, hizbs, status: 'ambiguous', message: 'يوجد أكثر من طالب بهذا الاسم' });
       continue;
     }
     const student = matches[0];
     preview.push({
       rowNumber: i + 1,
       name: student.name,
-      hizbs: parsed.hizbs,
+      juzs,
+      hizbs,
       status: 'matched',
       message: 'جاهز للاعتماد',
       studentId: student.id,
-      currentMandatory: (mandatoryByStudent.get(student.id) || []).sort((a, b) => a - b)
+      currentMandatoryJuzs: hizbsToJuzs(mandatoryByStudent.get(student.id) || [])
     });
   }
   if (preview.length === 0) throw new Error('لم يتم العثور على صفوف بيانات في الملف');
@@ -167,7 +206,7 @@ export async function POST(req: Request) {
           total: preview.length,
           matched: matched.length,
           issues: preview.length - matched.length,
-          hizbs: matched.reduce((sum, row) => sum + row.hizbs.length, 0)
+          juzs: matched.reduce((sum, row) => sum + row.juzs.length, 0)
         }
       });
     }
@@ -205,7 +244,7 @@ export async function POST(req: Request) {
       applied,
       skipped: preview.length - matched.length,
       rows: preview,
-      message: `تم تثبيت الأحزاب الإجبارية لـ ${applied} طالب`
+      message: `تم تثبيت الأجزاء المسجلة في الاختبار المركزي لـ ${applied} طالب`
     });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || 'تعذر قراءة ملف Excel' }, { status: 400 });

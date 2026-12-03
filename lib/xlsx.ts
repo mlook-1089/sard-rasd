@@ -31,6 +31,8 @@ export function xlsxResponse(filename: string, sheets: SheetSpec[]): Response {
     'سجل-الرصد.xlsx': 'sessions-report.xlsx',
     'قالب-الطلاب.xlsx': 'students-template.xlsx',
     'قالب-الأحزاب-الإجبارية.xlsx': 'mandatory-hizbs-template.xlsx',
+    'قالب-الأجزاء-الإجبارية.xlsx': 'mandatory-juzs-template.xlsx',
+    'قالب-الأجزاء-المسجلة-في-الاختبار-المركزي.xlsx': 'central-exam-juzs-template.xlsx',
     'قالب-الحلقات.xlsx': 'circles-template.xlsx',
     'قالب-اللجان.xlsx': 'committees-template.xlsx'
   };

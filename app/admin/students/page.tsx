@@ -837,7 +837,7 @@ function EditModal({
           <label className={`admin-hizbs-lock${hizbsLocked ? ' on' : ''}`} style={{ marginTop: 12 }}>
             <input type="checkbox" checked={hizbsLocked} onChange={(e) => setHizbsLocked(e.target.checked)} />
             <span className="admin-hizbs-lock-icon" aria-hidden="true">{hizbsLocked ? '🔒' : '🔓'}</span>
-            <span><b>قفل تعديل الأحزاب على المعلم</b><small>{hizbsLocked ? 'المعلم يرى العدد فقط ولا يستطيع فتح شبكة الأحزاب.' : 'المعلم يستطيع تعديل الأحزاب غير الإجبارية.'}</small></span>
+            <span><b>قفل تعديل الأحزاب على المعلم</b><small>{hizbsLocked ? 'المعلم يرى العدد فقط ولا يستطيع فتح شبكة الأحزاب.' : 'المعلم يستطيع تعديل الأحزاب غير المسجلة في الاختبار المركزي.'}</small></span>
             <i aria-hidden="true" />
           </label>
 

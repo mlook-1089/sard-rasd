@@ -81,7 +81,7 @@ export async function PUT(
   const missingMandatory = mandatoryHizbs.filter((n) => !hizbs.includes(n));
   if (missingMandatory.length > 0) {
     return NextResponse.json(
-      { error: 'لا يمكن حذف الأحزاب الإجبارية المحددة من الإدارة.' },
+      { error: 'لا يمكن حذف الأجزاء المسجلة في الاختبار المركزي.' },
       { status: 409 }
     );
   }

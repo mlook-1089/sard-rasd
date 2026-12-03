@@ -13,7 +13,7 @@ export default function NewStudentPage() {
       <div className="u-seg" style={{ marginBottom: 12 }}>
         <button onClick={() => setMode('single')} className={mode === 'single' ? 'on' : ''}>إضافة فردية</button>
         <button onClick={() => setMode('import')} className={mode === 'import' ? 'on' : ''}>استيراد من إكسل</button>
-        <button onClick={() => setMode('mandatory')} className={mode === 'mandatory' ? 'on' : ''}>الأحزاب الإجبارية</button>
+        <button onClick={() => setMode('mandatory')} className={mode === 'mandatory' ? 'on' : ''}>الأجزاء المسجلة في الاختبار المركزي</button>
       </div>
 
       {mode === 'single' ? <SingleForm circles={circles} /> : mode === 'import' ? <ImportForm /> : <MandatoryHizbsImport />}
@@ -24,15 +24,16 @@ export default function NewStudentPage() {
 type MandatoryPreviewRow = {
   rowNumber: number;
   name: string;
+  juzs: number[];
   hizbs: number[];
   status: 'matched' | 'not_found' | 'ambiguous' | 'invalid' | 'duplicate';
   message: string;
-  currentMandatory?: number[];
+  currentMandatoryJuzs?: number[];
 };
 
 type MandatoryPreview = {
   rows: MandatoryPreviewRow[];
-  summary: { total: number; matched: number; issues: number; hizbs: number };
+  summary: { total: number; matched: number; issues: number; juzs: number };
 };
 
 function MandatoryHizbsImport() {
@@ -76,28 +77,18 @@ function MandatoryHizbsImport() {
 
   async function downloadTemplate() {
     const XLSX = await import('xlsx');
-    const ws = XLSX.utils.aoa_to_sheet([['اسم الطالب', 'الأحزاب الإجبارية']]);
+    const ws = XLSX.utils.aoa_to_sheet([['إسم الطالب', 'الأجزاء']]);
     (ws as any)['!views'] = [{ RTL: true }];
-    (ws as any)['!cols'] = [{ wch: 32 }, { wch: 34 }];
+    (ws as any)['!cols'] = [{ wch: 32 }, { wch: 58 }];
     (ws as any)['!autofilter'] = { ref: 'A1:B1' };
-    const help = XLSX.utils.aoa_to_sheet([
-      ['تعليمات التعبئة'],
-      ['1', 'اكتب اسم الطالب كما هو مسجل في المنصة.'],
-      ['2', 'يمكن كتابة الأحزاب: 1، 2، 3 أو كنطاق: 1-5، 8، 10-12.'],
-      ['3', 'يعرض النظام معاينة كاملة قبل الاعتماد.'],
-      ['مثال', 'محمد أحمد | 1-5، 8، 10-12']
-    ]);
-    (help as any)['!views'] = [{ RTL: true }];
-    (help as any)['!cols'] = [{ wch: 16 }, { wch: 70 }];
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'الأحزاب الإجبارية');
-    XLSX.utils.book_append_sheet(wb, help, 'التعليمات');
+    XLSX.utils.book_append_sheet(wb, ws, 'Worksheet');
     const buffer: ArrayBuffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'قالب-الأحزاب-الإجبارية.xlsx';
+    a.download = 'قالب-الأجزاء-المسجلة-في-الاختبار-المركزي.xlsx';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -118,8 +109,8 @@ function MandatoryHizbsImport() {
         </div>
         <div>
           <span className="u-pill gold">سياسة مقفلة</span>
-          <h2>تثبيت الأحزاب الإجبارية</h2>
-          <p>ارفع ملفًا واحدًا لكل الطلاب. ستظهر مقفلة للمعلم، ويمكنه الزيادة فقط.</p>
+          <h2>تثبيت الأجزاء المسجلة في الاختبار المركزي</h2>
+          <p>ارفع ملفًا واحدًا لكل الطلاب. ستظهر الأجزاء مقفلة للمعلم، ويمكنه الزيادة فقط.</p>
         </div>
       </div>
 
@@ -133,7 +124,7 @@ function MandatoryHizbsImport() {
         <div className="mandatory-template-row">
           <div>
             <div className="u-name">قالب جاهز ومبسّط</div>
-            <div className="u-muted">عمودان فقط: اسم الطالب، والأحزاب الإجبارية.</div>
+            <div className="u-muted">عمودان فقط: إسم الطالب، والأجزاء بصيغة مثل ["29","30"].</div>
           </div>
           <button type="button" onClick={downloadTemplate} className="u-btn u-btn-s">
             <span aria-hidden="true">↓</span> تنزيل قالب Excel
@@ -162,7 +153,7 @@ function MandatoryHizbsImport() {
         {done && (
           <div className="mandatory-success" role="status">
             <div className="mandatory-success-mark">✓</div>
-            <div><h3>تم التثبيت بنجاح</h3><p>ثُبّتت الأحزاب الإجبارية لـ <b>{done.applied}</b> طالب{done.skipped > 0 ? `، وتم تجاوز ${done.skipped} صف يحتاج مراجعة.` : '.'}</p></div>
+            <div><h3>تم التثبيت بنجاح</h3><p>ثُبّتت الأجزاء المسجلة في الاختبار المركزي لـ <b>{done.applied}</b> طالب{done.skipped > 0 ? `، وتم تجاوز ${done.skipped} صف يحتاج مراجعة.` : '.'}</p></div>
             <button type="button" className="u-btn u-btn-g sm" onClick={() => chooseFile(null)}>رفع ملف آخر</button>
           </div>
         )}
@@ -175,18 +166,18 @@ function MandatoryHizbsImport() {
             <div><span>صفوف الملف</span><b>{preview.summary.total}</b></div>
             <div className="ok"><span>مطابق وجاهز</span><b>{preview.summary.matched}</b></div>
             <div className={preview.summary.issues ? 'warn' : 'ok'}><span>يحتاج مراجعة</span><b>{preview.summary.issues}</b></div>
-            <div className="gold"><span>إجمالي الأحزاب</span><b>{preview.summary.hizbs}</b></div>
+            <div className="gold"><span>إجمالي الأجزاء</span><b>{preview.summary.juzs}</b></div>
           </div>
 
           <div className="th-rpt-table-wrap mandatory-preview-table mobile-card-table">
             <table className="th-rpt-table">
-              <thead><tr><th>الطالب</th><th>الأحزاب الإجبارية</th><th>الحالة</th><th>الملاحظة</th></tr></thead>
+              <thead><tr><th>الطالب</th><th>الأجزاء المسجلة في الاختبار المركزي</th><th>الحالة</th><th>الملاحظة</th></tr></thead>
               <tbody>{preview.rows.map((row) => (
                 <tr key={row.rowNumber}>
                   <td data-label="الطالب" className="mobile-card-title"><b>{row.name}</b><small>صف {row.rowNumber}</small></td>
-                  <td data-label="الأحزاب"><span className="mandatory-hizb-list">{row.hizbs.length ? row.hizbs.join('، ') : '—'}</span></td>
+                  <td data-label="الأجزاء"><span className="mandatory-hizb-list">{row.juzs.length ? row.juzs.join('، ') : '—'}</span></td>
                   <td data-label="الحالة"><span className={`u-pill ${row.status === 'matched' ? 'ok' : 'warn'}`}>{statusLabel[row.status]}</span></td>
-                  <td data-label="الملاحظة" data-wide="true">{row.status === 'matched' && row.currentMandatory?.length ? `سيستبدل الإلزامي الحالي (${row.currentMandatory.length})` : row.message}</td>
+                  <td data-label="الملاحظة" data-wide="true">{row.status === 'matched' && row.currentMandatoryJuzs?.length ? `سيستبدل المسجَّل الحالي (${row.currentMandatoryJuzs.length})` : row.message}</td>
                 </tr>
               ))}</tbody>
             </table>

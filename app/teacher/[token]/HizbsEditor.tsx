@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { JUZ_PRESETS, hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
 
+export type TeacherAttendance = 'present' | 'absent' | 'unset';
+
 export type TeacherStudentRow = {
   id: number;
   name: string;
@@ -21,6 +23,7 @@ export type TeacherStudentRow = {
   completion: number;
   avgScore: number;
   scoredCount: number;
+  attendance: TeacherAttendance;
 };
 
 // Color tier based on the average score (aligned with the grading threshold pass=60)
@@ -730,7 +733,7 @@ export default function HizbsEditor({
               </div>
               {mandatoryJuzs.length > 0 && (
                 <p className="u-muted" style={{ margin: '0 0 10px', fontSize: 11.5 }}>
-                  🔒 الأجزاء المقفلة تتضمن أحزاباً إلزامية حددتها الإدارة.
+                  🔒 الأجزاء المقفلة مسجلة في الاختبار المركزي، ولا يمكن إلغاؤها.
                 </p>
               )}
               <div className="th-hizb-grid">
@@ -753,7 +756,7 @@ export default function HizbsEditor({
                       className={`th-h${stateClass}`}
                       type="button"
                       aria-pressed={on}
-                      title={isMandatory ? 'جزء يتضمن حزباً إلزامياً من الإدارة' : undefined}
+                      title={isMandatory ? 'جزء مسجل في الاختبار المركزي' : undefined}
                     >
                       {isMandatory && <span className="th-h-lock" aria-hidden="true">🔒</span>}
                       <span className="th-h-num">{n}</span>
@@ -795,22 +798,115 @@ export default function HizbsEditor({
   );
 }
 
+function AbsentButton({
+  token,
+  studentId,
+  studentName,
+  attendance,
+  hasActiveProgram,
+  onChanged,
+  variant = 'full'
+}: {
+  token: string;
+  studentId: number;
+  studentName: string;
+  attendance: TeacherAttendance;
+  hasActiveProgram: boolean;
+  onChanged: (status: TeacherAttendance) => void;
+  variant?: 'full' | 'compact';
+}) {
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const isAbsent = attendance === 'absent';
+  const isPresent = attendance === 'present';
+
+  async function toggle() {
+    if (saving || !hasActiveProgram) return;
+    const next: TeacherAttendance = isAbsent ? 'unset' : 'absent';
+    setSaving(true);
+    setErr(null);
+    const prev = attendance;
+    onChanged(next);
+    try {
+      const res = await fetch(`/api/teacher/${token}/students/${studentId}/attendance`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ status: next })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onChanged(prev);
+        throw new Error(d.error || 'فشل الحفظ');
+      }
+    } catch (e: any) {
+      setErr(e?.message || 'فشل الحفظ');
+      setTimeout(() => setErr(null), 3000);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const title = !hasActiveProgram
+    ? 'لا يوجد برنامج نشط حالياً'
+    : isPresent
+      ? `${studentName} مسجّل حاضراً — اضغط لتعليمه غياباً إن لم يحضر`
+      : isAbsent
+        ? `${studentName} معلَّم كغائب — اضغط للتراجع`
+        : `تعليم ${studentName} غائباً في البرنامج الحالي`;
+
+  const label = isAbsent ? 'تراجع عن الغياب' : 'لن يحضر';
+  const classes = isAbsent
+    ? 'u-btn u-btn-bad'
+    : isPresent
+      ? 'u-btn u-btn-g'
+      : 'u-btn u-btn-s';
+
+  const compactClass = variant === 'compact' ? ' sm teacher-absent-btn' : '';
+
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={saving || !hasActiveProgram}
+      className={`${classes}${compactClass}`}
+      title={err || title}
+      aria-pressed={isAbsent}
+    >
+      {saving ? '...' : (
+        <>
+          <span aria-hidden="true" style={{ fontSize: 13 }}>{isAbsent ? '✓' : '✕'}</span>
+          <span>{label}</span>
+        </>
+      )}
+    </button>
+  );
+}
+
 export function TeacherPortalClient({
   token,
   circleName,
   waTemplate,
-  initialRows
+  initialRows,
+  hasActiveProgram,
+  activeProgramName
 }: {
   token: string;
   circleName: string;
   waTemplate: string;
   initialRows: TeacherStudentRow[];
+  hasActiveProgram: boolean;
+  activeProgramName: string | null;
 }) {
   const [rows, setRows] = useState<TeacherStudentRow[]>(initialRows);
 
   useEffect(() => {
     setRows(initialRows);
   }, [initialRows]);
+
+  function handleAttendanceChanged(studentId: number, status: TeacherAttendance) {
+    setRows((prev) => prev.map((r) => (r.id === studentId ? { ...r, attendance: status } : r)));
+  }
 
   function handleStudentSaved(studentId: number, newHizbs: number[], newStatus?: string) {
     setRows((prev) =>
@@ -872,12 +968,20 @@ export function TeacherPortalClient({
           <div className="st-rpt-head">
             <div>
               <div className="st-rpt-title">الطلاب</div>
-              <div className="st-rpt-sub">اضغط على اسم الطالب لعرض سجل التسميع</div>
+              <div className="st-rpt-sub">
+                اضغط على اسم الطالب لعرض سجل التسميع
+                {hasActiveProgram && activeProgramName ? ` · البرنامج الحالي: ${activeProgramName}` : ''}
+              </div>
             </div>
             <div className="st-rpt-count">
               {rows.length} {rows.length === 1 ? 'طالب' : 'طلاب'}
             </div>
           </div>
+          {!hasActiveProgram && (
+            <div className="u-note" style={{ margin: '0 14px 10px', fontSize: 12.5 }}>
+              لا يوجد برنامج نشط حالياً، لذا زر «لن يحضر» معطّل حتى يُفعِّل المدير برنامجاً.
+            </div>
+          )}
 
           <div className="st-rpt-scroll st-desktop-view">
           <table className="st-rpt-table">
@@ -893,9 +997,17 @@ export function TeacherPortalClient({
                 return (
                   <tr key={r.id}>
                     <td>
-                      <button type="button" onClick={() => setSel(r.id)} className="st-rpt-link">
-                        {r.name}
-                      </button>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                        <button type="button" onClick={() => setSel(r.id)} className="st-rpt-link">
+                          {r.name}
+                        </button>
+                        {r.attendance === 'absent' && (
+                          <span className="u-pill bad" style={{ fontSize: 10.5 }}>معلَّم غائباً</span>
+                        )}
+                        {r.attendance === 'present' && (
+                          <span className="u-pill ok" style={{ fontSize: 10.5 }}>حاضر</span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <div className="st-progress">
@@ -918,6 +1030,15 @@ export function TeacherPortalClient({
                           compact
                           onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
                         />
+                        <AbsentButton
+                          token={token}
+                          studentId={r.id}
+                          studentName={r.name}
+                          attendance={r.attendance}
+                          hasActiveProgram={hasActiveProgram}
+                          onChanged={(status) => handleAttendanceChanged(r.id, status)}
+                          variant="compact"
+                        />
                       </div>
                     </td>
                   </tr>
@@ -939,6 +1060,12 @@ export function TeacherPortalClient({
                   </div>
                   <div className="st-stu-meta">
                     <span>{r.scoredCount > 0 ? <>متوسط الدرجة <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></> : 'لم يبدأ التسميع'}</span>
+                    {r.attendance === 'absent' && (
+                      <span className="u-pill bad" style={{ fontSize: 10.5 }}>معلَّم غائباً</span>
+                    )}
+                    {r.attendance === 'present' && (
+                      <span className="u-pill ok" style={{ fontSize: 10.5 }}>حاضر</span>
+                    )}
                   </div>
                   <div className="st-stu-actions">
                     <HizbsEditor
@@ -950,6 +1077,15 @@ export function TeacherPortalClient({
                       editingLocked={r.hizbsLocked}
                       compact
                       onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
+                    />
+                    <AbsentButton
+                      token={token}
+                      studentId={r.id}
+                      studentName={r.name}
+                      attendance={r.attendance}
+                      hasActiveProgram={hasActiveProgram}
+                      onChanged={(status) => handleAttendanceChanged(r.id, status)}
+                      variant="compact"
                     />
                   </div>
                 </div>

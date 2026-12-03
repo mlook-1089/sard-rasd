@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { unstable_noStore as noStore, revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
-import { circles, students } from '@/lib/schema';
-import { eq, count } from 'drizzle-orm';
+import { circles, students, studentHizbs, sessions } from '@/lib/schema';
+import { and, eq, count, sql } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
 import { randomToken } from '@/lib/auth';
 
@@ -18,7 +18,31 @@ export async function GET() {
   const rows = await db.select().from(circles).orderBy(circles.id);
   const withCounts = await Promise.all(rows.map(async (c) => {
     const [k] = await db.select({ c: count() }).from(students).where(eq(students.circleId, c.id));
-    return { ...c, studentsCount: k?.c ?? 0 };
+    const [t] = await db
+      .select({ c: count() })
+      .from(studentHizbs)
+      .innerJoin(students, eq(students.id, studentHizbs.studentId))
+      .where(eq(students.circleId, c.id));
+    const [m] = await db
+      .select({
+        c: sql<number>`COUNT(DISTINCT CONCAT(${sessions.studentId}, '-', ${sessions.hizbNumber}))`
+      })
+      .from(sessions)
+      .innerJoin(students, eq(students.id, sessions.studentId))
+      .where(and(
+        eq(students.circleId, c.id),
+        eq(sessions.passed, true),
+        eq(sessions.cancelled, false)
+      ));
+    const totalTarget = Number(t?.c ?? 0);
+    const totalMemorized = Number(m?.c ?? 0);
+    return {
+      ...c,
+      studentsCount: k?.c ?? 0,
+      totalTarget,
+      totalMemorized,
+      completion: totalTarget > 0 ? Math.round((totalMemorized / totalTarget) * 100) : 0
+    };
   }));
   return NextResponse.json(
     { rows: withCounts },

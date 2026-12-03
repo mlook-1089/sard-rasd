@@ -1,9 +1,10 @@
 import { unstable_noStore as noStore } from 'next/cache';
 import { db } from '@/lib/db';
-import { circles, students, studentHizbs, sessions, settings } from '@/lib/schema';
-import { and, eq, sql } from 'drizzle-orm';
+import { circles, students, studentHizbs, sessions, settings, attendance } from '@/lib/schema';
+import { and, eq, sql, inArray } from 'drizzle-orm';
 import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
+import { getActiveProgram } from '@/lib/activeProgram';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,6 +52,19 @@ export default async function TeacherPortal({ params }: PageProps) {
     'السلام عليكم\nتقرير الطالب {name}\nالمنجز: {memorized} / {hizbs}\nالأخطاء: {errors} | التنبيهات: {alerts}\nنسبة الإنجاز: {completion}%';
 
   const studs = await db.select().from(students).where(eq(students.circleId, circle.id)).orderBy(students.id);
+
+  const program = await getActiveProgram();
+  const attendanceMap = new Map<number, 'present' | 'absent' | 'unset'>();
+  if (program && studs.length > 0) {
+    const studIds = studs.map((s) => s.id);
+    const attRows = await db
+      .select({ studentId: attendance.studentId, status: attendance.status })
+      .from(attendance)
+      .where(and(eq(attendance.programId, program.id), inArray(attendance.studentId, studIds)));
+    for (const row of attRows) {
+      attendanceMap.set(row.studentId, (row.status as any) || 'unset');
+    }
+  }
 
   const rows: TeacherStudentRow[] = [];
 
@@ -103,7 +117,8 @@ export default async function TeacherPortal({ params }: PageProps) {
       alerts,
       completion,
       avgScore,
-      scoredCount
+      scoredCount,
+      attendance: attendanceMap.get(s.id) || 'unset'
     });
   }
 
@@ -126,6 +141,8 @@ export default async function TeacherPortal({ params }: PageProps) {
         circleName={circle.name}
         waTemplate={waTemplate}
         initialRows={rows}
+        hasActiveProgram={!!program}
+        activeProgramName={program?.name || null}
       />
     </main>
   );

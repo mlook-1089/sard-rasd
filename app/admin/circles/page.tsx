@@ -18,6 +18,7 @@ export default function CirclesPage() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [savedId, setSavedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const [confirmModal, setConfirmModal] = useState<ConfirmAction | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -36,7 +37,6 @@ export default function CirclesPage() {
     load(true);
   }, []);
 
-  // Auto-focus confirm button & handle Escape key when confirmation modal is open
   useEffect(() => {
     if (!confirmModal) return;
     const t = setTimeout(() => {
@@ -176,10 +176,45 @@ export default function CirclesPage() {
 
   return (
     <div className="u-page">
+      <style>{`
+        .circle-row-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+        .circle-row-head { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 14px 16px; }
+        .circle-row-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .circle-row-name .cn-title { font-size: 16px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .circle-row-name .cn-count { background: var(--brand-soft); color: var(--brand-ink); font-weight: 800; font-size: 12.5px; padding: 3px 10px; border-radius: 99px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+        .circle-row-ratio { font-variant-numeric: tabular-nums; direction: ltr; font-weight: 800; font-size: 20px; color: var(--ink); white-space: nowrap; }
+        .circle-row-ratio .sep { color: var(--ink3); margin: 0 2px; font-weight: 700; }
+        .circle-row-ratio .done { color: var(--ok); }
+        .circle-row-icons { display: inline-flex; gap: 6px; align-items: center; }
+        .circle-icon-btn { width: 36px; height: 36px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--card2); border: 1px solid var(--line); color: var(--ink2); cursor: pointer; transition: background .12s, color .12s, border-color .12s, transform .08s; text-decoration: none; }
+        .circle-icon-btn:hover { background: var(--brand-soft); color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); }
+        .circle-icon-btn:active { transform: scale(0.97); }
+        .circle-icon-btn.wa:hover { background: color-mix(in srgb, var(--ok) 14%, var(--card2)); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+        .circle-icon-btn.copied { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+        .circle-row-track { height: 6px; background: var(--line); margin: 0 16px; border-radius: 99px; overflow: hidden; }
+        .circle-row-track span { display: block; height: 100%; background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 75%, var(--brand))); border-radius: inherit; }
+        .circle-row-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px 10px; flex-wrap: wrap; }
+        .circle-row-meta .m-left { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--ink2); }
+        .circle-row-meta .m-left b { color: var(--ink); font-weight: 700; }
+        .circle-row-meta .m-sep { color: var(--ink3); opacity: .55; }
+        .circle-expand-toggle { background: var(--card2); color: var(--ink2); border: 1px solid var(--line); border-radius: 10px; height: 32px; padding: 0 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+        .circle-expand-toggle:hover { color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: var(--brand-soft); }
+        .circle-expand { padding: 12px 16px 14px; border-top: 1px dashed var(--line); background: var(--card2); }
+        .circle-expand .fields-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+        .circle-expand .actions-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+        @media (max-width: 580px) {
+          .circle-row-head { grid-template-columns: 1fr auto; padding: 12px 12px 10px; gap: 8px; }
+          .circle-row-icons { grid-column: 1 / -1; justify-content: flex-start; order: 10; }
+          .circle-row-ratio { font-size: 18px; }
+          .circle-row-track { margin: 0 12px; }
+          .circle-row-meta { padding: 8px 12px 10px; }
+        }
+      `}</style>
+
       <div className="u-top" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h1>الحلقات والمعلمون</h1>
-          <div className="u-sub">إدارة حلقات المجمع وبيانات المعلمين وروابط تحديد الأحزاب</div>
+          <div className="u-sub">تتبّع إنجاز كل حلقة، وأدر روابط المعلمين</div>
         </div>
         <div className="u-actions">
           <button
@@ -261,165 +296,198 @@ export default function CirclesPage() {
             const isBusy = busyId === r.id;
             const isCopied = copiedId === r.id;
             const wa = url ? waLink(r.teacherPhone, url) : null;
+            const isExpanded = expandedId === r.id;
+            const target = Number(r.totalTarget ?? 0);
+            const memorized = Number(r.totalMemorized ?? 0);
+            const completion = target > 0 ? Math.max(0, Math.min(100, Number(r.completion ?? 0))) : 0;
+            const isComplete = target > 0 && memorized >= target;
 
             return (
-              <div key={r.id} className="u-card" style={{ marginBottom: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="u-name" style={{ fontSize: 15, fontWeight: 700 }}>{r.name}</span>
-                    <span className="u-pill brand">
-                      <span className="u-num">{r.studentsCount ?? 0}</span>
-                      <span>طلاب</span>
-                    </span>
-                    {savedId === r.id && <span className="u-pill ok">تم الحفظ ✓</span>}
+              <div key={r.id} className="circle-row-card">
+                <div className="circle-row-head">
+                  <div className="circle-row-name">
+                    <span className="cn-count">{r.studentsCount ?? 0}</span>
+                    <span className="cn-title">{r.name}</span>
+                    {savedId === r.id && <span className="u-pill ok" style={{ fontSize: 11 }}>✓ حُفظ</span>}
                   </div>
-                  {r.linkToken ? (
-                    <span className="u-pill ok">الرابط مفعل</span>
-                  ) : (
-                    <span className="u-pill mute">بدون رابط</span>
-                  )}
-                </div>
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                    gap: 10
-                  }}
-                >
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--ink2)', marginBottom: 4 }}>الحلقة</label>
-                    <input
-                      key={`name-${r.id}-${r.name}`}
-                      defaultValue={r.name}
-                      disabled={isBusy}
-                      aria-label={`اسم الحلقة ${r.name}`}
-                      onBlur={(e) => {
-                        const val = e.target.value.trim();
-                        if (val && val !== r.name) patch(r.id, { name: val });
-                      }}
-                      className="u-input"
-                      style={{ width: '100%', minWidth: 0, height: 44 }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--ink2)', marginBottom: 4 }}>المعلم</label>
-                    <input
-                      key={`teacher-${r.id}-${r.teacherName || ''}`}
-                      defaultValue={r.teacherName || ''}
-                      disabled={isBusy}
-                      placeholder="اسم المعلم"
-                      aria-label={`معلم الحلقة ${r.name}`}
-                      onBlur={(e) => {
-                        const val = e.target.value.trim();
-                        if (val !== (r.teacherName || '')) patch(r.id, { teacherName: val });
-                      }}
-                      className="u-input"
-                      style={{ width: '100%', minWidth: 0, height: 44 }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--ink2)', marginBottom: 4 }}>الجوال</label>
-                    <input
-                      key={`phone-${r.id}-${r.teacherPhone || ''}`}
-                      dir="ltr"
-                      defaultValue={r.teacherPhone || ''}
-                      disabled={isBusy}
-                      placeholder="05XXXXXXXX"
-                      aria-label={`جوال معلم الحلقة ${r.name}`}
-                      onBlur={(e) => {
-                        const val = e.target.value.trim();
-                        if (val !== (r.teacherPhone || '')) patch(r.id, { teacherPhone: val });
-                      }}
-                      className="u-input"
-                      style={{ width: '100%', minWidth: 0, height: 44 }}
-                    />
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 8,
-                    marginTop: 12,
-                    paddingTop: 12,
-                    borderTop: '1px solid var(--line)'
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div className="circle-row-icons">
+                    {wa && (
+                      <a
+                        href={wa}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="circle-icon-btn wa"
+                        title={`إرسال الرابط للمعلم ${r.teacherName || ''} عبر واتساب`}
+                        aria-label="مشاركة رابط المعلم عبر واتساب"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
+                      </a>
+                    )}
                     {url ? (
                       <>
                         <button
                           type="button"
                           onClick={() => copyUrl(r.id, url)}
-                          className={`u-btn ${isCopied ? 'u-btn-ok' : 'u-btn-g'}`}
-                          style={{ minHeight: 44, minWidth: 76, padding: '0 14px' }}
+                          className={`circle-icon-btn${isCopied ? ' copied' : ''}`}
+                          title={isCopied ? 'تم النسخ' : 'نسخ رابط المعلم'}
+                          aria-label="نسخ رابط المعلم"
                         >
-                          {isCopied ? 'تم النسخ ✓' : 'نسخ'}
+                          {isCopied ? (
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"/></svg>
+                          ) : (
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          )}
                         </button>
                         <a
                           href={`/teacher/${r.linkToken}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="u-btn u-btn-g"
-                          style={{ textDecoration: 'none', minHeight: 44, minWidth: 68, padding: '0 14px' }}
+                          className="circle-icon-btn"
+                          title="فتح بوابة المعلم"
+                          aria-label="فتح بوابة المعلم في تبويب جديد"
                         >
-                          فتح
+                          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M14 5h5v5M19 5l-8 8M10 5H5a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg>
                         </a>
-                        {wa && (
-                          <a
-                            href={wa}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="u-btn u-btn-ok"
-                            style={{ textDecoration: 'none', minHeight: 44, minWidth: 76, padding: '0 14px' }}
-                          >
-                            واتساب
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => setConfirmModal({ kind: 'regenerate', id: r.id, name: r.name })}
-                          className="u-btn u-btn-s"
-                          style={{ minHeight: 44, minWidth: 76, padding: '0 14px' }}
-                        >
-                          {isBusy ? 'جاري الحفظ...' : 'تجديد'}
-                        </button>
                       </>
                     ) : (
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => patch(r.id, { action: 'regenerate_token' })}
-                        className="u-btn u-btn-p"
-                        style={{ minHeight: 44, minWidth: 100, padding: '0 14px' }}
+                        className="u-btn u-btn-p sm"
+                        style={{ minHeight: 36, padding: '0 12px' }}
                       >
-                        {isBusy ? 'جاري الحفظ...' : 'إنشاء رابط'}
+                        {isBusy ? 'جاري...' : 'إنشاء رابط'}
                       </button>
                     )}
                   </div>
 
+                  <div className="circle-row-ratio" aria-label={`الإنجاز ${memorized} من ${target}`}>
+                    <span className={isComplete ? 'done' : ''}>{memorized}</span>
+                    <span className="sep">/</span>
+                    <span>{target}</span>
+                  </div>
+                </div>
+
+                <div className="circle-row-track" aria-hidden="true">
+                  <span style={{ width: `${completion}%` }} />
+                </div>
+
+                <div className="circle-row-meta">
+                  <div className="m-left">
+                    <span>الإنجاز <b>{completion}%</b></span>
+                    <span className="m-sep">·</span>
+                    <span>المعلم: <b>{r.teacherName || '—'}</b></span>
+                    {r.teacherPhone && (
+                      <>
+                        <span className="m-sep">·</span>
+                        <span dir="ltr">{r.teacherPhone}</span>
+                      </>
+                    )}
+                    {!r.linkToken && (
+                      <>
+                        <span className="m-sep">·</span>
+                        <span className="u-pill mute" style={{ fontSize: 11 }}>بدون رابط</span>
+                      </>
+                    )}
+                  </div>
                   <button
                     type="button"
-                    disabled={isBusy}
-                    onClick={() => setConfirmModal({ kind: 'delete', id: r.id, name: r.name })}
-                    className="u-btn u-btn-bad"
-                    style={{ minHeight: 44, minWidth: 72, padding: '0 14px' }}
+                    className="circle-expand-toggle"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedId((cur) => (cur === r.id ? null : r.id))}
                   >
-                    حذف
+                    {isExpanded ? 'إخفاء الإعدادات' : 'إدارة الحلقة'}
+                    <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
                   </button>
                 </div>
+
+                {isExpanded && (
+                  <div className="circle-expand">
+                    <div className="fields-grid">
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--ink2)', marginBottom: 4 }}>اسم الحلقة</label>
+                        <input
+                          key={`name-${r.id}-${r.name}`}
+                          defaultValue={r.name}
+                          disabled={isBusy}
+                          aria-label={`اسم الحلقة ${r.name}`}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim();
+                            if (val && val !== r.name) patch(r.id, { name: val });
+                          }}
+                          className="u-input"
+                          style={{ width: '100%', minWidth: 0, height: 42 }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--ink2)', marginBottom: 4 }}>اسم المعلم</label>
+                        <input
+                          key={`teacher-${r.id}-${r.teacherName || ''}`}
+                          defaultValue={r.teacherName || ''}
+                          disabled={isBusy}
+                          placeholder="اسم المعلم"
+                          aria-label={`معلم الحلقة ${r.name}`}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim();
+                            if (val !== (r.teacherName || '')) patch(r.id, { teacherName: val });
+                          }}
+                          className="u-input"
+                          style={{ width: '100%', minWidth: 0, height: 42 }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--ink2)', marginBottom: 4 }}>الجوال</label>
+                        <input
+                          key={`phone-${r.id}-${r.teacherPhone || ''}`}
+                          dir="ltr"
+                          defaultValue={r.teacherPhone || ''}
+                          disabled={isBusy}
+                          placeholder="05XXXXXXXX"
+                          aria-label={`جوال معلم الحلقة ${r.name}`}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim();
+                            if (val !== (r.teacherPhone || '')) patch(r.id, { teacherPhone: val });
+                          }}
+                          className="u-input"
+                          style={{ width: '100%', minWidth: 0, height: 42 }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="actions-row">
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {url && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setConfirmModal({ kind: 'regenerate', id: r.id, name: r.name })}
+                            className="u-btn u-btn-s sm"
+                            style={{ minHeight: 38 }}
+                          >
+                            {isBusy ? 'جاري...' : 'تجديد الرابط'}
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setConfirmModal({ kind: 'delete', id: r.id, name: r.name })}
+                        className="u-btn u-btn-bad sm"
+                        style={{ minHeight: 38 }}
+                      >
+                        حذف الحلقة
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
 
-      {/* In-UI Confirmation Modal */}
       {confirmModal && (
         <div
           className="fixed inset-0 z-50"
