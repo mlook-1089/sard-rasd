@@ -21,6 +21,8 @@ export default function CirclesPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [confirmModal, setConfirmModal] = useState<ConfirmAction | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
 
   async function load(showSpinner = false) {
@@ -164,6 +166,37 @@ export default function CirclesPage() {
     }
   }
 
+  function buildAllLinksText() {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const withLinks = rows.filter((r) => r.linkToken);
+    const header = 'السلام عليكم ورحمة الله\nهذه روابط بوابات معلمي الحلقات:\n';
+    const body = withLinks
+      .map((r) => {
+        const url = `${origin}/teacher/${r.linkToken}`;
+        const teacher = r.teacherName ? ` — ${r.teacherName}` : '';
+        return `• حلقة ${r.name}${teacher}\n  ${url}`;
+      })
+      .join('\n\n');
+    return `${header}\n${body}`;
+  }
+
+  function copyAllLinks() {
+    const text = buildAllLinksText();
+    const mark = () => {
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(mark).catch(() => {
+        fallbackCopy(text);
+        mark();
+      });
+    } else {
+      fallbackCopy(text);
+      mark();
+    }
+  }
+
   function waLink(phone: string | null, url: string) {
     if (!phone) return null;
     let p = phone.replace(/\D/g, '');
@@ -229,7 +262,18 @@ export default function CirclesPage() {
           <h1>الحلقات والمعلمون</h1>
           <div className="u-sub">تتبّع إنجاز كل حلقة، وأدر روابط المعلمين</div>
         </div>
-        <div className="u-actions">
+        <div className="u-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => { setShareCopied(false); setShareOpen(true); }}
+            disabled={!rows.some((r) => r.linkToken)}
+            className="u-btn u-btn-p"
+            style={{ minHeight: 44, padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            title="مشاركة روابط بوابات المعلمين لكل الحلقات"
+          >
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v14"/></svg>
+            مشاركة كل الروابط
+          </button>
           <button
             type="button"
             onClick={autoLinks}
@@ -536,6 +580,109 @@ export default function CirclesPage() {
           })}
         </div>
       )}
+
+      {shareOpen && (() => {
+        const linked = rows.filter((r) => r.linkToken);
+        const missing = rows.filter((r) => !r.linkToken);
+        const text = buildAllLinksText();
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        return (
+          <div
+            className="fixed inset-0 z-50"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-modal-title"
+            style={{
+              background: 'var(--overlay)',
+              display: 'grid',
+              placeItems: 'center',
+              padding: 16
+            }}
+            onClick={() => setShareOpen(false)}
+          >
+            <div
+              className="u-card"
+              style={{
+                maxWidth: 560,
+                width: '100%',
+                margin: 0,
+                padding: 20,
+                borderRadius: 20,
+                boxShadow: 'var(--shadow-lg)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                maxHeight: '88vh'
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <h3 id="share-modal-title" style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>
+                  مشاركة روابط جميع الحلقات
+                </h3>
+                <span className="u-pill brand" style={{ fontSize: 12 }}>{linked.length} رابط</span>
+              </div>
+
+              {missing.length > 0 && (
+                <div className="u-note warn" style={{ margin: 0, fontSize: 12.5 }}>
+                  هناك {missing.length} حلقة بدون رابط ({missing.map((m) => m.name).join('، ')}). استخدم «إنشاء روابط تلقائياً» لتوليدها.
+                </div>
+              )}
+
+              <textarea
+                readOnly
+                value={text}
+                dir="rtl"
+                style={{
+                  width: '100%',
+                  minHeight: 220,
+                  maxHeight: '45vh',
+                  resize: 'vertical',
+                  border: '1px solid var(--line)',
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  fontFamily: 'inherit',
+                  fontSize: 13.5,
+                  lineHeight: 1.7,
+                  color: 'var(--ink)',
+                  background: 'var(--card2)',
+                  boxSizing: 'border-box'
+                }}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(false)}
+                  className="u-btn u-btn-g"
+                  style={{ minHeight: 44, padding: '0 16px' }}
+                >
+                  إغلاق
+                </button>
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="u-btn u-btn-ok"
+                  style={{ minHeight: 44, padding: '0 16px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35z"/></svg>
+                  مشاركة في واتساب
+                </a>
+                <button
+                  type="button"
+                  onClick={copyAllLinks}
+                  className={`u-btn ${shareCopied ? 'u-btn-ok' : 'u-btn-p'}`}
+                  style={{ minHeight: 44, padding: '0 16px' }}
+                >
+                  {shareCopied ? '✓ تم النسخ' : 'نسخ النص'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {confirmModal && (
         <div
