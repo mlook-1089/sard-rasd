@@ -201,6 +201,15 @@ export default function CirclesPage() {
         .circle-row-meta .m-left { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--ink2); }
         .circle-row-meta .m-left b { color: var(--ink); font-weight: 700; }
         .circle-row-meta .m-sep { color: var(--ink3); opacity: .55; }
+        .circle-absent-strip { padding: 10px 16px 12px; border-top: 1px dashed color-mix(in srgb, var(--bad) 35%, var(--line)); background: color-mix(in srgb, var(--bad) 7%, var(--card)); }
+        .circle-absent-strip .cas-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--bad); font-weight: 700; }
+        .circle-absent-strip .cas-head svg { flex-shrink: 0; }
+        .circle-absent-strip .cas-head .cas-count { background: var(--bad); color: #fff; font-weight: 800; padding: 2px 9px; border-radius: 99px; font-variant-numeric: tabular-nums; font-size: 12px; }
+        .circle-absent-strip .cas-list { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .circle-absent-strip .cas-chip { background: var(--card); color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line)); padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+        @media (max-width: 580px) {
+          .circle-absent-strip { padding: 10px 12px 12px; }
+        }
         .circle-expand-toggle { background: var(--card2); color: var(--ink2); border: 1px solid var(--line); border-radius: 10px; height: 32px; padding: 0 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
         .circle-expand-toggle:hover { color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: var(--brand-soft); }
         .circle-expand { padding: 12px 16px 14px; border-top: 1px dashed var(--line); background: var(--card2); }
@@ -306,6 +315,8 @@ export default function CirclesPage() {
             const registeredJuzs = Number(r.registeredJuzs ?? 0);
             const totalMemorized = Number(r.totalMemorized ?? 0);
             const totalTarget = Number(r.totalTarget ?? 0);
+            const absentCount = Number(r.absentCount ?? 0);
+            const absentStudents: Array<{ id: number; name: string }> = Array.isArray(r.absentStudents) ? r.absentStudents : [];
             const completion = totalTarget > 0 ? Math.max(0, Math.min(100, Number(r.completion ?? 0))) : 0;
             const registrationRate = studentsCount > 0
               ? Math.max(0, Math.min(100, Number(r.registrationRate ?? 0)))
@@ -423,6 +434,23 @@ export default function CirclesPage() {
                     <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
                   </button>
                 </div>
+
+                {absentCount > 0 && (
+                  <div className="circle-absent-strip">
+                    <div className="cas-head">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M4.93 19h14.14a2 2 0 001.74-3L13.74 4a2 2 0 00-3.48 0L3.19 16a2 2 0 001.74 3z"/></svg>
+                      <span>طلاب معلَّمون بـ «لن يحضر» من المعلم</span>
+                      <span className="cas-count">{absentCount}</span>
+                    </div>
+                    {absentStudents.length > 0 && (
+                      <div className="cas-list">
+                        {absentStudents.map((s) => (
+                          <span key={s.id} className="cas-chip">{s.name}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {isExpanded && (
                   <div className="circle-expand">
