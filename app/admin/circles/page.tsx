@@ -182,9 +182,13 @@ export default function CirclesPage() {
         .circle-row-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
         .circle-row-name .cn-title { font-size: 16px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .circle-row-name .cn-count { background: var(--brand-soft); color: var(--brand-ink); font-weight: 800; font-size: 12.5px; padding: 3px 10px; border-radius: 99px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
-        .circle-row-ratio { font-variant-numeric: tabular-nums; direction: ltr; font-weight: 800; font-size: 20px; color: var(--ink); white-space: nowrap; }
-        .circle-row-ratio .sep { color: var(--ink3); margin: 0 2px; font-weight: 700; }
-        .circle-row-ratio .done { color: var(--ok); }
+        .circle-row-ratio { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+        .circle-row-ratio .cr-main { direction: ltr; font-weight: 800; font-size: 20px; color: var(--ink); white-space: nowrap; display: inline-flex; align-items: baseline; }
+        .circle-row-ratio .cr-main .sep { color: var(--ink3); margin: 0 2px; font-weight: 700; }
+        .circle-row-ratio .cr-main .done { color: var(--ok); }
+        .circle-row-ratio .cr-sub { display: inline-flex; align-items: baseline; gap: 4px; font-size: 11.5px; color: var(--ink3); white-space: nowrap; }
+        .circle-row-ratio .cr-sub .cr-sub-label { font-weight: 600; }
+        .circle-row-ratio .cr-sub b { color: var(--brand-ink); font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
         .circle-row-icons { display: inline-flex; gap: 6px; align-items: center; }
         .circle-icon-btn { width: 36px; height: 36px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--card2); border: 1px solid var(--line); color: var(--ink2); cursor: pointer; transition: background .12s, color .12s, border-color .12s, transform .08s; text-decoration: none; }
         .circle-icon-btn:hover { background: var(--brand-soft); color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); }
@@ -297,10 +301,16 @@ export default function CirclesPage() {
             const isCopied = copiedId === r.id;
             const wa = url ? waLink(r.teacherPhone, url) : null;
             const isExpanded = expandedId === r.id;
-            const target = Number(r.totalTarget ?? 0);
-            const memorized = Number(r.totalMemorized ?? 0);
-            const completion = target > 0 ? Math.max(0, Math.min(100, Number(r.completion ?? 0))) : 0;
-            const isComplete = target > 0 && memorized >= target;
+            const studentsCount = Number(r.studentsCount ?? 0);
+            const registeredStudents = Number(r.registeredStudents ?? 0);
+            const registeredJuzs = Number(r.registeredJuzs ?? 0);
+            const totalMemorized = Number(r.totalMemorized ?? 0);
+            const totalTarget = Number(r.totalTarget ?? 0);
+            const completion = totalTarget > 0 ? Math.max(0, Math.min(100, Number(r.completion ?? 0))) : 0;
+            const registrationRate = studentsCount > 0
+              ? Math.max(0, Math.min(100, Number(r.registrationRate ?? 0)))
+              : 0;
+            const allRegistered = studentsCount > 0 && registeredStudents >= studentsCount;
 
             return (
               <div key={r.id} className="circle-row-card">
@@ -363,20 +373,31 @@ export default function CirclesPage() {
                     )}
                   </div>
 
-                  <div className="circle-row-ratio" aria-label={`الإنجاز ${memorized} من ${target}`}>
-                    <span className={isComplete ? 'done' : ''}>{memorized}</span>
-                    <span className="sep">/</span>
-                    <span>{target}</span>
+                  <div
+                    className="circle-row-ratio"
+                    aria-label={`المسجّلون ${registeredStudents} من ${studentsCount} طالب · الأجزاء المسجلة ${registeredJuzs}`}
+                  >
+                    <div className="cr-main">
+                      <span className={allRegistered ? 'done' : ''}>{registeredStudents}</span>
+                      <span className="sep">/</span>
+                      <span>{studentsCount}</span>
+                    </div>
+                    <div className="cr-sub">
+                      <span className="cr-sub-label">الأجزاء المسجلة</span>
+                      <b>{registeredJuzs}</b>
+                    </div>
                   </div>
                 </div>
 
                 <div className="circle-row-track" aria-hidden="true">
-                  <span style={{ width: `${completion}%` }} />
+                  <span style={{ width: `${registrationRate}%` }} />
                 </div>
 
                 <div className="circle-row-meta">
                   <div className="m-left">
-                    <span>الإنجاز <b>{completion}%</b></span>
+                    <span>التسجيل <b>{registrationRate}%</b></span>
+                    <span className="m-sep">·</span>
+                    <span>الإنجاز <b>{totalMemorized}/{totalTarget || 0}</b> حزب ({completion}%)</span>
                     <span className="m-sep">·</span>
                     <span>المعلم: <b>{r.teacherName || '—'}</b></span>
                     {r.teacherPhone && (

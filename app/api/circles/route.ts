@@ -23,6 +23,13 @@ export async function GET() {
       .from(studentHizbs)
       .innerJoin(students, eq(students.id, studentHizbs.studentId))
       .where(eq(students.circleId, c.id));
+    const [regStuds] = await db
+      .select({
+        c: sql<number>`COUNT(DISTINCT ${studentHizbs.studentId})`
+      })
+      .from(studentHizbs)
+      .innerJoin(students, eq(students.id, studentHizbs.studentId))
+      .where(eq(students.circleId, c.id));
     const [m] = await db
       .select({
         c: sql<number>`COUNT(DISTINCT CONCAT(${sessions.studentId}, '-', ${sessions.hizbNumber}))`
@@ -34,14 +41,22 @@ export async function GET() {
         eq(sessions.passed, true),
         eq(sessions.cancelled, false)
       ));
+    const studentsCount = Number(k?.c ?? 0);
+    const registeredStudents = Number(regStuds?.c ?? 0);
     const totalTarget = Number(t?.c ?? 0);
     const totalMemorized = Number(m?.c ?? 0);
+    // Teachers assign whole juz (= 2 hizbs each) through the portal, so juz
+    // count = floor(hizbs / 2). ceil keeps a stray odd hizb visible.
+    const registeredJuzs = Math.ceil(totalTarget / 2);
     return {
       ...c,
-      studentsCount: k?.c ?? 0,
+      studentsCount,
+      registeredStudents,
       totalTarget,
+      registeredJuzs,
       totalMemorized,
-      completion: totalTarget > 0 ? Math.round((totalMemorized / totalTarget) * 100) : 0
+      completion: totalTarget > 0 ? Math.round((totalMemorized / totalTarget) * 100) : 0,
+      registrationRate: studentsCount > 0 ? Math.round((registeredStudents / studentsCount) * 100) : 0
     };
   }));
   return NextResponse.json(
