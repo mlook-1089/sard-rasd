@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { JUZ_PRESETS, hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
+import { hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
@@ -547,7 +547,6 @@ export default function HizbsEditor({
 
   function toggle(n: number) {
     if (saving) return;
-    if (mandatoryJuzs.includes(n)) return;
     // Keep an immediate source of truth in addition to React state. This makes
     // consecutive mobile taps (and an immediate Save tap) deterministic even
     // before React has painted the previous selection.
@@ -596,28 +595,13 @@ export default function HizbsEditor({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, saving]);
 
-  function selectAll() {
-    if (saving) return;
-    replaceSelection(new Set(Array.from({ length: 30 }, (_, i) => i + 1)));
-  }
-
-  function clearAll() {
-    if (saving) return;
-    replaceSelection(new Set(mandatoryJuzs));
-  }
-
-  function togglePreset(juzs: readonly number[]) {
+  // Select the last central exam ajzaa, or clear them if all are selected.
+  function toggleExam() {
     if (saving) return;
     const current = selectionRef.current;
-    const complete = juzs.every((n) => current.has(n));
-    if (!complete) {
-      replaceSelection(new Set([...current, ...juzs]));
-      return;
-    }
     const next = new Set(current);
-    for (const n of juzs) {
-      if (!mandatoryJuzs.includes(n)) next.delete(n);
-    }
+    if (mandatoryJuzs.every((n) => current.has(n))) mandatoryJuzs.forEach((n) => next.delete(n));
+    else mandatoryJuzs.forEach((n) => next.add(n));
     replaceSelection(next);
   }
 
@@ -697,19 +681,19 @@ export default function HizbsEditor({
               .jz-sum small { color: var(--ink3); font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
               .jz-x { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--card2); color: var(--ink2); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: background .2s; }
               .jz-x:hover { background: var(--line); }
-              .jz-quick { display: flex; gap: 6px; overflow-x: auto; padding: 2px 18px 12px; scrollbar-width: none; }
-              .jz-quick::-webkit-scrollbar { display: none; }
-              .jz-quick button { flex-shrink: 0; height: 34px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
-              .jz-quick button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
               .jz-body { overflow-y: auto; padding: 4px 18px 14px; overscroll-behavior: contain; }
-              .jz-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-              .jz-c { position: relative; aspect-ratio: 1; border: 0; border-radius: 14px; background: var(--card2); color: var(--ink); font-family: inherit; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; transition: background .2s, color .2s, transform .15s, box-shadow .2s; }
-              .jz-c:active:not(:disabled) { transform: scale(.92); }
-              .jz-c.on { background: var(--brand); color: #fff; box-shadow: 0 6px 14px -8px var(--brand); animation: jzPop .26s cubic-bezier(.2,.8,.2,1); }
-              @keyframes jzPop { 0% { transform: scale(.88); } 60% { transform: scale(1.06); } 100% { transform: none; } }
-              .jz-c.locked { background: #B8912E; color: #fff; cursor: default; }
-              .jz-c.locked i { position: absolute; top: 4px; inset-inline-end: 5px; font-size: 9px; font-style: normal; opacity: .85; }
-              .jz-note { margin-top: 10px; font-size: 12px; color: #8A6B1E; }
+              .jz-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+              .jz-c { position: relative; aspect-ratio: 1; min-width: 0; border: 0; border-radius: 9px; background: var(--card2); color: var(--ink); font-family: inherit; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; transition: background .2s, color .2s, transform .15s, box-shadow .2s; }
+              .jz-c:active:not(:disabled) { transform: scale(.9); }
+              .jz-c.exam { background: rgba(184,145,46,.2); color: #6E5214; }
+              .jz-c.on { background: var(--brand); color: #fff; box-shadow: 0 5px 12px -7px var(--brand); animation: jzPop .26s cubic-bezier(.2,.8,.2,1); }
+              .jz-c.exam.on { box-shadow: inset 0 -3px 0 #D9B45A, 0 5px 12px -7px var(--brand); }
+              @keyframes jzPop { 0% { transform: scale(.86); } 60% { transform: scale(1.07); } 100% { transform: none; } }
+              .jz-exam { margin-top: 12px; width: 100%; height: 40px; border-radius: 12px; border: 1.5px solid rgba(184,145,46,.55); background: transparent; color: #8A6B1E; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background .2s, color .2s, border-color .2s, transform .15s; }
+              .jz-exam i { width: 12px; height: 12px; border-radius: 4px; background: rgba(184,145,46,.35); }
+              .jz-exam.on { background: #B8912E; border-color: #B8912E; color: #fff; }
+              .jz-exam.on i { background: rgba(255,255,255,.55); }
+              .jz-exam:active:not(:disabled) { transform: scale(.98); }
               .jz-err { margin-top: 10px; font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--bad) 78%, #000); }
               .jz-foot { padding: 12px 18px; padding-bottom: max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
               .jz-save { width: 100%; height: 48px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity .2s, transform .15s; }
@@ -740,17 +724,6 @@ export default function HizbsEditor({
                 </button>
               </div>
 
-              <div className="jz-quick" aria-label="اختيار سريع">
-                {JUZ_PRESETS.map((preset) => {
-                  const complete = preset.juzs.every((j) => sel.has(j));
-                  return (
-                    <button key={preset.id} type="button" disabled={saving} className={complete ? 'on' : ''} onClick={() => togglePreset(preset.juzs)}>
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-
               <div className="jz-body">
                 <div className="jz-grid">
                   {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => {
@@ -763,20 +736,29 @@ export default function HizbsEditor({
                         onPointerUp={(event) => finishTouchTap(event, j)}
                         onPointerCancel={(event) => touchStartsRef.current.delete(event.pointerId)}
                         onClick={(event) => handleJuzClick(event, j)}
-                        disabled={saving || isMandatory}
-                        className={`jz-c${isMandatory ? ' locked' : on ? ' on' : ''}`}
+                        disabled={saving}
+                        className={`jz-c${isMandatory ? ' exam' : ''}${on ? ' on' : ''}`}
                         type="button"
                         aria-pressed={on}
                         aria-label={`الجزء ${j}`}
-                        title={isMandatory ? 'مسجّل في الاختبار المركزي' : undefined}
+                        title={isMandatory ? 'من الاختبار المركزي السابق' : undefined}
                       >
-                        {isMandatory && <i aria-hidden="true">🔒</i>}
                         {j}
                       </button>
                     );
                   })}
                 </div>
-                {mandatoryJuzs.length > 0 && <div className="jz-note">🔒 مسجّلة في الاختبار المركزي</div>}
+                {mandatoryJuzs.length > 0 && (
+                  <button
+                    type="button"
+                    className={`jz-exam${mandatoryJuzs.every((j) => sel.has(j)) ? ' on' : ''}`}
+                    onClick={toggleExam}
+                    disabled={saving}
+                  >
+                    <i aria-hidden="true" />
+                    تحديد أجزاء الاختبار المركزي
+                  </button>
+                )}
                 {err && <div className="jz-err">{err}</div>}
               </div>
 
@@ -1001,9 +983,9 @@ export function TeacherPortalClient({
         .tp-total em { font-style: normal; color: #8EE3B5; font-weight: 800; font-size: 13px; }
         .tp-bar { height: 8px; background: rgba(255,255,255,.16); border-radius: 99px; overflow: hidden; }
         .tp-bar span { display: block; height: 100%; background: linear-gradient(90deg, #6FD6A0, #A8EFC6); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
-        .tp-dl { font-size: 13px; color: rgba(255,255,255,.7); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-        .tp-dl b { color: #fff; }
-        .tp-dl span { margin-inline-start: auto; font-weight: 800; font-size: 12.5px; color: #F5D78A; }
+        .tp-dl { font-size: 11.5px; color: rgba(255,255,255,.65); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+        .tp-dl b { color: #fff; font-weight: 700; }
+        .tp-dl span { margin-inline-start: auto; font-weight: 800; font-size: 11.5px; color: #F5D78A; }
         .tp-dl.closed { color: #FFB4B4; font-weight: 700; }
         .st-stu-actions > button.teacher-absent-btn { flex: 0 0 auto; padding: 0 14px; }
         .tp-st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }

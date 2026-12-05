@@ -215,6 +215,13 @@ async function main() {
   // (a Riyadh calendar date, YYYY-MM-DD) and circles excluded from tracking.
   await sql`ALTER TABLE programs ADD COLUMN IF NOT EXISTS registration_deadline TEXT`;
   await sql`ALTER TABLE circles ADD COLUMN IF NOT EXISTS registration_targeted BOOLEAN NOT NULL DEFAULT TRUE`;
+  // Ajzaa of the student's last central exam. Shown shaded to the teacher as an
+  // optional suggestion. Backfilled once from the older is_mandatory rows.
+  await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS exam_hizbs JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`UPDATE students s SET exam_hizbs = m.h
+    FROM (SELECT student_id, jsonb_agg(hizb_number ORDER BY hizb_number) AS h
+          FROM student_hizbs WHERE is_mandatory GROUP BY student_id) m
+    WHERE m.student_id = s.id AND s.exam_hizbs = '[]'::jsonb`;
 
   console.log('[sard] migrate complete (v4 registration tracking)');
 }

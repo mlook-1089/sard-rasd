@@ -113,6 +113,8 @@ export const students = pgTable('students', {
   committeeId: integer('committee_id').references(() => committees.id, { onDelete: 'set null' }),
   passwordHash: text('password_hash').notNull(),
   hizbsLocked: boolean('hizbs_locked').default(false).notNull(),
+  // Hizbs of the last central exam: a shaded, optional suggestion for the teacher.
+  examHizbs: jsonb('exam_hizbs').$type<number[]>().default([]).notNull(),
   status: text('status').default('waiting_hizbs').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
