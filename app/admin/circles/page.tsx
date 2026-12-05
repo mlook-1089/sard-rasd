@@ -858,7 +858,7 @@ export default function CirclesPage() {
               {s.state === 'reg' && (
                 <span className="jz">
                   <b>{juzWord(j.count)}</b>
-                  <small dir="rtl">{j.ranges}</small>
+                  <small dir="ltr">{j.ranges}</small>
                 </span>
               )}
             </div>
