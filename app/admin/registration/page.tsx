@@ -313,10 +313,6 @@ export default function RegistrationPage() {
         }
       `}</style>
 
-      <div className="u-top">
-        <div><h1>تسجيل الأجزاء</h1></div>
-      </div>
-
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
       ) : err ? (
@@ -324,10 +320,10 @@ export default function RegistrationPage() {
       ) : (
         <div className="rg-fade">
           <section className="u-card rg-card">
-            <button type="button" className="rg-dl" disabled={!program} onClick={openDate} aria-label="آخر موعد لإدخال المعلمين">
+            <button type="button" className="rg-dl" disabled={!program} onClick={openDate} aria-label="نهاية الإدخال">
               <span>
-                <small>{deadline && days != null && days < 0 ? 'انتهى الإدخال' : 'نهاية الإدخال'}</small>
-                {deadline ? <b>{formatDeadline(deadline)}</b> : <b className="none">بلا موعد</b>}
+                <small>نهاية الإدخال</small>
+                {deadline ? <b>{formatDeadline(deadline)}</b> : <b className="none">غير محدد</b>}
               </span>
               {deadline && days != null && (
                 <span className={`rg-left${days < 0 ? ' over' : days <= 2 ? ' soon' : ''}`}>{days < 0 ? 'مقفلة' : daysLeftLabel(days)}</span>
@@ -401,12 +397,9 @@ export default function RegistrationPage() {
         </div>
       )}
 
-      <Modal open={dateOpen} onClose={() => setDateOpen(false)} label="آخر موعد لإدخال المعلمين" width={420}>
-        <div className="rg-mh">
-          <div>
-            <h3>آخر موعد لإدخال المعلمين</h3>
-            <div className="u-muted" style={{ fontSize: 12 }}>بعد نهاية اليوم المختار تُقفل صفحة المعلمين</div>
-          </div>
+      <Modal open={dateOpen} onClose={() => setDateOpen(false)} label="نهاية الإدخال" width={400}>
+        <div className="rg-mh" style={{ alignItems: 'center' }}>
+          <h3>نهاية الإدخال</h3>
           <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setDateOpen(false)}>{CloseIcon}</button>
         </div>
         <div className="cal-h">
@@ -435,10 +428,7 @@ export default function RegistrationPage() {
         </div>
         <div className="dlf">
           <span>
-            {dlSel
-              ? <>حتى نهاية <b>{formatDeadline(dlSel)}</b> · {daysLeftLabel(daysUntil(dlSel))}</>
-              : 'لم يُحدَّد موعد، الإدخال مفتوح'}
-            {deadline && <><br /><button type="button" className="rg-a mute" disabled={busy} onClick={() => saveDeadline(null)}>إلغاء الموعد</button></>}
+            {deadline && <button type="button" className="rg-a mute" disabled={busy} onClick={() => saveDeadline(null)}>إلغاء الموعد</button>}
           </span>
           <button type="button" className="u-btn u-btn-p" disabled={busy || !dlSel || dlSel === deadline} onClick={() => saveDeadline(dlSel)} style={{ minHeight: 42, minWidth: 84 }}>
             حفظ
