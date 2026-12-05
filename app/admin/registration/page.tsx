@@ -232,9 +232,9 @@ export default function RegistrationPage() {
         .rg-dl small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 700; }
         .rg-dl b { font-size: 15px; color: var(--ink); }
         .rg-dl b.none { color: var(--ink3); font-weight: 600; }
-        .rg-left { font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; white-space: nowrap; }
-        .rg-left.soon { background: var(--warn-soft); color: var(--warn); }
-        .rg-left.over { background: var(--bad-soft); color: var(--bad); }
+        .rg-left { font-weight: 800; color: var(--brand-ink); font-size: 12.5px; white-space: nowrap; }
+        .rg-left.soon { color: var(--warn); }
+        .rg-left.over { color: var(--bad); }
         .rg-a { background: none; border: 0; color: var(--brand-ink); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 4px 0; white-space: nowrap; }
         .rg-a.mute { color: var(--ink3); }
         .rg-total { display: flex; align-items: center; gap: 12px; }

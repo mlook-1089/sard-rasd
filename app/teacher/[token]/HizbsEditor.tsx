@@ -893,6 +893,34 @@ function AbsentButton({
   );
 }
 
+// Registration state of one student: ajzaa assigned, «لن يحضر», or nothing yet.
+function regState(r: TeacherStudentRow): { state: 'reg' | 'absent' | 'none'; label: string; ranges: string } {
+  if (r.attendance === 'absent') return { state: 'absent', label: 'لن يحضر', ranges: '' };
+  const juzs = Array.from(new Set(r.hizbsSet.map((h) => Math.ceil(h / 2)))).sort((a, b) => a - b);
+  if (juzs.length === 0) return { state: 'none', label: 'لم يُسجَّل', ranges: '' };
+  const parts: string[] = [];
+  for (let i = 0; i < juzs.length; i++) {
+    const start = juzs[i];
+    let end = start;
+    while (i + 1 < juzs.length && juzs[i + 1] === end + 1) end = juzs[++i];
+    parts.push(end > start ? `${start}–${end}` : String(start));
+  }
+  const n = juzs.length;
+  const label = n === 1 ? 'جزء' : n === 2 ? 'جزءان' : n <= 10 ? `${n} أجزاء` : `${n} جزءًا`;
+  return { state: 'reg', label, ranges: parts.join('، ') };
+}
+
+function RegStatus({ row }: { row: TeacherStudentRow }) {
+  const s = regState(row);
+  return (
+    <span className={`tp-st ${s.state}`}>
+      <i aria-hidden="true" />
+      {s.label}
+      {s.ranges && <small dir="ltr">{s.ranges}</small>}
+    </span>
+  );
+}
+
 export function TeacherPortalClient({
   token,
   circleName,
@@ -948,9 +976,13 @@ export function TeacherPortalClient({
   }
 
   const [sel, setSel] = useState<number | null>(null);
+  // Not-yet-registered students first, so the teacher sees what is left.
   const sortedRows = useMemo(() => {
-    return [...rows].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+    const rank = { none: 0, reg: 1, absent: 2 } as const;
+    return [...rows].sort((a, b) =>
+      rank[regState(a).state] - rank[regState(b).state] || (a.name || '').localeCompare(b.name || '', 'ar'));
   }, [rows]);
+  const doneCount = rows.filter((r) => regState(r).state !== 'none').length;
 
   const selectedStudent = sel == null ? null : rows.find((row) => row.id === sel) || null;
   useEffect(() => {
@@ -974,42 +1006,60 @@ export function TeacherPortalClient({
   return (
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
+      <style>{`
+        .tp-head { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; display: grid; gap: 10px; animation: tpIn .35s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes tpIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        .tp-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--ink2); font-weight: 600; }
+        .tp-total b { font-size: 22px; color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+        .tp-total em { font-style: normal; color: var(--ok); font-weight: 800; font-size: 13px; }
+        .tp-bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+        .tp-bar span { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+        .tp-dl { font-size: 13px; color: var(--ink2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .tp-dl b { color: var(--ink); }
+        .tp-dl span { margin-inline-start: auto; font-weight: 800; font-size: 12.5px; color: var(--brand-ink); }
+        .tp-dl.closed { color: var(--bad); font-weight: 700; }
+        .tp-st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+        .tp-st i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+        .tp-st small { font-size: 12px; color: var(--ink3); font-weight: 600; font-variant-numeric: tabular-nums; }
+        .tp-st.reg { color: var(--ok); } .tp-st.reg i { background: var(--ok); }
+        .tp-st.absent { color: var(--warn); } .tp-st.absent i { background: var(--warn); }
+        .tp-st.none { color: var(--bad); } .tp-st.none i { background: var(--bad); }
+        .tp-prog { font-size: 12px; color: var(--ink3); margin-top: 4px; }
+        .tp-card { border-inline-start: 3px solid transparent; transition: border-color .3s; }
+        .tp-card.reg { border-inline-start-color: var(--ok); }
+        .tp-card.absent { border-inline-start-color: var(--warn); }
+        .tp-card.none { border-inline-start-color: var(--bad); }
+      `}</style>
 
       {rows.length === 0 ? (
         <div className="u-empty">لا يوجد طلاب بعد</div>
       ) : (
-        <div className="st-rpt-card">
-          <div className="st-rpt-head">
-            <div>
-              <div className="st-rpt-title">الطلاب</div>
-              <div className="st-rpt-sub">
-                اضغط على اسم الطالب لعرض سجل التسميع
-                {hasActiveProgram && activeProgramName ? ` · البرنامج الحالي: ${activeProgramName}` : ''}
-              </div>
-            </div>
-            <div className="st-rpt-count">
-              {rows.length} {rows.length === 1 ? 'طالب' : 'طلاب'}
-            </div>
+        <>
+        <section className="tp-head">
+          <div className="tp-total">
+            <span>سجّلت <b>{doneCount}</b> من <b>{rows.length}</b></span>
+            {rows.length > 0 && doneCount >= rows.length && <em>اكتمل ✓</em>}
+          </div>
+          <div className="tp-bar" aria-hidden="true">
+            <span style={{ width: `${rows.length ? (doneCount / rows.length) * 100 : 0}%` }} />
           </div>
           {registration && (
-            <div className={`u-note${closed ? ' bad' : ''}`} style={{ margin: '10px 14px', fontSize: 12.5 }}>
+            <div className={`tp-dl${closed ? ' closed' : ''}`}>
               {closed
-                ? <>🔒 انتهى موعد تسجيل الأجزاء ({registration.label})، وتعديلها الآن عن طريق إدارة البرنامج.</>
-                : <>آخر موعد لتسجيل الأجزاء: <b>{registration.label}</b> · {registration.left}</>}
+                ? <>🔒 انتهى الإدخال</>
+                : <>نهاية الإدخال: <b>{registration.label}</b><span>{registration.left}</span></>}
             </div>
           )}
-          {!hasActiveProgram && (
-            <div className="u-note" style={{ margin: '0 14px 10px', fontSize: 12.5 }}>
-              لا يوجد برنامج نشط حالياً، لذا زر «لن يحضر» معطّل حتى يُفعِّل المدير برنامجاً.
-            </div>
-          )}
+        </section>
+
+        <div className="st-rpt-card">
 
           <div className="st-rpt-scroll st-desktop-view">
           <table className="st-rpt-table">
             <thead>
               <tr>
                 <th>الطالب</th>
-                <th>التقدم في التسميع</th>
+                <th>التسجيل</th>
                 <th>الإجراء</th>
               </tr>
             </thead>
@@ -1022,22 +1072,13 @@ export function TeacherPortalClient({
                         <button type="button" onClick={() => setSel(r.id)} className="st-rpt-link">
                           {r.name}
                         </button>
-                        {r.attendance === 'absent' && (
-                          <span className="u-pill bad" style={{ fontSize: 10.5 }}>معلَّم غائباً</span>
-                        )}
-                        {r.attendance === 'present' && (
-                          <span className="u-pill ok" style={{ fontSize: 10.5 }}>حاضر</span>
-                        )}
                       </div>
                     </td>
                     <td>
-                      <div className="st-progress">
-                        <div className="st-progress-value"><b>{r.memorized}</b><span> من {r.target} حزب</span></div>
-                        <div className="st-progress-track" aria-hidden="true">
-                          <span style={{ width: `${Math.min(100, Math.max(0, r.completion))}%` }} />
-                        </div>
-                        <small>{r.scoredCount > 0 ? `متوسط الدرجة ${r.avgScore}%` : 'لم يبدأ التسميع'}</small>
-                      </div>
+                      <RegStatus row={r} />
+                      {r.scoredCount > 0 && (
+                        <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
+                      )}
                     </td>
                     <td>
                       <div className="st-row-actions">
@@ -1073,22 +1114,18 @@ export function TeacherPortalClient({
           <div className="st-mobile-view st-cards-list">
             {sortedRows.map((r) => {
               return (
-                <div key={r.id} className="st-stu-card">
+                <div key={r.id} className={`st-stu-card tp-card ${regState(r).state}`}>
                   <div className="st-stu-head">
                     <button type="button" onClick={() => setSel(r.id)} className="st-stu-name">
                       {r.name}
                     </button>
-                    <span className="st-stu-pct"><b>{r.memorized}</b> / {r.target}</span>
                   </div>
                   <div className="st-stu-meta">
-                    <span>{r.scoredCount > 0 ? <>متوسط الدرجة <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></> : 'لم يبدأ التسميع'}</span>
-                    {r.attendance === 'absent' && (
-                      <span className="u-pill bad" style={{ fontSize: 10.5 }}>معلَّم غائباً</span>
-                    )}
-                    {r.attendance === 'present' && (
-                      <span className="u-pill ok" style={{ fontSize: 10.5 }}>حاضر</span>
-                    )}
+                    <RegStatus row={r} />
                   </div>
+                  {r.scoredCount > 0 && (
+                    <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
+                  )}
                   <div className="st-stu-actions">
                     <HizbsEditor
                       token={token}
@@ -1116,6 +1153,7 @@ export function TeacherPortalClient({
             })}
           </div>
         </div>
+        </>
       )}
     </div>
   );
