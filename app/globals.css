@@ -38,9 +38,9 @@ html.dark{
 
 /* ---------- الأساس ---------- */
 html, body{ background:var(--bg) !important; color:var(--ink); }
-body{ font-family:'IBM Plex Sans Arabic','Tajawal',system-ui,sans-serif !important; }
+body{ font-family:'IBM Plex Sans Arabic',system-ui,sans-serif !important; }
 ::selection{ background:var(--brand-soft); color:var(--ink); }
-.font-title{ font-family:'IBM Plex Sans Arabic','Tajawal',sans-serif !important; }
+.font-title{ font-family:'IBM Plex Sans Arabic',sans-serif !important; }
 
 /* =====================================================================
    مكوّنات الشاشات الجديدة (u-*)
@@ -117,11 +117,11 @@ button svg, a svg, .app-sidebar-ic svg{ max-width:24px; max-height:24px; }
 /* Unify fonts across the whole app — no element should use system/serif accidentally */
 body, h1, h2, h3, h4, h5, h6, p, span, div, a, button, input, select, textarea,
 table, th, td, label, ul, ol, li, dl, dt, dd, header, footer, main, section, nav, aside, article{
-  font-family: 'IBM Plex Sans Arabic', 'Tajawal', system-ui, -apple-system, sans-serif;
+  font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
 }
 /* Keep the brand title font for hero/page headings only */
 .font-title, h1.font-title, h2.font-title, h3.font-title, .u-hero .big, .u-top h1{
-  font-family: 'Tajawal', 'IBM Plex Sans Arabic', sans-serif;
+  font-family: 'IBM Plex Sans Arabic', sans-serif;
   letter-spacing: -.01em;
 }
 /* Numeric values use tabular-nums wherever shown */

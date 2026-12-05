@@ -136,13 +136,13 @@ export default function RegistrationPage() {
         .dlq { display: flex; gap: 6px; }
         .dlq button { flex: 1; min-width: 0; white-space: nowrap; border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 7px 2px; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; font-family: inherit; }
         .dlq button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-        .cal .wd { font-size: 10.5px; color: var(--ink3); text-align: center; }
-        .cal button { position: relative; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card2); font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; }
-        .cal button small { position: absolute; top: 1px; inset-inline: 0; font-size: 7.5px; font-weight: 700; color: var(--ink3); white-space: nowrap; overflow: hidden; }
-        .cal button.rng { background: color-mix(in srgb, var(--brand) 9%, var(--card)); border-color: color-mix(in srgb, var(--brand) 28%, var(--card)); }
-        .cal button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .cal button.on small { color: rgba(255,255,255,.75); }
+        .cal-m { font-size: 13.5px; font-weight: 700; color: var(--ink); text-align: center; }
+        .cal { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 6px; }
+        .cal .wd { font-size: 11px; color: var(--ink3); text-align: center; padding-bottom: 2px; }
+        .cal button { height: 38px; padding: 0; border: 0; background: none; font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; border-radius: 0; }
+        .cal button.today { color: var(--brand-ink); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+        .cal button.rng { background: color-mix(in srgb, var(--brand) 9%, var(--card)); }
+        .cal button.on { background: var(--brand); color: #fff; border-radius: 99px; text-decoration: none; }
         .dlf { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
         .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
         .dlf b { color: var(--ink); }
@@ -271,22 +271,23 @@ export default function RegistrationPage() {
         const cells: JSX.Element[] = [];
         const pad = new Date(`${t0}T12:00:00Z`).getUTCDay();
         for (let i = 0; i < pad; i++) cells.push(<span key={`p${i}`} />);
-        for (let i = 0; i < 63; i++) {
+        const span = 28 - pad;
+        for (let i = 0; i < span; i++) {
           const d = isoAdd(t0, i);
-          const day = hDay(d);
-          const lab = i === 0 ? 'اليوم' : day === 1 ? hPart(d, { month: 'long' }) : '';
           cells.push(
             <button
               key={d}
               type="button"
-              className={dlSel === d ? 'on' : dlSel && d < dlSel ? 'rng' : ''}
+              className={[dlSel === d ? 'on' : dlSel && d < dlSel ? 'rng' : '', i === 0 ? 'today' : ''].join(' ')}
               onClick={() => setDlSel(d)}
             >
-              {lab && <small>{lab}</small>}
-              {day}
+              {hDay(d)}
             </button>
           );
         }
+        const m1 = hPart(t0, { month: 'long' });
+        const m2 = hPart(isoAdd(t0, span - 1), { month: 'long', year: 'numeric' });
+        const monthLabel = m2.startsWith(m1) ? m2 : `${m1} – ${m2}`;
         const n = dlSel ? daysUntil(dlSel) : 0;
         return (
           <div
@@ -317,6 +318,7 @@ export default function RegistrationPage() {
                   return <button key={l} type="button" className={dlSel === v ? 'on' : ''} onClick={() => setDlSel(v)}>{l}</button>;
                 })}
               </div>
+              <div className="cal-m">{monthLabel}</div>
               <div className="cal">
                 {WEEK.map((w) => <span key={w} className="wd">{w}</span>)}
                 {cells}

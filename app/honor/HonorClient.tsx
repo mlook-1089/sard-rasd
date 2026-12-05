@@ -287,7 +287,7 @@ function HonorStyles() {
       }
 
       .honor-root {
-        font-family: 'Tajawal', 'IBM Plex Sans Arabic', sans-serif;
+        font-family: 'IBM Plex Sans Arabic', sans-serif;
         background: var(--honor-bg);
         background-image:
           radial-gradient(ellipse at top, rgba(10,37,64,.8), transparent 70%),
@@ -553,8 +553,8 @@ function HonorStyles() {
         .honor-footer { padding: 8px 14px; font-size: 11px; }
       }
 
-      /* Load Tajawal font for the honor display even outside the admin app */
-      @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800;900&display=swap');
+      /* Load the Plex Arabic font for the honor display even outside the admin app */
+      @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
     ` }} />
   );
 }
