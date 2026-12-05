@@ -1,14 +1,15 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { daysLeftLabel, daysUntil, formatDeadline, isValidDeadline } from '@/lib/registration';
+import { daysLeftLabel, daysUntil, formatDeadline, isValidDeadline, riyadhToday } from '@/lib/registration';
 
 type State = 'reg' | 'absent' | 'none';
 type Program = { id: number; name: string; deadline: string | null } | null;
-type Circle = { id: number; name: string; teacherName: string | null; teacherPhone: string | null; linkToken: string | null; targeted: boolean };
+type Circle = { id: number; name: string; teacherName: string | null; linkToken: string | null; targeted: boolean };
 type Student = { id: number; name: string; circleId: number; state: State; juzs: number[] };
-type CircleStat = Circle & { all: number; done: number; reg: number; absent: number; juzs: number };
+type CircleStat = Circle & { all: number; done: number };
 
-const STATE_LABEL: Record<State, string> = { reg: 'سجّلهم المعلمون', absent: 'لن يحضر', none: 'لم يُسجَّلوا' };
+const LABEL: Record<State, string> = { reg: 'سجّلوا', absent: 'لن يحضر', none: 'لم يسجّلوا' };
+const ORDER: State[] = ['none', 'reg', 'absent'];
 
 function juzWord(n: number): string {
   if (n === 1) return 'جزء';
@@ -17,55 +18,28 @@ function juzWord(n: number): string {
   return `${n} جزءًا`;
 }
 
-// «1–3، 7» from a sorted juz list.
-function ranges(juzs: number[]): string {
-  const parts: string[] = [];
-  for (let i = 0; i < juzs.length; i++) {
-    const start = juzs[i];
-    let end = start;
-    while (i + 1 < juzs.length && juzs[i + 1] === end + 1) end = juzs[++i];
-    parts.push(end > start ? `${start}–${end}` : String(start));
-  }
-  return parts.join('، ');
-}
-
-function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text).catch(() => fallback(text));
-  fallback(text);
-  return Promise.resolve();
-  function fallback(t: string) {
-    const ta = document.createElement('textarea');
-    ta.value = t;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch {}
-    document.body.removeChild(ta);
-  }
-}
-
-const IC = {
-  open: <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M14 5h5v5M19 5l-8 8M10 5H5a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-5" /></svg>,
-  copy: <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" /></svg>,
-  check: <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>,
-  pen: <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" /></svg>,
-  x: <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+const isoAdd = (iso: string, n: number) => {
+  const t = new Date(`${iso}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
 };
+const hPart = (iso: string, o: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', ...o }).format(new Date(`${iso}T12:00:00Z`));
+const hDay = (iso: string) => parseInt(hPart(iso, { day: 'numeric' }).replace(/\D/g, ''), 10);
+const WEEK = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+const QUICK: Array<[number, string]> = [[0, 'بلا موعد'], [3, 'بعد ٣ أيام'], [7, 'بعد أسبوع'], [14, 'بعد أسبوعين']];
 
 export default function RegistrationPage() {
+  const [dlSel, setDlSel] = useState<string | null>(null);
   const [program, setProgram] = useState<Program>(null);
   const [circles, setCircles] = useState<Circle[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
-  const [deadlineBusy, setDeadlineBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [editDate, setEditDate] = useState(false);
   const [editTargets, setEditTargets] = useState(false);
-  const [copiedId, setCopiedId] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'circle'; id: number } | { kind: 'state'; state: State } | null>(null);
-  const [remindOpen, setRemindOpen] = useState(false);
-  const [remindCopied, setRemindCopied] = useState(false);
 
   async function load() {
     try {
@@ -90,43 +64,40 @@ export default function RegistrationPage() {
   }, []);
 
   useEffect(() => {
-    if (!sheet && !remindOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSheet(null); setRemindOpen(false); } };
+    if (!sheet) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSheet(null); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, remindOpen]);
+  }, [sheet]);
 
-  const stats = useMemo(() => {
-    const by = new Map<number, CircleStat>();
-    for (const c of circles) by.set(c.id, { ...c, all: 0, done: 0, reg: 0, absent: 0, juzs: 0 });
+  const { list, byId } = useMemo(() => {
+    const byId = new Map<number, CircleStat>();
+    for (const c of circles) byId.set(c.id, { ...c, all: 0, done: 0 });
     for (const s of students) {
-      const o = by.get(s.circleId);
+      const o = byId.get(s.circleId);
       if (!o) continue;
       o.all++;
       if (s.state !== 'none') o.done++;
-      if (s.state === 'reg') { o.reg++; o.juzs += s.juzs.length; }
-      if (s.state === 'absent') o.absent++;
     }
     const rate = (o: CircleStat) => (o.all ? o.done / o.all : 1);
-    const list = Array.from(by.values()).sort((a, b) =>
+    const list = Array.from(byId.values()).sort((a, b) =>
       (a.targeted === b.targeted ? 0 : a.targeted ? -1 : 1) || rate(a) - rate(b) || a.name.localeCompare(b.name, 'ar'));
-    return { list, by };
+    return { list, byId };
   }, [circles, students]);
 
-  const targetedIds = new Set(circles.filter((c) => c.targeted).map((c) => c.id));
-  const tStudents = students.filter((s) => targetedIds.has(s.circleId));
-  const count = { reg: 0, absent: 0, none: 0 } as Record<State, number>;
+  const targeted = new Set(circles.filter((c) => c.targeted).map((c) => c.id));
+  const tStudents = students.filter((s) => targeted.has(s.circleId));
+  const count: Record<State, number> = { reg: 0, absent: 0, none: 0 };
   for (const s of tStudents) count[s.state]++;
   const total = tStudents.length;
   const done = count.reg + count.absent;
-  const late = stats.list.filter((o) => o.targeted && o.done < o.all);
 
   const deadline = program?.deadline && isValidDeadline(program.deadline) ? program.deadline : null;
   const days = deadline ? daysUntil(deadline) : null;
 
   async function saveDeadline(value: string | null) {
-    if (deadlineBusy) return;
-    setDeadlineBusy(true);
+    if (busy) return;
+    setBusy(true);
     try {
       const res = await fetch('/api/circles/registration', {
         method: 'PUT',
@@ -139,370 +110,282 @@ export default function RegistrationPage() {
         setEditDate(false);
       }
     } finally {
-      setDeadlineBusy(false);
+      setBusy(false);
     }
   }
 
-  async function toggleTarget(id: number, targeted: boolean) {
-    setCircles((prev) => prev.map((c) => (c.id === id ? { ...c, targeted } : c)));
+  async function toggleTarget(id: number, on: boolean) {
+    setCircles((prev) => prev.map((c) => (c.id === id ? { ...c, targeted: on } : c)));
     const res = await fetch(`/api/circles/${id}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationTargeted: targeted })
+      body: JSON.stringify({ registrationTargeted: on })
     });
-    if (!res.ok) setCircles((prev) => prev.map((c) => (c.id === id ? { ...c, targeted: !targeted } : c)));
+    if (!res.ok) setCircles((prev) => prev.map((c) => (c.id === id ? { ...c, targeted: !on } : c)));
   }
-
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const linkOf = (c: Circle) => (c.linkToken ? `${origin}/teacher/${c.linkToken}` : null);
-
-  function copyLink(c: Circle) {
-    const url = linkOf(c);
-    if (!url) return;
-    copyText(url).then(() => {
-      setCopiedId(c.id);
-      setTimeout(() => setCopiedId((v) => (v === c.id ? null : v)), 2000);
-    });
-  }
-
-  function remindText() {
-    let t = 'السلام عليكم ورحمة الله وبركاته\nتذكير بتسجيل أجزاء طلاب الحلقات في برنامج السرد';
-    if (program?.name) t += ` (${program.name})`;
-    t += '\n';
-    if (deadline && days != null && days >= 0) t += `\nآخر موعد للتسجيل: ${formatDeadline(deadline)} (${daysLeftLabel(days)})\n`;
-    t += '\nالحلقات التي لم تكتمل:\n';
-    for (const o of [...late].sort((a, b) => a.name.localeCompare(b.name, 'ar'))) {
-      t += `\n• ${o.name}: باقي ${o.all - o.done} من ${o.all}`;
-      const url = linkOf(o);
-      if (url) t += `\n${url}`;
-      t += '\n';
-    }
-    return t + '\nجزاكم الله خيرًا';
-  }
-
-  const circleName = (id: number) => stats.by.get(id)?.name || '';
 
   return (
     <div className="u-page">
       <style>{`
-        .rg-head { display: grid; gap: 14px; padding: 16px; }
-        .rg-dl { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-        .rg-dl small { display: block; color: var(--ink3); font-size: 12px; font-weight: 700; }
+        .rg-card { padding: 16px; display: grid; gap: 14px; }
+        .rg-dl { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card2); padding: 10px 12px; cursor: pointer; font-family: inherit; text-align: start; }
+        .rg-dl:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); }
+        .rg-dl small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 700; }
         .rg-dl b { font-size: 15px; color: var(--ink); }
-        .rg-left { font-weight: 800; padding: 3px 10px; border-radius: 99px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; margin-inline-start: 6px; }
+        .rg-dl b.none { color: var(--ink3); font-weight: 600; }
+        .dlq { display: flex; gap: 6px; }
+        .dlq button { flex: 1; min-width: 0; white-space: nowrap; border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 7px 2px; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; font-family: inherit; }
+        .dlq button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+        .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .cal .wd { font-size: 10.5px; color: var(--ink3); text-align: center; }
+        .cal button { position: relative; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card2); font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; }
+        .cal button small { position: absolute; top: 1px; inset-inline: 0; font-size: 7.5px; font-weight: 700; color: var(--ink3); white-space: nowrap; overflow: hidden; }
+        .cal button.rng { background: color-mix(in srgb, var(--brand) 9%, var(--card)); border-color: color-mix(in srgb, var(--brand) 28%, var(--card)); }
+        .cal button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+        .cal button.on small { color: rgba(255,255,255,.75); }
+        .dlf { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+        .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
+        .dlf b { color: var(--ink); }
+        .rg-left { font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; margin-inline-start: 6px; white-space: nowrap; }
         .rg-left.soon { background: var(--warn-soft); color: var(--warn); }
         .rg-left.over { background: var(--bad-soft); color: var(--bad); }
-        .rg-link { background: none; border: 0; color: var(--brand-ink); font-weight: 700; font-size: 12.5px; cursor: pointer; font-family: inherit; padding: 4px 2px; }
-        .rg-link.mute { color: var(--ink3); }
-        .rg-date { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-        .rg-date input { height: 40px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: var(--card2); color: var(--ink); font-family: inherit; }
+        .rg-a { background: none; border: 0; color: var(--brand-ink); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 4px 0; white-space: nowrap; }
+        .rg-a.mute { color: var(--ink3); }
         .rg-total { display: flex; align-items: center; gap: 12px; }
-        .rg-total .num { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 22px; color: var(--ink); white-space: nowrap; }
-        .rg-total .num i { font-style: normal; color: var(--ink3); font-size: 15px; }
+        .rg-total .n { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 22px; color: var(--ink); white-space: nowrap; }
+        .rg-total .n i { font-style: normal; color: var(--ink3); font-size: 15px; }
         .rg-bar { flex: 1; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
-        .rg-bar span { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .3s; }
+        .rg-bar span { display: block; height: 100%; background: var(--ok); border-radius: inherit; }
         .rg-k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .rg-k button { border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; background: var(--card2); cursor: pointer; font-family: inherit; text-align: center; }
-        .rg-k button:disabled { cursor: default; opacity: .7; }
-        .rg-k button:not(:disabled):hover { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); }
-        .rg-k b { display: block; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--ink3); }
-        .rg-k .ok b { color: var(--ok); } .rg-k .warn b { color: var(--warn); } .rg-k .bad b { color: var(--bad); }
-        .rg-k span { font-size: 11.5px; color: var(--ink2); font-weight: 700; }
-        .rg-sec { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 2px 8px; }
-        .rg-sec h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
-        .rg-pen { width: 32px; height: 32px; border-radius: 10px; border: 1px solid transparent; background: none; color: var(--ink3); display: inline-grid; place-items: center; cursor: pointer; }
-        .rg-pen[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok); }
-        .rg-list { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
-        .rg-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+        .rg-k button { border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; background: var(--card2); cursor: pointer; font-family: inherit; }
+        .rg-k button:disabled { cursor: default; }
+        .rg-k b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink3); }
+        .rg-k .reg b { color: var(--ok); } .rg-k .absent b { color: var(--warn); } .rg-k .none b { color: var(--bad); }
+        .rg-k span { font-size: 12px; color: var(--ink2); font-weight: 700; }
+        .rg-sec { display: flex; align-items: center; justify-content: space-between; margin: 18px 4px 8px; }
+        .rg-sec h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
+        .rg-list { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+        .rg-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding: 13px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
         .rg-row:last-child { border-bottom: 0; }
         .rg-row:hover { background: var(--card2); }
-        .rg-row.nt { opacity: .55; }
-        .rg-row .t { min-width: 0; }
-        .rg-row .t b { display: block; font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .rg-row .t small { color: var(--ink3); font-size: 12px; }
-        .rg-row .end { display: inline-flex; align-items: center; gap: 6px; }
-        .rg-n { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 17px; color: var(--ink); min-width: 52px; text-align: center; }
+        .rg-row.nt { opacity: .5; }
+        .rg-row .t { font-weight: 700; font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .rg-n { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 16px; color: var(--ink); }
         .rg-n i { font-style: normal; color: var(--ink3); font-weight: 700; font-size: 13px; }
         .rg-n.full { color: var(--ok); }
-        .rg-ib { width: 34px; height: 34px; border-radius: 10px; display: inline-grid; place-items: center; background: none; border: 1px solid transparent; color: var(--ink3); cursor: pointer; text-decoration: none; }
-        .rg-ib:hover { background: var(--brand-soft); color: var(--brand-ink); }
-        .rg-ib.copied { color: var(--ok); background: var(--ok-soft); }
         .rg-row .tr { grid-column: 1 / -1; height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; }
-        .rg-row .tr span { display: block; height: 100%; background: var(--ok); border-radius: inherit; }
-        .rg-sw { width: 40px; height: 24px; border-radius: 99px; border: 0; background: var(--line); position: relative; cursor: pointer; flex-shrink: 0; }
+        .rg-row .tr span { display: block; height: 100%; background: var(--ok); }
+        .rg-sw { width: 40px; height: 24px; border-radius: 99px; border: 0; background: var(--line); position: relative; cursor: pointer; }
         .rg-sw::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: inset-inline-start .15s; }
         .rg-sw[aria-pressed="true"] { background: var(--ok); }
         .rg-sw[aria-pressed="true"]::after { inset-inline-start: 19px; }
-        .rs-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .rs-stats > div { border: 1px solid var(--line); border-radius: 14px; padding: 8px; text-align: center; background: var(--card2); }
-        .rs-stats b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink3); }
-        .rs-stats .ok b { color: var(--ok); } .rs-stats .warn b { color: var(--warn); } .rs-stats .bad b { color: var(--bad); }
-        .rs-stats small { font-size: 11.5px; color: var(--ink2); font-weight: 700; }
-        .rs-group { font-size: 12px; font-weight: 800; padding: 10px 2px 6px; }
-        .rs-group.reg { color: var(--ok); } .rs-group.absent { color: var(--warn); } .rs-group.none { color: var(--bad); }
-        .rs-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 6px; background: var(--card); }
-        .rs-item.reg { border-inline-start: 3px solid var(--ok); }
-        .rs-item.absent { border-inline-start: 3px solid var(--warn); }
-        .rs-item.none { border-inline-start: 3px solid var(--bad); }
-        .rs-item .nm { min-width: 0; }
-        .rs-item .nm b { display: block; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .rs-item .nm small { font-size: 11.5px; color: var(--ink3); }
-        .rs-item .jz { text-align: end; flex-shrink: 0; }
-        .rs-item .jz b { font-size: 13px; color: var(--ok); font-weight: 800; display: block; }
-        .rs-item .jz small { font-size: 11px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+        .rs-h { font-size: 12.5px; font-weight: 800; padding: 12px 2px 6px; }
+        .rs-h.reg { color: var(--ok); } .rs-h.absent { color: var(--warn); } .rs-h.none { color: var(--bad); }
+        .rs-i { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+        .rs-i b { font-size: 14px; color: var(--ink); }
+        .rs-i small { font-size: 12px; color: var(--ink3); white-space: nowrap; }
       `}</style>
 
       <div className="u-top">
-        <div>
-          <h1>تسجيل الأجزاء</h1>
-          <div className="u-sub">من سجّل ومن لم يسجّل في كل حلقة</div>
-        </div>
+        <div><h1>تسجيل الأجزاء</h1></div>
       </div>
 
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
       ) : err ? (
-        <div className="u-note bad">{err} · <button className="rg-link" onClick={load}>إعادة</button></div>
+        <div className="u-note bad">{err} · <button className="rg-a" onClick={load}>إعادة</button></div>
       ) : (
         <>
-          <section className="u-card rg-head">
-            <div className="rg-dl">
-              <div>
-                <small>آخر موعد لتسجيل المعلمين</small>
-                {deadline && days != null ? (
-                  <b>
-                    {formatDeadline(deadline)}
-                    <span className={`rg-left${days < 0 ? ' over' : days <= 2 ? ' soon' : ''}`}>
-                      {days < 0 ? 'انتهى، الصفحات مقفلة' : daysLeftLabel(days)}
-                    </span>
-                  </b>
-                ) : (
-                  <b style={{ color: 'var(--ink3)' }}>لم يُحدَّد</b>
-                )}
-              </div>
-              {!editDate && program && (
-                <button className="rg-link" onClick={() => setEditDate(true)}>{deadline ? 'تغيير' : 'تحديد موعد'}</button>
+          <section className="u-card rg-card">
+            <button
+              type="button"
+              className="rg-dl"
+              disabled={!program}
+              onClick={() => { setDlSel(deadline); setEditDate(true); }}
+              aria-label="آخر موعد لإدخال المعلمين"
+            >
+              <span>
+                <small>{deadline && days != null && days < 0 ? 'انتهى الإدخال' : 'نهاية الإدخال'}</small>
+                {deadline ? <b>{formatDeadline(deadline)}</b> : <b className="none">بلا موعد</b>}
+              </span>
+              {deadline && days != null && (
+                <span className={`rg-left${days < 0 ? ' over' : days <= 2 ? ' soon' : ''}`}>{days < 0 ? 'مقفلة' : daysLeftLabel(days)}</span>
               )}
-            </div>
-            {editDate && (
-              <div className="rg-date">
-                <input
-                  type="date"
-                  defaultValue={deadline || ''}
-                  disabled={deadlineBusy}
-                  onChange={(e) => e.target.value && saveDeadline(e.target.value)}
-                  aria-label="آخر موعد لتسجيل المعلمين"
-                />
-                {deadline && <button className="rg-link mute" disabled={deadlineBusy} onClick={() => saveDeadline(null)}>إلغاء الموعد</button>}
-                <button className="rg-link mute" onClick={() => setEditDate(false)}>رجوع</button>
-              </div>
-            )}
+            </button>
 
-            <div className="rg-total" aria-label={`اكتمل ${done} من ${total} طالب`}>
-              <span className="num">{done}<i>/{total}</i></span>
-              <div className="rg-bar"><span style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} /></div>
+            <div className="rg-total">
+              <span className="n">{done}<i>/{total}</i></span>
+              <div className="rg-bar"><span style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
             </div>
 
             <div className="rg-k">
               {(['reg', 'absent', 'none'] as State[]).map((k) => (
-                <button
-                  key={k}
-                  className={count[k] ? (k === 'reg' ? 'ok' : k === 'absent' ? 'warn' : 'bad') : ''}
-                  disabled={!count[k]}
-                  onClick={() => setSheet({ kind: 'state', state: k })}
-                >
+                <button key={k} className={count[k] ? k : ''} disabled={!count[k]} onClick={() => setSheet({ kind: 'state', state: k })}>
                   <b>{count[k]}</b>
-                  <span>{STATE_LABEL[k]}</span>
+                  <span>{LABEL[k]}</span>
                 </button>
               ))}
             </div>
-
-            <button
-              type="button"
-              className="u-btn u-btn-s"
-              style={{ minHeight: 44 }}
-              disabled={late.length === 0}
-              onClick={() => { setRemindCopied(false); setRemindOpen(true); }}
-            >
-              {late.length ? `تذكير المتأخرين (${late.length} حلقة)` : 'كل الحلقات مكتملة ✓'}
-            </button>
           </section>
 
           <div className="rg-sec">
-            <h2>
-              روابط المعلمين
-              <button
-                className="rg-pen"
-                aria-pressed={editTargets}
-                aria-label={editTargets ? 'تم' : 'تعديل الحلقات المستهدفة'}
-                title={editTargets ? 'تم' : 'تعديل الحلقات المستهدفة'}
-                onClick={() => setEditTargets((v) => !v)}
-              >
-                {editTargets ? IC.check : IC.pen}
-              </button>
-            </h2>
+            <h2>الحلقات</h2>
+            <button className="rg-a" onClick={() => setEditTargets((v) => !v)}>
+              {editTargets ? 'تم' : 'تحديد المستهدفة'}
+            </button>
           </div>
 
-          {stats.list.length === 0 ? (
+          {list.length === 0 ? (
             <div className="u-empty">لا توجد حلقات بعد.</div>
           ) : (
             <div className="rg-list">
-              {stats.list.map((o) => {
-                const url = linkOf(o);
-                const full = o.all > 0 && o.done >= o.all;
-                return (
-                  <div
-                    key={o.id}
-                    className={`rg-row${o.targeted ? '' : ' nt'}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => !editTargets && setSheet({ kind: 'circle', id: o.id })}
-                    onKeyDown={(e) => { if (!editTargets && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSheet({ kind: 'circle', id: o.id }); } }}
-                  >
-                    <span className="t">
-                      <b>{o.name}</b>
-                      <small>{o.teacherName || '—'}{o.targeted ? '' : ' · غير مستهدفة'}</small>
-                    </span>
-                    <span className="end" onClick={(e) => e.stopPropagation()}>
-                      <span className={`rg-n${full ? ' full' : ''}`}>{o.done}<i>/{o.all}</i></span>
-                      {editTargets ? (
-                        <button
-                          className="rg-sw"
-                          role="switch"
-                          aria-pressed={o.targeted}
-                          aria-label={`${o.name} مستهدفة`}
-                          onClick={() => toggleTarget(o.id, !o.targeted)}
-                        />
-                      ) : url ? (
-                        <>
-                          <a className="rg-ib" href={url} target="_blank" rel="noreferrer" aria-label="فتح رابط المعلم">{IC.open}</a>
-                          <button className={`rg-ib${copiedId === o.id ? ' copied' : ''}`} aria-label="نسخ رابط المعلم" onClick={() => copyLink(o)}>
-                            {copiedId === o.id ? IC.check : IC.copy}
-                          </button>
-                        </>
-                      ) : null}
-                    </span>
-                    {o.targeted && <span className="tr"><span style={{ width: `${o.all ? (o.done / o.all) * 100 : 0}%` }} /></span>}
-                  </div>
-                );
-              })}
+              {list.map((o) => (
+                <div
+                  key={o.id}
+                  className={`rg-row${o.targeted ? '' : ' nt'}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => (editTargets ? toggleTarget(o.id, !o.targeted) : setSheet({ kind: 'circle', id: o.id }))}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    editTargets ? toggleTarget(o.id, !o.targeted) : setSheet({ kind: 'circle', id: o.id });
+                  }}
+                >
+                  <span className="t">{o.name}</span>
+                  {editTargets ? (
+                    <span className="rg-sw" role="switch" aria-pressed={o.targeted} aria-label={`${o.name} مستهدفة`} />
+                  ) : (
+                    <span className={`rg-n${o.all > 0 && o.done >= o.all ? ' full' : ''}`}>{o.done}<i>/{o.all}</i></span>
+                  )}
+                  {o.targeted && !editTargets && <span className="tr"><span style={{ width: `${o.all ? (o.done / o.all) * 100 : 0}%` }} /></span>}
+                </div>
+              ))}
             </div>
           )}
         </>
       )}
 
-      {sheet && (() => {
-        const isCircle = sheet.kind === 'circle';
-        const circle = isCircle ? stats.by.get(sheet.id) : null;
-        const list = isCircle
-          ? students.filter((s) => s.circleId === sheet.id)
-          : tStudents.filter((s) => s.state === sheet.state);
-        const groups = (['none', 'reg', 'absent'] as State[]).map((k) => ({
-          k,
-          items: list
-            .filter((s) => s.state === k)
-            .sort((a, b) => (isCircle ? 0 : circleName(a.circleId).localeCompare(circleName(b.circleId), 'ar')) || b.juzs.length - a.juzs.length || a.name.localeCompare(b.name, 'ar'))
-        }));
-        const title = isCircle ? circle?.name || '' : STATE_LABEL[sheet.state];
-        const sub = isCircle
-          ? `${circle?.teacherName ? circle.teacherName + ' · ' : ''}${list.length} طالب`
-          : `${list.length} طالب`;
+      {editDate && (() => {
+        const t0 = riyadhToday();
+        const cells: JSX.Element[] = [];
+        const pad = new Date(`${t0}T12:00:00Z`).getUTCDay();
+        for (let i = 0; i < pad; i++) cells.push(<span key={`p${i}`} />);
+        for (let i = 0; i < 63; i++) {
+          const d = isoAdd(t0, i);
+          const day = hDay(d);
+          const lab = i === 0 ? 'اليوم' : day === 1 ? hPart(d, { month: 'long' }) : '';
+          cells.push(
+            <button
+              key={d}
+              type="button"
+              className={dlSel === d ? 'on' : dlSel && d < dlSel ? 'rng' : ''}
+              onClick={() => setDlSel(d)}
+            >
+              {lab && <small>{lab}</small>}
+              {day}
+            </button>
+          );
+        }
+        const n = dlSel ? daysUntil(dlSel) : 0;
         return (
           <div
             className="fixed inset-0 z-50"
             role="dialog"
             aria-modal="true"
-            aria-label={title}
+            aria-label="آخر موعد لإدخال المعلمين"
             style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16 }}
-            onClick={() => setSheet(null)}
+            onClick={() => setEditDate(false)}
           >
             <div
               className="u-card"
-              style={{ maxWidth: 520, width: '100%', margin: 0, padding: 18, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '88vh' }}
+              style={{ maxWidth: 440, width: '100%', margin: 0, padding: 18, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '90vh', overflowY: 'auto' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
                 <div>
-                  <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>{title}</h3>
-                  <div className="u-muted" style={{ fontSize: 12 }}>{sub}</div>
+                  <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>آخر موعد لإدخال المعلمين</h3>
+                  <div className="u-muted" style={{ fontSize: 12 }}>بعد نهاية اليوم المختار تُقفل صفحة المعلمين للاطلاع فقط</div>
                 </div>
-                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setSheet(null)}>{IC.x}</button>
+                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setEditDate(false)}>
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
               </div>
-              {isCircle && list.length > 0 && (
-                <div className="rs-stats">
-                  <div className={circle?.reg ? 'ok' : ''}><b>{circle?.reg || 0}</b><small>سجّلهم المعلم</small></div>
-                  <div className={circle?.absent ? 'warn' : ''}><b>{circle?.absent || 0}</b><small>لن يحضر</small></div>
-                  <div className={(circle && circle.all - circle.done) ? 'bad' : ''}><b>{circle ? circle.all - circle.done : 0}</b><small>لم يُسجَّل</small></div>
-                </div>
-              )}
-              <div style={{ overflowY: 'auto', minHeight: 0 }}>
-                {list.length === 0 ? (
-                  <div className="u-empty">لا يوجد طلاب</div>
-                ) : groups.map((g) => g.items.length > 0 && (
-                  <div key={g.k}>
-                    {isCircle && <div className={`rs-group ${g.k}`}>{g.k === 'reg' ? 'سجّلهم المعلم' : g.k === 'absent' ? 'لن يحضر' : 'لم يُسجَّل'}</div>}
-                    {g.items.map((s) => (
-                      <div key={s.id} className={`rs-item ${s.state}`}>
-                        <span className="nm">
-                          <b>{s.name}</b>
-                          {!isCircle && <small>{circleName(s.circleId)}</small>}
-                        </span>
-                        {s.state === 'reg' && (
-                          <span className="jz">
-                            <b>{juzWord(s.juzs.length)}</b>
-                            <small dir="ltr">{ranges(s.juzs)}</small>
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ))}
+              <div className="dlq">
+                {QUICK.map(([q, l]) => {
+                  const v = q ? isoAdd(t0, q) : null;
+                  return <button key={l} type="button" className={dlSel === v ? 'on' : ''} onClick={() => setDlSel(v)}>{l}</button>;
+                })}
+              </div>
+              <div className="cal">
+                {WEEK.map((w) => <span key={w} className="wd">{w}</span>)}
+                {cells}
+              </div>
+              <div className="dlf">
+                <span>
+                  {dlSel
+                    ? <>إدخال المعلمين حتى نهاية <b>{formatDeadline(dlSel)}</b> · {daysLeftLabel(n)}</>
+                    : 'بلا موعد: يبقى الإدخال مفتوحًا'}
+                </span>
+                <button type="button" className="u-btn u-btn-p" disabled={busy || dlSel === deadline} onClick={() => saveDeadline(dlSel)} style={{ minHeight: 42, minWidth: 84 }}>
+                  حفظ
+                </button>
               </div>
             </div>
           </div>
         );
       })()}
 
-      {remindOpen && (() => {
-        const text = remindText();
+      {sheet && (() => {
+        const isCircle = sheet.kind === 'circle';
+        const circle = isCircle ? byId.get(sheet.id) : null;
+        const rows = isCircle ? students.filter((s) => s.circleId === sheet.id) : tStudents.filter((s) => s.state === sheet.state);
+        const circleName = (id: number) => byId.get(id)?.name || '';
+        const sorted = (items: Student[]) => [...items].sort((a, b) =>
+          (isCircle ? 0 : circleName(a.circleId).localeCompare(circleName(b.circleId), 'ar')) || a.name.localeCompare(b.name, 'ar'));
+        const item = (s: Student) => (
+          <div key={s.id} className="rs-i">
+            <b>{s.name}</b>
+            <small>{isCircle ? (s.state === 'reg' ? juzWord(s.juzs.length) : '') : circleName(s.circleId)}</small>
+          </div>
+        );
         return (
           <div
             className="fixed inset-0 z-50"
             role="dialog"
             aria-modal="true"
-            aria-label="تذكير المتأخرين"
             style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16 }}
-            onClick={() => setRemindOpen(false)}
+            onClick={() => setSheet(null)}
           >
             <div
               className="u-card"
-              style={{ maxWidth: 560, width: '100%', margin: 0, padding: 20, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '88vh' }}
+              style={{ maxWidth: 480, width: '100%', margin: 0, padding: 18, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 4, maxHeight: '85vh' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <h3 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>تذكير المتأخرين</h3>
-                <span className="u-pill warn" style={{ fontSize: 12 }}>{late.length} حلقة</span>
-              </div>
-              <textarea
-                readOnly
-                value={text}
-                dir="rtl"
-                style={{ width: '100%', minHeight: 220, maxHeight: '45vh', resize: 'vertical', border: '1px solid var(--line)', borderRadius: 12, padding: '10px 12px', fontFamily: 'inherit', fontSize: 13.5, lineHeight: 1.7, color: 'var(--ink)', background: 'var(--card2)', boxSizing: 'border-box' }}
-                onFocus={(e) => e.currentTarget.select()}
-              />
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setRemindOpen(false)} className="u-btn u-btn-g" style={{ minHeight: 44, padding: '0 16px' }}>إغلاق</button>
-                <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="u-btn u-btn-ok" style={{ minHeight: 44, padding: '0 16px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
-                  مشاركة في واتساب
-                </a>
-                <button
-                  type="button"
-                  onClick={() => copyText(text).then(() => { setRemindCopied(true); setTimeout(() => setRemindCopied(false), 2200); })}
-                  className={`u-btn ${remindCopied ? 'u-btn-ok' : 'u-btn-p'}`}
-                  style={{ minHeight: 44, padding: '0 16px' }}
-                >
-                  {remindCopied ? '✓ تم النسخ' : 'نسخ النص'}
+                <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>
+                  {isCircle ? circle?.name : `${LABEL[sheet.state]} (${rows.length})`}
+                </h3>
+                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setSheet(null)}>
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
+              </div>
+              <div style={{ overflowY: 'auto', minHeight: 0 }}>
+                {rows.length === 0 ? (
+                  <div className="u-empty">لا يوجد طلاب</div>
+                ) : isCircle ? (
+                  ORDER.map((k) => {
+                    const items = rows.filter((s) => s.state === k);
+                    return items.length > 0 && (
+                      <div key={k}>
+                        <div className={`rs-h ${k}`}>{LABEL[k]} ({items.length})</div>
+                        {sorted(items).map(item)}
+                      </div>
+                    );
+                  })
+                ) : (
+                  sorted(rows).map(item)
+                )}
               </div>
             </div>
           </div>
