@@ -31,6 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       mobile: true,
       sections: [
         { href: '/admin/circles', label: 'الحلقات والمعلمون', icon: icons.book },
+        { href: '/admin/registration', label: 'تسجيل الأجزاء', icon: icons.checkList },
         { href: '/admin/committees', label: 'اللجان', icon: icons.group },
         { href: '/admin/users', label: 'المستخدمون والمشرفون', icon: icons.users }
       ]
