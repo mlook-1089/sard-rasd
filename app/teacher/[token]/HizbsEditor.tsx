@@ -531,10 +531,18 @@ export default function HizbsEditor({
     replaceSelection(new Set(juzsForHizbs(initial)));
   }, [initial]);
 
+  const [shown, setShown] = useState(false);
+
   function openModal() {
     replaceSelection(new Set(juzsForHizbs(savedHizbs)));
     setErr(null);
     setOpen(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+  }
+
+  function closeModal() {
+    setShown(false);
+    setTimeout(() => setOpen(false), 280);
   }
 
   function toggle(n: number) {
@@ -582,7 +590,7 @@ export default function HizbsEditor({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) setOpen(false);
+      if (e.key === 'Escape' && !saving) closeModal();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -634,7 +642,7 @@ export default function HizbsEditor({
       setSavedHizbs(nextHizbs);
       replaceSelection(new Set(juzsForHizbs(nextHizbs)));
       onSaved?.(nextHizbs, d.status);
-      setOpen(false);
+      closeModal();
       router.refresh();
     } catch (e: any) {
       setErr(e.message || 'فشل الحفظ');
@@ -656,154 +664,131 @@ export default function HizbsEditor({
         <span>{editingLocked ? `مقفلة (${savedJuzs.length})` : compact ? `الأجزاء (${savedJuzs.length})` : `تحديد الأجزاء (${savedJuzs.length})`}</span>
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 hizb-editor-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`أجزاء ${studentName}`}
-          style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16, overflow: 'hidden' }}
-          onClick={() => !saving && setOpen(false)}
-        >
+      {open && (() => {
+        const chosen = Array.from(sel).sort((a, b) => a - b);
+        const n = chosen.length;
+        const parts: string[] = [];
+        for (let i = 0; i < chosen.length; i++) {
+          const start = chosen[i];
+          let end = start;
+          while (i + 1 < chosen.length && chosen[i + 1] === end + 1) end = chosen[++i];
+          parts.push(end > start ? `${start}–${end}` : String(start));
+        }
+        const countLabel = n === 0 ? 'لم تُحدَّد أجزاء' : n === 1 ? 'جزء واحد' : n === 2 ? 'جزءان' : n <= 10 ? `${n} أجزاء` : `${n} جزءًا`;
+        const changed = n !== savedJuzs.length || chosen.some((j) => !savedJuzs.includes(j));
+        return (
           <div
-            className="hizb-editor-panel"
-            style={{
-              background: 'var(--card)',
-              borderRadius: 20,
-              maxWidth: 760,
-              width: '100%',
-              maxHeight: '90vh',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              boxShadow: 'var(--shadow-lg)'
-            }}
-            onClick={(e) => e.stopPropagation()}
+            className={`jz-ov${shown ? ' in' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`أجزاء ${studentName}`}
+            onClick={() => !saving && closeModal()}
           >
-            {/* Sticky header */}
-            <div className="hizb-editor-header" style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
-              <div className="u-row u-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-                <div className="hizb-editor-title">
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', margin: 0 }}>أجزاء {studentName}</h3>
-                  <p className="u-muted" style={{ margin: '2px 0 0' }}>الحالي: <b>{savedJuzs.length}</b> جزء · بعد الحفظ: <b>{sel.size}</b> جزء</p>
+            <style>{`
+              .jz-ov { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .28s ease; }
+              .jz-ov.in { opacity: 1; }
+              .jz-sheet { width: 100%; max-width: 460px; max-height: 90vh; background: var(--card); border-radius: 22px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); display: flex; flex-direction: column; overflow: hidden; transform: translateY(24px) scale(.98); opacity: 0; transition: transform .34s cubic-bezier(.2,.8,.2,1), opacity .24s ease; }
+              .jz-ov.in .jz-sheet { transform: none; opacity: 1; }
+              .jz-grip { display: none; width: 38px; height: 4px; border-radius: 99px; background: var(--line2, var(--line)); margin: 8px auto 0; }
+              .jz-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 18px 10px; }
+              .jz-head h3 { margin: 0; font-size: 17px; font-weight: 800; color: var(--ink); }
+              .jz-sum { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--brand-ink); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-height: 20px; }
+              .jz-sum.zero { color: var(--ink3); font-weight: 600; }
+              .jz-sum small { color: var(--ink3); font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
+              .jz-x { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--card2); color: var(--ink2); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: background .2s; }
+              .jz-x:hover { background: var(--line); }
+              .jz-quick { display: flex; gap: 6px; overflow-x: auto; padding: 2px 18px 12px; scrollbar-width: none; }
+              .jz-quick::-webkit-scrollbar { display: none; }
+              .jz-quick button { flex-shrink: 0; height: 34px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+              .jz-quick button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+              .jz-body { overflow-y: auto; padding: 4px 18px 14px; overscroll-behavior: contain; }
+              .jz-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+              .jz-c { position: relative; aspect-ratio: 1; border: 0; border-radius: 14px; background: var(--card2); color: var(--ink); font-family: inherit; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; transition: background .2s, color .2s, transform .15s, box-shadow .2s; }
+              .jz-c:active:not(:disabled) { transform: scale(.92); }
+              .jz-c.on { background: var(--brand); color: #fff; box-shadow: 0 6px 14px -8px var(--brand); animation: jzPop .26s cubic-bezier(.2,.8,.2,1); }
+              @keyframes jzPop { 0% { transform: scale(.88); } 60% { transform: scale(1.06); } 100% { transform: none; } }
+              .jz-c.locked { background: #B8912E; color: #fff; cursor: default; }
+              .jz-c.locked i { position: absolute; top: 4px; inset-inline-end: 5px; font-size: 9px; font-style: normal; opacity: .85; }
+              .jz-note { margin-top: 10px; font-size: 12px; color: #8A6B1E; }
+              .jz-err { margin-top: 10px; font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--bad) 78%, #000); }
+              .jz-foot { padding: 12px 18px; padding-bottom: max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+              .jz-save { width: 100%; height: 48px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity .2s, transform .15s; }
+              .jz-save:active:not(:disabled) { transform: scale(.98); }
+              .jz-save:disabled { opacity: .4; cursor: default; }
+              @media (max-width: 640px) {
+                .jz-ov { align-items: flex-end; padding: 0; }
+                .jz-sheet { max-width: none; border-radius: 22px 22px 0 0; max-height: 92dvh; transform: translateY(100%); opacity: 1; }
+                .jz-grip { display: block; }
+                .jz-head { padding-top: 10px; }
+              }
+              @media (prefers-reduced-motion: reduce) {
+                .jz-ov, .jz-sheet, .jz-c { transition: none; animation: none; }
+              }
+            `}</style>
+            <div className="jz-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="jz-grip" aria-hidden="true" />
+              <div className="jz-head">
+                <div>
+                  <h3>{studentName}</h3>
+                  <div className={`jz-sum${n === 0 ? ' zero' : ''}`}>
+                    {countLabel}
+                    {n > 0 && <small dir="ltr">{parts.join('، ')}</small>}
+                  </div>
                 </div>
-                <div className="hizb-editor-toolbar" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={selectAll}
-                    disabled={saving}
-                    className="u-btn u-btn-s sm"
-                  >
-                    تحديد الكل
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearAll}
-                    disabled={saving}
-                    className="u-btn u-btn-g sm"
-                  >
-                    إلغاء تحديد الكل
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => !saving && setOpen(false)}
-                    disabled={saving}
-                    aria-label="إغلاق"
-                    className="u-icon-btn"
-                  >
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                  </button>
-                </div>
+                <button type="button" className="jz-x" onClick={() => !saving && closeModal()} disabled={saving} aria-label="إغلاق">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
               </div>
-            </div>
 
-            {/* Scrollable body */}
-            <div className="hizb-editor-body" style={{ padding: 18, overflowY: 'auto', flex: 1 }}>
-              <div className="u-note" style={{ margin: '0 0 12px' }}>
-                اختر الأجزاء المطلوبة؛ سيظهر كل جزء كحزبين منفصلين عند التسميع.
-              </div>
-              <div className="juz-quick" aria-label="اختيارات سريعة للأجزاء">
-                <span className="juz-quick-label">اختيار سريع</span>
+              <div className="jz-quick" aria-label="اختيار سريع">
                 {JUZ_PRESETS.map((preset) => {
-                  const complete = preset.juzs.every((n) => sel.has(n));
+                  const complete = preset.juzs.every((j) => sel.has(j));
                   return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={saving}
-                      className={`juz-quick-btn${complete ? ' on' : ''}`}
-                      onClick={() => togglePreset(preset.juzs)}
-                    >
-                      {complete && <span aria-hidden="true">✓</span>}
+                    <button key={preset.id} type="button" disabled={saving} className={complete ? 'on' : ''} onClick={() => togglePreset(preset.juzs)}>
                       {preset.label}
-                      <small>{preset.detail}</small>
-                    </button>
-                  );
-                })}
-              </div>
-              {mandatoryJuzs.length > 0 && (
-                <p className="u-muted" style={{ margin: '0 0 10px', fontSize: 11.5 }}>
-                  🔒 الأجزاء المقفلة مسجلة في الاختبار المركزي، ولا يمكن إلغاؤها.
-                </p>
-              )}
-              <div className="th-hizb-grid">
-                {Array.from({ length: 30 }, (_, i) => i + 1).map((n) => {
-                  const on = sel.has(n);
-                  const isMandatory = mandatoryJuzs.includes(n);
-                  const stateClass = isMandatory
-                    ? ' locked'
-                    : on
-                      ? ' on'
-                      : '';
-                  return (
-                    <button
-                      key={n}
-                      onPointerDown={beginTouchTap}
-                      onPointerUp={(event) => finishTouchTap(event, n)}
-                      onPointerCancel={(event) => touchStartsRef.current.delete(event.pointerId)}
-                      onClick={(event) => handleJuzClick(event, n)}
-                      disabled={saving || isMandatory}
-                      className={`th-h${stateClass}`}
-                      type="button"
-                      aria-pressed={on}
-                      title={isMandatory ? 'جزء مسجل في الاختبار المركزي' : undefined}
-                    >
-                      {isMandatory && <span className="th-h-lock" aria-hidden="true">🔒</span>}
-                      <span className="th-h-num">{n}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {err && (
-                <div className="u-note bad" style={{ marginTop: 14, marginBottom: 0 }}>{err}</div>
-              )}
-            </div>
+              <div className="jz-body">
+                <div className="jz-grid">
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => {
+                    const on = sel.has(j);
+                    const isMandatory = mandatoryJuzs.includes(j);
+                    return (
+                      <button
+                        key={j}
+                        onPointerDown={beginTouchTap}
+                        onPointerUp={(event) => finishTouchTap(event, j)}
+                        onPointerCancel={(event) => touchStartsRef.current.delete(event.pointerId)}
+                        onClick={(event) => handleJuzClick(event, j)}
+                        disabled={saving || isMandatory}
+                        className={`jz-c${isMandatory ? ' locked' : on ? ' on' : ''}`}
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={`الجزء ${j}`}
+                        title={isMandatory ? 'مسجّل في الاختبار المركزي' : undefined}
+                      >
+                        {isMandatory && <i aria-hidden="true">🔒</i>}
+                        {j}
+                      </button>
+                    );
+                  })}
+                </div>
+                {mandatoryJuzs.length > 0 && <div className="jz-note">🔒 مسجّلة في الاختبار المركزي</div>}
+                {err && <div className="jz-err">{err}</div>}
+              </div>
 
-            {/* Sticky footer */}
-            <div className="hizb-editor-footer" style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', background: 'var(--card)', display: 'flex', justifyContent: 'flex-end', gap: 8, flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => !saving && setOpen(false)}
-                disabled={saving}
-                className="u-btn u-btn-g"
-                style={{ minWidth: 72 }}
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={save}
-                disabled={saving}
-                className="u-btn u-btn-p"
-                style={{ minWidth: 96 }}
-              >
-                {saving ? 'جاري الحفظ...' : 'حفظ'}
-              </button>
+              <div className="jz-foot">
+                <button type="button" className="jz-save" onClick={save} disabled={saving || !changed}>
+                  {saving ? 'جاري الحفظ…' : 'حفظ'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </>
   );
 }
@@ -1007,28 +992,31 @@ export function TeacherPortalClient({
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
       <style>{`
-        .tp-head { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; display: grid; gap: 10px; animation: tpIn .35s cubic-bezier(.2,.8,.2,1) both; }
-        @keyframes tpIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-        .tp-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--ink2); font-weight: 600; }
-        .tp-total b { font-size: 22px; color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
-        .tp-total em { font-style: normal; color: var(--ok); font-weight: 800; font-size: 13px; }
-        .tp-bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
-        .tp-bar span { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
-        .tp-dl { font-size: 13px; color: var(--ink2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-        .tp-dl b { color: var(--ink); }
-        .tp-dl span { margin-inline-start: auto; font-weight: 800; font-size: 12.5px; color: var(--brand-ink); }
-        .tp-dl.closed { color: var(--bad); font-weight: 700; }
+        .tp-head { position: relative; overflow: hidden; color: #fff; background: linear-gradient(135deg, #002B49 0%, #013856 45%, #0B5C8F 100%); border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; display: grid; gap: 11px; box-shadow: 0 10px 28px -12px rgba(0,43,73,.55); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
+        .tp-head::before { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 80% at 85% -20%, rgba(255,255,255,.22), transparent 55%), linear-gradient(180deg, rgba(255,255,255,.08), transparent 40%); pointer-events: none; }
+        .tp-head > * { position: relative; }
+        @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .tp-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 15px; color: rgba(255,255,255,.75); font-weight: 600; }
+        .tp-total b { font-size: 26px; color: #fff; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .tp-total em { font-style: normal; color: #8EE3B5; font-weight: 800; font-size: 13px; }
+        .tp-bar { height: 8px; background: rgba(255,255,255,.16); border-radius: 99px; overflow: hidden; }
+        .tp-bar span { display: block; height: 100%; background: linear-gradient(90deg, #6FD6A0, #A8EFC6); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+        .tp-dl { font-size: 13px; color: rgba(255,255,255,.7); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .tp-dl b { color: #fff; }
+        .tp-dl span { margin-inline-start: auto; font-weight: 800; font-size: 12.5px; color: #F5D78A; }
+        .tp-dl.closed { color: #FFB4B4; font-weight: 700; }
+        .st-stu-actions > button.teacher-absent-btn { flex: 0 0 auto; padding: 0 14px; }
         .tp-st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
         .tp-st i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
         .tp-st small { font-size: 12px; color: var(--ink3); font-weight: 600; font-variant-numeric: tabular-nums; }
         .tp-st.reg { color: var(--ok); } .tp-st.reg i { background: var(--ok); }
         .tp-st.absent { color: var(--warn); } .tp-st.absent i { background: var(--warn); }
-        .tp-st.none { color: var(--bad); } .tp-st.none i { background: var(--bad); }
+        .tp-st.none { color: color-mix(in srgb, var(--bad) 78%, #000); } .tp-st.none i { background: color-mix(in srgb, var(--bad) 78%, #000); }
         .tp-prog { font-size: 12px; color: var(--ink3); margin-top: 4px; }
         .tp-card { border-inline-start: 3px solid transparent; transition: border-color .3s; }
         .tp-card.reg { border-inline-start-color: var(--ok); }
         .tp-card.absent { border-inline-start-color: var(--warn); }
-        .tp-card.none { border-inline-start-color: var(--bad); }
+        .tp-card.none { border-inline-start-color: color-mix(in srgb, var(--bad) 78%, #000); }
       `}</style>
 
       {rows.length === 0 ? (
