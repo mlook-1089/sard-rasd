@@ -50,6 +50,8 @@ export const programs = pgTable('programs', {
   name: text('name').notNull(),
   isActive: boolean('is_active').default(false).notNull(),
   archivedAt: timestamp('archived_at'),
+  // Last day (Riyadh calendar date, YYYY-MM-DD) teachers may edit ajzaa.
+  registrationDeadline: text('registration_deadline'),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
   activeIdx: index('programs_active_idx').on(t.isActive)
@@ -63,6 +65,9 @@ export const circles = pgTable('circles', {
   teacherPhone: text('teacher_phone'),
   linkToken: text('link_token'),
   revokedTokens: jsonb('revoked_tokens').$type<string[]>().default([]).notNull(),
+  // false = this circle does not take part in the current recitation program,
+  // so it is left out of the registration tracking counts and reminders.
+  registrationTargeted: boolean('registration_targeted').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
   tokenIdx: index('circles_token_idx').on(t.linkToken)

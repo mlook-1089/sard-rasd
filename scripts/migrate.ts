@@ -211,7 +211,12 @@ async function main() {
     WHERE whatsapp_template LIKE '%المحفوظ%'
   `;
 
-  console.log('[sard] migrate complete (v3 mushaf marks)');
+  // v4: circle registration tracking — teacher-entry deadline per program
+  // (a Riyadh calendar date, YYYY-MM-DD) and circles excluded from tracking.
+  await sql`ALTER TABLE programs ADD COLUMN IF NOT EXISTS registration_deadline TEXT`;
+  await sql`ALTER TABLE circles ADD COLUMN IF NOT EXISTS registration_targeted BOOLEAN NOT NULL DEFAULT TRUE`;
+
+  console.log('[sard] migrate complete (v4 registration tracking)');
 }
 
 main().catch((e) => {

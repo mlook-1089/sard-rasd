@@ -6,6 +6,9 @@ import { surahName } from '@/lib/quranSurahs';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
 
+// Teacher-registration deadline of the active program (null = no deadline set).
+export type TeacherRegistration = { closed: boolean; label: string; left: string } | null;
+
 export type TeacherStudentRow = {
   id: number;
   name: string;
@@ -104,6 +107,7 @@ function StudentDetail({
   student,
   circleName,
   waTemplate,
+  closed,
   onBack,
   onSaved
 }: {
@@ -111,6 +115,7 @@ function StudentDetail({
   student: TeacherStudentRow;
   circleName: string;
   waTemplate: string;
+  closed: boolean;
   onBack: () => void;
   onSaved: (newHizbs: number[], newStatus?: string) => void;
 }) {
@@ -195,6 +200,7 @@ function StudentDetail({
             mandatory={student.mandatoryHizbs}
             studentName={student.name}
             editingLocked={student.hizbsLocked}
+            closed={closed}
             compact
             onSaved={onSaved}
           />
@@ -486,7 +492,8 @@ export default function HizbsEditor({
   initial,
   mandatory,
   studentName,
-  editingLocked = false,
+  editingLocked: lockedByAdmin = false,
+  closed = false,
   compact = false,
   onSaved
 }: {
@@ -496,10 +503,13 @@ export default function HizbsEditor({
   mandatory: number[];
   studentName: string;
   editingLocked?: boolean;
+  closed?: boolean;
   compact?: boolean;
   onSaved?: (newHizbs: number[], newStatus?: string) => void;
 }) {
   const router = useRouter();
+  const editingLocked = lockedByAdmin || closed;
+  const lockTitle = closed ? 'انتهى موعد تسجيل الأجزاء' : 'تعديل الأجزاء مقفل من الإدارة';
   const [open, setOpen] = useState(false);
   const [savedHizbs, setSavedHizbs] = useState<number[]>(initial);
   const [sel, setSel] = useState<Set<number>>(new Set(juzsForHizbs(initial)));
@@ -640,7 +650,7 @@ export default function HizbsEditor({
         onClick={openModal}
         disabled={editingLocked}
         className={`u-btn ${editingLocked ? 'u-btn-g' : 'u-btn-p'}${compact ? ' sm teacher-hizbs-btn' : ''}`}
-        title={editingLocked ? 'تعديل الأجزاء مقفل من الإدارة' : `تحديد أجزاء ${studentName}`}
+        title={editingLocked ? lockTitle : `تحديد أجزاء ${studentName}`}
       >
         {editingLocked && <span aria-hidden="true" style={{ fontSize: 13 }}>🔒</span>}
         <span>{editingLocked ? `مقفلة (${savedJuzs.length})` : compact ? `الأجزاء (${savedJuzs.length})` : `تحديد الأجزاء (${savedJuzs.length})`}</span>
@@ -889,7 +899,8 @@ export function TeacherPortalClient({
   waTemplate,
   initialRows,
   hasActiveProgram,
-  activeProgramName
+  activeProgramName,
+  registration
 }: {
   token: string;
   circleName: string;
@@ -897,7 +908,9 @@ export function TeacherPortalClient({
   initialRows: TeacherStudentRow[];
   hasActiveProgram: boolean;
   activeProgramName: string | null;
+  registration: TeacherRegistration;
 }) {
+  const closed = !!registration?.closed;
   const [rows, setRows] = useState<TeacherStudentRow[]>(initialRows);
 
   useEffect(() => {
@@ -951,6 +964,7 @@ export function TeacherPortalClient({
         student={selectedStudent}
         circleName={circleName}
         waTemplate={waTemplate}
+        closed={closed}
         onBack={() => setSel(null)}
         onSaved={(newHizbs, newStatus) => handleStudentSaved(selectedStudent.id, newHizbs, newStatus)}
       />
@@ -977,6 +991,13 @@ export function TeacherPortalClient({
               {rows.length} {rows.length === 1 ? 'طالب' : 'طلاب'}
             </div>
           </div>
+          {registration && (
+            <div className={`u-note${closed ? ' bad' : ''}`} style={{ margin: '10px 14px', fontSize: 12.5 }}>
+              {closed
+                ? <>🔒 انتهى موعد تسجيل الأجزاء ({registration.label})، وتعديلها الآن عن طريق إدارة البرنامج.</>
+                : <>آخر موعد لتسجيل الأجزاء: <b>{registration.label}</b> · {registration.left}</>}
+            </div>
+          )}
           {!hasActiveProgram && (
             <div className="u-note" style={{ margin: '0 14px 10px', fontSize: 12.5 }}>
               لا يوجد برنامج نشط حالياً، لذا زر «لن يحضر» معطّل حتى يُفعِّل المدير برنامجاً.
@@ -1027,6 +1048,7 @@ export function TeacherPortalClient({
                           mandatory={r.mandatoryHizbs}
                           studentName={r.name}
                           editingLocked={r.hizbsLocked}
+                          closed={closed}
                           compact
                           onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
                         />
@@ -1075,6 +1097,7 @@ export function TeacherPortalClient({
                       mandatory={r.mandatoryHizbs}
                       studentName={r.name}
                       editingLocked={r.hizbsLocked}
+                      closed={closed}
                       compact
                       onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
                     />

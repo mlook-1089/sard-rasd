@@ -5,6 +5,7 @@ import { and, eq, sql, inArray } from 'drizzle-orm';
 import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
 import { getActiveProgram } from '@/lib/activeProgram';
+import { daysLeftLabel, daysUntil, formatDeadline, isRegistrationClosed, isValidDeadline } from '@/lib/registration';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,6 +55,14 @@ export default async function TeacherPortal({ params }: PageProps) {
   const studs = await db.select().from(students).where(eq(students.circleId, circle.id)).orderBy(students.id);
 
   const program = await getActiveProgram();
+  const deadline = program?.registrationDeadline || null;
+  const registration = deadline && isValidDeadline(deadline)
+    ? {
+        closed: isRegistrationClosed(deadline),
+        label: formatDeadline(deadline),
+        left: daysLeftLabel(daysUntil(deadline))
+      }
+    : null;
   const attendanceMap = new Map<number, 'present' | 'absent' | 'unset'>();
   if (program && studs.length > 0) {
     const studIds = studs.map((s) => s.id);
@@ -143,6 +152,7 @@ export default async function TeacherPortal({ params }: PageProps) {
         initialRows={rows}
         hasActiveProgram={!!program}
         activeProgramName={program?.name || null}
+        registration={registration}
       />
     </main>
   );

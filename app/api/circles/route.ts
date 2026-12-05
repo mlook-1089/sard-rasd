@@ -25,10 +25,8 @@ export async function GET() {
       .from(studentHizbs)
       .innerJoin(students, eq(students.id, studentHizbs.studentId))
       .where(eq(students.circleId, c.id));
-    const [regStuds] = await db
-      .select({
-        c: sql<number>`COUNT(DISTINCT ${studentHizbs.studentId})`
-      })
+    const regRows = await db
+      .selectDistinct({ id: studentHizbs.studentId })
       .from(studentHizbs)
       .innerJoin(students, eq(students.id, studentHizbs.studentId))
       .where(eq(students.circleId, c.id));
@@ -44,7 +42,7 @@ export async function GET() {
         eq(sessions.cancelled, false)
       ));
     const studentsCount = Number(k?.c ?? 0);
-    const registeredStudents = Number(regStuds?.c ?? 0);
+    const registeredStudents = regRows.length;
     const totalTarget = Number(t?.c ?? 0);
     const totalMemorized = Number(m?.c ?? 0);
     // Teachers assign whole juz (= 2 hizbs each) through the portal, so juz
@@ -65,8 +63,14 @@ export async function GET() {
         .orderBy(students.name);
     }
 
+    // Registration is complete for a student once the teacher has either
+    // assigned ajzaa or marked him «لن يحضر».
+    const doneIds = new Set<number>(regRows.map((x) => x.id));
+    for (const a of absentStudents) doneIds.add(a.id);
+
     return {
       ...c,
+      doneStudents: doneIds.size,
       studentsCount,
       registeredStudents,
       totalTarget,
@@ -79,7 +83,12 @@ export async function GET() {
     };
   }));
   return NextResponse.json(
-    { rows: withCounts },
+    {
+      rows: withCounts,
+      program: program
+        ? { id: program.id, name: program.name, deadline: program.registrationDeadline ?? null }
+        : null
+    },
     { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
   );
 }

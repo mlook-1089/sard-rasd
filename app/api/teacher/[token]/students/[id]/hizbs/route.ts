@@ -4,6 +4,8 @@ import { db } from '@/lib/db';
 import { circles, students, studentHizbs } from '@/lib/schema';
 import { and, eq } from 'drizzle-orm';
 import { hizbsForJuz } from '@/lib/hizbPresets';
+import { getActiveProgram } from '@/lib/activeProgram';
+import { isRegistrationClosed } from '@/lib/registration';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -49,6 +51,14 @@ export async function PUT(
   if (student.hizbsLocked) {
     return NextResponse.json(
       { error: 'تعديل الأحزاب مقفل من إدارة المنصة.' },
+      { status: 403 }
+    );
+  }
+
+  const program = await getActiveProgram();
+  if (isRegistrationClosed(program?.registrationDeadline)) {
+    return NextResponse.json(
+      { error: 'انتهى موعد تسجيل الأجزاء، تواصل مع إدارة البرنامج.' },
       { status: 403 }
     );
   }

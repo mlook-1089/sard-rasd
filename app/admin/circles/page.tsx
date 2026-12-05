@@ -1,5 +1,30 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { daysLeftLabel, daysUntil, formatDeadline, isValidDeadline } from '@/lib/registration';
+
+type ProgramInfo = { id: number; name: string; deadline: string | null } | null;
+
+type RegStudent = { id: number; name: string; state: 'reg' | 'absent' | 'none'; hizbs: number[] };
+
+// «٥ أجزاء» and their ranges «١–٣، ٧» from a sorted hizb list.
+function juzSummary(hizbs: number[]): { count: number; ranges: string } {
+  const juzs = Array.from(new Set(hizbs.map((h) => Math.ceil(h / 2)))).sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < juzs.length; i++) {
+    const start = juzs[i];
+    let end = start;
+    while (i + 1 < juzs.length && juzs[i + 1] === end + 1) end = juzs[++i];
+    parts.push(end > start ? `${start}–${end}` : String(start));
+  }
+  return { count: juzs.length, ranges: parts.join('، ') };
+}
+
+function juzWord(n: number): string {
+  if (n === 1) return 'جزء';
+  if (n === 2) return 'جزءان';
+  if (n >= 3 && n <= 10) return `${n} أجزاء`;
+  return `${n} جزءًا`;
+}
 
 type ConfirmAction = {
   kind: 'regenerate' | 'delete';
@@ -24,12 +49,21 @@ export default function CirclesPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [program, setProgram] = useState<ProgramInfo>(null);
+  const [deadlineBusy, setDeadlineBusy] = useState(false);
+  const [editTargets, setEditTargets] = useState(false);
+  const [remindOpen, setRemindOpen] = useState(false);
+  const [remindCopied, setRemindCopied] = useState(false);
+  const [sheet, setSheet] = useState<{ id: number; name: string } | null>(null);
+  const [sheetRows, setSheetRows] = useState<RegStudent[] | null>(null);
+  const [sheetErr, setSheetErr] = useState<string | null>(null);
 
   async function load(showSpinner = false) {
     if (showSpinner) setLoading(true);
     try {
       const d = await fetch('/api/circles', { cache: 'no-store' }).then((r) => r.json());
       setRows(d.rows || []);
+      setProgram(d.program ?? null);
     } finally {
       setLoading(false);
     }
@@ -132,6 +166,105 @@ export default function CirclesPage() {
     } finally {
       setConfirmBusy(false);
       setBusyId(null);
+    }
+  }
+
+  async function saveDeadline(value: string | null) {
+    if (deadlineBusy) return;
+    setDeadlineBusy(true);
+    try {
+      const res = await fetch('/api/circles/registration', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ deadline: value })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) setProgram((p) => (p ? { ...p, deadline: d.deadline ?? null } : p));
+    } finally {
+      setDeadlineBusy(false);
+    }
+  }
+
+  async function toggleTarget(id: number, targeted: boolean) {
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, registrationTargeted: targeted } : r)));
+    const res = await fetch(`/api/circles/${id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationTargeted: targeted })
+    });
+    if (!res.ok) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, registrationTargeted: !targeted } : r)));
+  }
+
+  function openSheet(id: number, name: string) {
+    setSheet({ id, name });
+    setSheetRows(null);
+    setSheetErr(null);
+    fetch(`/api/circles/${id}/registration`, { cache: 'no-store' })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'تعذر تحميل الطلاب');
+        setSheetRows(Array.isArray(d.rows) ? d.rows : []);
+      })
+      .catch((e: any) => setSheetErr(e?.message || 'تعذر تحميل الطلاب'));
+  }
+
+  useEffect(() => {
+    if (!sheet && !remindOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setSheet(null); setRemindOpen(false); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sheet, remindOpen]);
+
+  // Targeted circles first, least complete on top; excluded circles at the end.
+  const sortedRows = useMemo(() => {
+    const rate = (r: any) => (Number(r.studentsCount) > 0 ? Number(r.doneStudents ?? 0) / Number(r.studentsCount) : 1);
+    return [...rows].sort((a, b) => {
+      const ta = a.registrationTargeted !== false, tb = b.registrationTargeted !== false;
+      if (ta !== tb) return ta ? -1 : 1;
+      return rate(a) - rate(b) || String(a.name).localeCompare(String(b.name), 'ar');
+    });
+  }, [rows]);
+
+  const targeted = rows.filter((r) => r.registrationTargeted !== false);
+  const totalStudents = targeted.reduce((s, r) => s + Number(r.studentsCount ?? 0), 0);
+  const totalDone = targeted.reduce((s, r) => s + Number(r.doneStudents ?? 0), 0);
+  const lateCircles = targeted
+    .filter((r) => Number(r.doneStudents ?? 0) < Number(r.studentsCount ?? 0))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+  const deadline = program?.deadline && isValidDeadline(program.deadline) ? program.deadline : null;
+  const deadlineDays = deadline ? daysUntil(deadline) : null;
+
+  function remindText() {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    let t = 'السلام عليكم ورحمة الله وبركاته\nتذكير بتسجيل أجزاء طلاب الحلقات في برنامج السرد';
+    if (program?.name) t += ` (${program.name})`;
+    t += '\n';
+    if (deadline && deadlineDays != null && deadlineDays >= 0) {
+      t += `\nآخر موعد للتسجيل: ${formatDeadline(deadline)} (${daysLeftLabel(deadlineDays)})\n`;
+    }
+    t += '\nالحلقات التي لم تكتمل:\n';
+    for (const r of lateCircles) {
+      const left = Number(r.studentsCount ?? 0) - Number(r.doneStudents ?? 0);
+      t += `\n• ${r.name}: باقي ${left} من ${r.studentsCount}`;
+      if (r.linkToken) t += `\n${origin}/teacher/${r.linkToken}`;
+      t += '\n';
+    }
+    return t + '\nجزاكم الله خيرًا';
+  }
+
+  function copyRemind() {
+    const text = remindText();
+    const mark = () => {
+      setRemindCopied(true);
+      setTimeout(() => setRemindCopied(false), 2200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(mark).catch(() => { fallbackCopy(text); mark(); });
+    } else {
+      fallbackCopy(text);
+      mark();
     }
   }
 
@@ -248,6 +381,54 @@ export default function CirclesPage() {
         .circle-expand { padding: 12px 16px 14px; border-top: 1px dashed var(--line); background: var(--card2); }
         .circle-expand .fields-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
         .circle-expand .actions-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+        .reg-panel { padding: 16px; display: grid; gap: 14px; }
+        .reg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .reg-top h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
+        .reg-top .reg-sub { color: var(--ink3); font-size: 12px; margin-top: 2px; }
+        .reg-total { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 26px; color: var(--ink); display: inline-flex; align-items: baseline; gap: 2px; }
+        .reg-total .of { color: var(--ink3); font-size: 16px; font-weight: 700; }
+        .reg-total .done { color: var(--ok); }
+        .reg-bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+        .reg-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 75%, var(--brand))); border-radius: inherit; transition: width .3s; }
+        .reg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+        .reg-deadline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); }
+        .reg-deadline label { font-weight: 700; color: var(--ink2); }
+        .reg-deadline input { height: 40px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: var(--card2); color: var(--ink); font-family: inherit; font-size: 13.5px; }
+        .reg-deadline .dl-text b { color: var(--ink); }
+        .reg-deadline .dl-left { font-weight: 800; padding: 3px 10px; border-radius: 99px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; }
+        .reg-deadline .dl-left.soon { background: var(--warn-soft); color: var(--warn); }
+        .reg-deadline .dl-left.over { background: var(--bad-soft); color: var(--bad); }
+        .reg-deadline .dl-clear { background: none; border: 0; color: var(--ink3); cursor: pointer; font-size: 12px; text-decoration: underline; font-family: inherit; padding: 0; }
+        .reg-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .circle-row-card.untargeted { opacity: .6; }
+        .circle-row-card.untargeted:hover { opacity: .85; }
+        .circle-row-ratio.as-btn { background: none; border: 0; padding: 4px 6px; margin: -4px -6px; border-radius: 10px; cursor: pointer; font-family: inherit; }
+        .circle-row-ratio.as-btn:hover { background: var(--brand-soft); }
+        .target-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--ink2); cursor: pointer; background: var(--card2); border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px 4px 6px; font-family: inherit; }
+        .target-switch i { width: 30px; height: 18px; border-radius: 99px; background: var(--line2, var(--line)); position: relative; transition: background .15s; flex-shrink: 0; }
+        .target-switch i::after { content: ''; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: inset-inline-start .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+        .target-switch[aria-pressed="true"] i { background: var(--ok); }
+        .target-switch[aria-pressed="true"] i::after { inset-inline-start: 14px; }
+        .rs-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .rs-stats > div { border: 1px solid var(--line); border-radius: 14px; padding: 10px 8px; text-align: center; background: var(--card2); }
+        .rs-stats b { display: block; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+        .rs-stats small { font-size: 11.5px; color: var(--ink2); font-weight: 700; }
+        .rs-stats .ok b { color: var(--ok); }
+        .rs-stats .warn b { color: var(--warn); }
+        .rs-stats .bad b { color: var(--bad); }
+        .rs-stats .zero b { color: var(--ink3); }
+        .rs-group { font-size: 12px; font-weight: 800; padding: 10px 2px 6px; }
+        .rs-group.ok { color: var(--ok); }
+        .rs-group.warn { color: var(--warn); }
+        .rs-group.bad { color: var(--bad); }
+        .rs-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 6px; background: var(--card); }
+        .rs-item.reg { border-inline-start: 3px solid var(--ok); }
+        .rs-item.absent { border-inline-start: 3px solid var(--warn); }
+        .rs-item.none { border-inline-start: 3px solid var(--bad); }
+        .rs-item .nm { font-weight: 700; font-size: 14px; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rs-item .jz { text-align: end; flex-shrink: 0; }
+        .rs-item .jz b { font-size: 13px; color: var(--ok); font-weight: 800; display: block; }
+        .rs-item .jz small { font-size: 11px; color: var(--ink3); font-variant-numeric: tabular-nums; }
         @media (max-width: 580px) {
           .circle-row-head { grid-template-columns: 1fr auto; padding: 12px 12px 10px; gap: 8px; }
           .circle-row-icons { grid-column: 1 / -1; justify-content: flex-start; order: 10; }
@@ -285,6 +466,67 @@ export default function CirclesPage() {
           </button>
         </div>
       </div>
+
+      {!loading && rows.length > 0 && (
+        <section className="u-card reg-panel" aria-label="متابعة تسجيل الأجزاء">
+          <div className="reg-top">
+            <div>
+              <h2>متابعة تسجيل الأجزاء</h2>
+              <div className="reg-sub">
+                {program ? `البرنامج الحالي: ${program.name}` : 'لا يوجد برنامج نشط'} · {targeted.length} حلقة مستهدفة
+              </div>
+            </div>
+            <div className="reg-total" aria-label={`سجّل ${totalDone} من ${totalStudents} طالب`}>
+              <span className={totalStudents > 0 && totalDone >= totalStudents ? 'done' : ''}>{totalDone}</span>
+              <span className="of">/{totalStudents}</span>
+            </div>
+          </div>
+          <div className="reg-bar" aria-hidden="true">
+            <span style={{ width: `${totalStudents > 0 ? Math.round((totalDone / totalStudents) * 100) : 0}%` }} />
+          </div>
+          <div className="reg-row">
+            <div className="reg-deadline">
+              <label htmlFor="reg-deadline">آخر موعد لتسجيل المعلمين</label>
+              <input
+                id="reg-deadline"
+                type="date"
+                value={deadline || ''}
+                disabled={!program || deadlineBusy}
+                onChange={(e) => saveDeadline(e.target.value || null)}
+              />
+              {deadline && deadlineDays != null && (
+                <>
+                  <span className="dl-text"><b>{formatDeadline(deadline)}</b></span>
+                  <span className={`dl-left${deadlineDays < 0 ? ' over' : deadlineDays <= 2 ? ' soon' : ''}`}>
+                    {deadlineDays < 0 ? 'انتهى — صفحات المعلمين مقفلة' : daysLeftLabel(deadlineDays)}
+                  </span>
+                  <button type="button" className="dl-clear" disabled={deadlineBusy} onClick={() => saveDeadline(null)}>إلغاء الموعد</button>
+                </>
+              )}
+            </div>
+            <div className="reg-actions">
+              <button
+                type="button"
+                className={`u-btn ${editTargets ? 'u-btn-p' : 'u-btn-g'} sm`}
+                style={{ minHeight: 40 }}
+                aria-pressed={editTargets}
+                onClick={() => setEditTargets((v) => !v)}
+              >
+                {editTargets ? '✓ تم' : 'الحلقات المستهدفة'}
+              </button>
+              <button
+                type="button"
+                className="u-btn u-btn-s sm"
+                style={{ minHeight: 40 }}
+                disabled={lateCircles.length === 0}
+                onClick={() => { setRemindCopied(false); setRemindOpen(true); }}
+              >
+                {lateCircles.length > 0 ? `تذكير المتأخرين (${lateCircles.length})` : 'كل الحلقات مكتملة ✓'}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <form onSubmit={add} className="u-card">
         <div className="u-card-h">
@@ -347,7 +589,7 @@ export default function CirclesPage() {
         <div className="u-empty">لا توجد حلقات بعد. أضف أولى الحلقات أعلاه.</div>
       ) : (
         <div style={{ display: 'grid', gap: 12 }}>
-          {rows.map((r) => {
+          {sortedRows.map((r) => {
             const origin = typeof window !== 'undefined' ? window.location.origin : '';
             const url = r.linkToken ? `${origin}/teacher/${r.linkToken}` : null;
             const isBusy = busyId === r.id;
@@ -355,20 +597,22 @@ export default function CirclesPage() {
             const wa = url ? waLink(r.teacherPhone, url) : null;
             const isExpanded = expandedId === r.id;
             const studentsCount = Number(r.studentsCount ?? 0);
-            const registeredStudents = Number(r.registeredStudents ?? 0);
+            const doneStudents = Number(r.doneStudents ?? 0);
+            const isTargeted = r.registrationTargeted !== false;
             const registeredJuzs = Number(r.registeredJuzs ?? 0);
             const totalMemorized = Number(r.totalMemorized ?? 0);
             const totalTarget = Number(r.totalTarget ?? 0);
             const absentCount = Number(r.absentCount ?? 0);
             const absentStudents: Array<{ id: number; name: string }> = Array.isArray(r.absentStudents) ? r.absentStudents : [];
             const completion = totalTarget > 0 ? Math.max(0, Math.min(100, Number(r.completion ?? 0))) : 0;
+            // Done = the teacher assigned ajzaa or marked the student «لن يحضر».
             const registrationRate = studentsCount > 0
-              ? Math.max(0, Math.min(100, Number(r.registrationRate ?? 0)))
+              ? Math.max(0, Math.min(100, Math.round((doneStudents / studentsCount) * 100)))
               : 0;
-            const allRegistered = studentsCount > 0 && registeredStudents >= studentsCount;
+            const allRegistered = studentsCount > 0 && doneStudents >= studentsCount;
 
             return (
-              <div key={r.id} className="circle-row-card">
+              <div key={r.id} className={`circle-row-card${isTargeted ? '' : ' untargeted'}`}>
                 <div className="circle-row-head">
                   <div className="circle-row-name">
                     <span className="cn-count">{r.studentsCount ?? 0}</span>
@@ -428,29 +672,48 @@ export default function CirclesPage() {
                     )}
                   </div>
 
-                  <div
-                    className="circle-row-ratio"
-                    aria-label={`المسجّلون ${registeredStudents} من ${studentsCount} طالب · الأجزاء المسجلة ${registeredJuzs}`}
-                  >
-                    <div className="cr-main">
-                      <span className={allRegistered ? 'done' : ''}>{registeredStudents}</span>
-                      <span className="sep">/</span>
-                      <span>{studentsCount}</span>
-                    </div>
-                    <div className="cr-sub">
-                      <span className="cr-sub-label">الأجزاء المسجلة</span>
-                      <b>{registeredJuzs}</b>
-                    </div>
-                  </div>
+                  {editTargets ? (
+                    <button
+                      type="button"
+                      className="target-switch"
+                      aria-pressed={isTargeted}
+                      onClick={() => toggleTarget(r.id, !isTargeted)}
+                    >
+                      <i aria-hidden="true" />
+                      {isTargeted ? 'مستهدفة' : 'غير مستهدفة'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="circle-row-ratio as-btn"
+                      onClick={() => openSheet(r.id, r.name)}
+                      title="عرض تسجيل طلاب الحلقة"
+                      aria-label={`سجّل المعلم ${doneStudents} من ${studentsCount} طالب · الأجزاء المسجلة ${registeredJuzs} — عرض التفاصيل`}
+                    >
+                      <div className="cr-main">
+                        <span className={allRegistered ? 'done' : ''}>{doneStudents}</span>
+                        <span className="sep">/</span>
+                        <span>{studentsCount}</span>
+                      </div>
+                      <div className="cr-sub">
+                        <span className="cr-sub-label">الأجزاء المسجلة</span>
+                        <b>{registeredJuzs}</b>
+                      </div>
+                    </button>
+                  )}
                 </div>
 
-                <div className="circle-row-track" aria-hidden="true">
-                  <span style={{ width: `${registrationRate}%` }} />
-                </div>
+                {isTargeted && (
+                  <div className="circle-row-track" aria-hidden="true">
+                    <span style={{ width: `${registrationRate}%` }} />
+                  </div>
+                )}
 
                 <div className="circle-row-meta">
                   <div className="m-left">
-                    <span>التسجيل <b>{registrationRate}%</b></span>
+                    {isTargeted
+                      ? <span>التسجيل <b>{registrationRate}%</b></span>
+                      : <span className="u-pill mute" style={{ fontSize: 11 }}>غير مستهدفة</span>}
                     <span className="m-sep">·</span>
                     <span>الإنجاز <b>{totalMemorized}/{totalTarget || 0}</b> حزب ({completion}%)</span>
                     <span className="m-sep">·</span>
@@ -580,6 +843,129 @@ export default function CirclesPage() {
           })}
         </div>
       )}
+
+      {sheet && (() => {
+        const list = sheetRows || [];
+        const reg = list.filter((s) => s.state === 'reg');
+        const absent = list.filter((s) => s.state === 'absent');
+        const none = list.filter((s) => s.state === 'none');
+        const totalJuzs = reg.reduce((n, s) => n + juzSummary(s.hizbs).count, 0);
+        const item = (s: RegStudent) => {
+          const j = juzSummary(s.hizbs);
+          return (
+            <div key={s.id} className={`rs-item ${s.state}`}>
+              <span className="nm">{s.name}</span>
+              {s.state === 'reg' && (
+                <span className="jz">
+                  <b>{juzWord(j.count)}</b>
+                  <small dir="rtl">{j.ranges}</small>
+                </span>
+              )}
+            </div>
+          );
+        };
+        return (
+          <div
+            className="fixed inset-0 z-50"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reg-sheet-title"
+            style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16 }}
+            onClick={() => setSheet(null)}
+          >
+            <div
+              className="u-card"
+              style={{ maxWidth: 520, width: '100%', margin: 0, padding: 18, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '88vh' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div>
+                  <h3 id="reg-sheet-title" style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>حلقة {sheet.name}</h3>
+                  <div className="u-muted" style={{ fontSize: 12 }}>
+                    {sheetRows ? `${list.length} طالب · ${juzWord(totalJuzs)} مسجلة` : '...'}
+                  </div>
+                </div>
+                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setSheet(null)}>
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+
+              {sheetErr ? (
+                <div className="u-note bad" style={{ margin: 0 }}>{sheetErr}</div>
+              ) : !sheetRows ? (
+                <div className="u-empty">...جاري التحميل</div>
+              ) : list.length === 0 ? (
+                <div className="u-empty">لا يوجد طلاب في هذه الحلقة</div>
+              ) : (
+                <>
+                  <div className="rs-stats">
+                    <div className={reg.length ? 'ok' : 'zero'}><b>{reg.length}</b><small>سجّلهم المعلم</small></div>
+                    <div className={absent.length ? 'warn' : 'zero'}><b>{absent.length}</b><small>لن يحضر</small></div>
+                    <div className={none.length ? 'bad' : 'zero'}><b>{none.length}</b><small>لم يُسجَّل</small></div>
+                  </div>
+                  <div style={{ overflowY: 'auto', minHeight: 0 }}>
+                    {none.length > 0 && <><div className="rs-group bad">لم يُسجَّل</div>{none.map(item)}</>}
+                    {reg.length > 0 && (
+                      <>
+                        <div className="rs-group ok">سجّلهم المعلم</div>
+                        {[...reg].sort((a, b) => b.hizbs.length - a.hizbs.length || a.name.localeCompare(b.name, 'ar')).map(item)}
+                      </>
+                    )}
+                    {absent.length > 0 && <><div className="rs-group warn">لن يحضر</div>{absent.map(item)}</>}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {remindOpen && (() => {
+        const text = remindText();
+        return (
+          <div
+            className="fixed inset-0 z-50"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remind-title"
+            style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16 }}
+            onClick={() => setRemindOpen(false)}
+          >
+            <div
+              className="u-card"
+              style={{ maxWidth: 560, width: '100%', margin: 0, padding: 20, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '88vh' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <h3 id="remind-title" style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>تذكير المتأخرين</h3>
+                <span className="u-pill warn" style={{ fontSize: 12 }}>{lateCircles.length} حلقة</span>
+              </div>
+              <textarea
+                readOnly
+                value={text}
+                dir="rtl"
+                style={{ width: '100%', minHeight: 220, maxHeight: '45vh', resize: 'vertical', border: '1px solid var(--line)', borderRadius: 12, padding: '10px 12px', fontFamily: 'inherit', fontSize: 13.5, lineHeight: 1.7, color: 'var(--ink)', background: 'var(--card2)', boxSizing: 'border-box' }}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+                <button type="button" onClick={() => setRemindOpen(false)} className="u-btn u-btn-g" style={{ minHeight: 44, padding: '0 16px' }}>إغلاق</button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(text)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="u-btn u-btn-ok"
+                  style={{ minHeight: 44, padding: '0 16px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  مشاركة في واتساب
+                </a>
+                <button type="button" onClick={copyRemind} className={`u-btn ${remindCopied ? 'u-btn-ok' : 'u-btn-p'}`} style={{ minHeight: 44, padding: '0 16px' }}>
+                  {remindCopied ? '✓ تم النسخ' : 'نسخ النص'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {shareOpen && (() => {
         const linked = rows.filter((r) => r.linkToken);
