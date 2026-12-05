@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { daysLeftLabel, daysUntil, formatDeadline, isValidDeadline, riyadhToday } from '@/lib/registration';
 
 type State = 'reg' | 'absent' | 'none';
@@ -7,9 +7,11 @@ type Program = { id: number; name: string; deadline: string | null } | null;
 type Circle = { id: number; name: string; teacherName: string | null; linkToken: string | null; targeted: boolean };
 type Student = { id: number; name: string; circleId: number; state: State; juzs: number[] };
 type CircleStat = Circle & { all: number; done: number };
+type SheetData = { kind: 'circle'; id: number } | { kind: 'state'; state: State };
 
 const LABEL: Record<State, string> = { reg: 'سجّلوا', absent: 'لن يحضر', none: 'لم يسجّلوا' };
 const ORDER: State[] = ['none', 'reg', 'absent'];
+const WEEK = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
 function juzWord(n: number): string {
   if (n === 1) return 'جزء';
@@ -18,6 +20,7 @@ function juzWord(n: number): string {
   return `${n} جزءًا`;
 }
 
+// ----- Hijri (Umm al-Qura) calendar helpers, on Gregorian ISO dates -----
 const isoAdd = (iso: string, n: number) => {
   const t = new Date(`${iso}T12:00:00Z`);
   t.setUTCDate(t.getUTCDate() + n);
@@ -26,20 +29,83 @@ const isoAdd = (iso: string, n: number) => {
 const hPart = (iso: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', ...o }).format(new Date(`${iso}T12:00:00Z`));
 const hDay = (iso: string) => parseInt(hPart(iso, { day: 'numeric' }).replace(/\D/g, ''), 10);
-const WEEK = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
-const QUICK: Array<[number, string]> = [[0, 'بلا موعد'], [3, 'بعد ٣ أيام'], [7, 'بعد أسبوع'], [14, 'بعد أسبوعين']];
+/** First Gregorian day of the Hijri month containing iso. */
+const monthStart = (iso: string) => isoAdd(iso, 1 - hDay(iso));
+const nextMonth = (start: string) => monthStart(isoAdd(start, 32));
+const prevMonth = (start: string) => monthStart(isoAdd(start, -1));
+
+// Overlay that fades and slides in, and plays the same motion back on close.
+function Modal({ open, onClose, label, width = 480, children }: { open: boolean; onClose: () => void; label: string; width?: number; children: ReactNode }) {
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      const r = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+      return () => cancelAnimationFrame(r);
+    }
+    setShown(false);
+    const t = setTimeout(() => setMounted(false), 260);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!mounted) return null;
+  return (
+    <div className={`rg-ov${shown ? ' in' : ''}`} role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
+      <div className="u-card rg-modal" style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const IC = {
+  pen: <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" /></svg>,
+  check: <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>,
+  open: <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M14 5h5v5M19 5l-8 8M10 5H5a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-5" /></svg>,
+  share: <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v14" /></svg>
+};
+
+function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch {}
+  document.body.removeChild(ta);
+  return Promise.resolve();
+}
+
+const CloseIcon = (
+  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+);
 
 export default function RegistrationPage() {
-  const [dlSel, setDlSel] = useState<string | null>(null);
   const [program, setProgram] = useState<Program>(null);
   const [circles, setCircles] = useState<Circle[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [editDate, setEditDate] = useState(false);
   const [editTargets, setEditTargets] = useState(false);
-  const [sheet, setSheet] = useState<{ kind: 'circle'; id: number } | { kind: 'state'; state: State } | null>(null);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<SheetData | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
+  const [dlSel, setDlSel] = useState<string | null>(null);
+  const [calStart, setCalStart] = useState<string>(() => monthStart(riyadhToday()));
+  const [calDir, setCalDir] = useState<'next' | 'prev' | ''>('');
 
   async function load() {
     try {
@@ -62,13 +128,6 @@ export default function RegistrationPage() {
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
   }, []);
-
-  useEffect(() => {
-    if (!sheet) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSheet(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [sheet]);
 
   const { list, byId } = useMemo(() => {
     const byId = new Map<number, CircleStat>();
@@ -94,6 +153,36 @@ export default function RegistrationPage() {
 
   const deadline = program?.deadline && isValidDeadline(program.deadline) ? program.deadline : null;
   const days = deadline ? daysUntil(deadline) : null;
+  const today = riyadhToday();
+
+  // Share sheet on phones; copy to clipboard elsewhere.
+  async function shareLink(c: CircleStat) {
+    const url = `${window.location.origin}/teacher/${c.linkToken}`;
+    const text = `رابط تسجيل أجزاء طلاب ${c.name}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: c.name, text, url }); return; } catch (e: any) { if (e?.name === 'AbortError') return; }
+    }
+    await copyText(`${text}:\n${url}`).catch(() => {});
+    setCopiedId(c.id);
+    setTimeout(() => setCopiedId((v) => (v === c.id ? null : v)), 1800);
+  }
+
+  function openSheet(s: SheetData) {
+    setSheet(s);
+    setSheetOpen(true);
+  }
+
+  function openDate() {
+    setDlSel(deadline);
+    setCalStart(monthStart(deadline && deadline > today ? deadline : today));
+    setCalDir('');
+    setDateOpen(true);
+  }
+
+  function goMonth(dir: 'next' | 'prev') {
+    setCalDir(dir);
+    setCalStart((s) => (dir === 'next' ? nextMonth(s) : prevMonth(s)));
+  }
 
   async function saveDeadline(value: string | null) {
     if (busy) return;
@@ -107,7 +196,7 @@ export default function RegistrationPage() {
       const d = await res.json().catch(() => ({}));
       if (res.ok) {
         setProgram((p) => (p ? { ...p, deadline: d.deadline ?? null } : p));
-        setEditDate(false);
+        setDateOpen(false);
       }
     } finally {
       setBusy(false);
@@ -124,29 +213,26 @@ export default function RegistrationPage() {
     if (!res.ok) setCircles((prev) => prev.map((c) => (c.id === id ? { ...c, targeted: !on } : c)));
   }
 
+  // Calendar grid for the shown Hijri month.
+  const calDays: string[] = [];
+  for (let d = calStart, i = 0; i < 30 && (i === 0 || hDay(d) !== 1); d = isoAdd(d, 1), i++) calDays.push(d);
+  const calPad = new Date(`${calStart}T12:00:00Z`).getUTCDay();
+  const calTitle = hPart(calStart, { month: 'long', year: 'numeric' });
+  const canPrev = calStart > monthStart(today);
+
   return (
     <div className="u-page">
       <style>{`
+        .rg-fade { animation: rgFade .35s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes rgFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
         .rg-card { padding: 16px; display: grid; gap: 14px; }
-        .rg-dl { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card2); padding: 10px 12px; cursor: pointer; font-family: inherit; text-align: start; }
+        .rg-dl { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card2); padding: 10px 12px; cursor: pointer; font-family: inherit; text-align: start; transition: border-color .2s, transform .15s; }
         .rg-dl:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); }
+        .rg-dl:active:not(:disabled) { transform: scale(.99); }
         .rg-dl small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 700; }
         .rg-dl b { font-size: 15px; color: var(--ink); }
         .rg-dl b.none { color: var(--ink3); font-weight: 600; }
-        .dlq { display: flex; gap: 6px; }
-        .dlq button { flex: 1; min-width: 0; white-space: nowrap; border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 7px 2px; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; font-family: inherit; }
-        .dlq button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .cal-m { font-size: 13.5px; font-weight: 700; color: var(--ink); text-align: center; }
-        .cal { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 6px; }
-        .cal .wd { font-size: 11px; color: var(--ink3); text-align: center; padding-bottom: 2px; }
-        .cal button { height: 38px; padding: 0; border: 0; background: none; font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; border-radius: 0; }
-        .cal button.today { color: var(--brand-ink); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
-        .cal button.rng { background: color-mix(in srgb, var(--brand) 9%, var(--card)); }
-        .cal button.on { background: var(--brand); color: #fff; border-radius: 99px; text-decoration: none; }
-        .dlf { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-        .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
-        .dlf b { color: var(--ink); }
-        .rg-left { font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; margin-inline-start: 6px; white-space: nowrap; }
+        .rg-left { font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; white-space: nowrap; }
         .rg-left.soon { background: var(--warn-soft); color: var(--warn); }
         .rg-left.over { background: var(--bad-soft); color: var(--bad); }
         .rg-a { background: none; border: 0; color: var(--brand-ink); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 4px 0; white-space: nowrap; }
@@ -155,9 +241,10 @@ export default function RegistrationPage() {
         .rg-total .n { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 22px; color: var(--ink); white-space: nowrap; }
         .rg-total .n i { font-style: normal; color: var(--ink3); font-size: 15px; }
         .rg-bar { flex: 1; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
-        .rg-bar span { display: block; height: 100%; background: var(--ok); border-radius: inherit; }
+        .rg-bar span, .rg-row .tr span { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
         .rg-k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .rg-k button { border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; background: var(--card2); cursor: pointer; font-family: inherit; }
+        .rg-k button { border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; background: var(--card2); cursor: pointer; font-family: inherit; transition: border-color .2s, transform .15s; }
+        .rg-k button:active:not(:disabled) { transform: scale(.97); }
         .rg-k button:disabled { cursor: default; }
         .rg-k b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink3); }
         .rg-k .reg b { color: var(--ok); } .rg-k .absent b { color: var(--warn); } .rg-k .none b { color: var(--bad); }
@@ -165,7 +252,7 @@ export default function RegistrationPage() {
         .rg-sec { display: flex; align-items: center; justify-content: space-between; margin: 18px 4px 8px; }
         .rg-sec h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
         .rg-list { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-        .rg-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding: 13px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+        .rg-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding: 13px 14px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .2s, opacity .3s; }
         .rg-row:last-child { border-bottom: 0; }
         .rg-row:hover { background: var(--card2); }
         .rg-row.nt { opacity: .5; }
@@ -173,17 +260,57 @@ export default function RegistrationPage() {
         .rg-n { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 16px; color: var(--ink); }
         .rg-n i { font-style: normal; color: var(--ink3); font-weight: 700; font-size: 13px; }
         .rg-n.full { color: var(--ok); }
+        .rg-row .end { display: inline-flex; align-items: center; gap: 4px; }
+        .rg-row .rg-n { margin-inline-end: 4px; }
+        .rg-ib { width: 34px; height: 34px; border-radius: 10px; border: 0; background: none; color: var(--ink3); display: inline-grid; place-items: center; cursor: pointer; text-decoration: none; transition: background .2s, color .2s, transform .15s; }
+        .rg-ib:hover { background: var(--brand-soft); color: var(--brand-ink); }
+        .rg-ib:active { transform: scale(.92); }
+        .rg-ib.on, .rg-ib.ok { background: var(--ok-soft); color: var(--ok); }
         .rg-row .tr { grid-column: 1 / -1; height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; }
-        .rg-row .tr span { display: block; height: 100%; background: var(--ok); }
-        .rg-sw { width: 40px; height: 24px; border-radius: 99px; border: 0; background: var(--line); position: relative; cursor: pointer; }
-        .rg-sw::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: inset-inline-start .15s; }
+        .rg-sw { width: 40px; height: 24px; border-radius: 99px; background: var(--line); position: relative; transition: background .25s; }
+        .rg-sw::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: inset-inline-start .25s cubic-bezier(.2,.8,.2,1); }
         .rg-sw[aria-pressed="true"] { background: var(--ok); }
         .rg-sw[aria-pressed="true"]::after { inset-inline-start: 19px; }
+
+        .rg-ov { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: var(--overlay); opacity: 0; transition: opacity .26s ease; }
+        .rg-ov.in { opacity: 1; }
+        .rg-modal { width: 100%; margin: 0; padding: 18px; border-radius: 20px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 12px; max-height: 88vh; overflow: hidden; transform: translateY(18px) scale(.97); opacity: 0; transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+        .rg-ov.in .rg-modal { transform: none; opacity: 1; }
+        .rg-mh { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .rg-mh h3 { font-size: 17px; font-weight: 800; margin: 0; }
+        .rg-scroll { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }
+
+        .cal-h { display: flex; align-items: center; justify-content: space-between; }
+        .cal-h b { font-size: 14.5px; color: var(--ink); }
+        .cal-nav { width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s, opacity .2s; }
+        .cal-nav:hover:not(:disabled) { background: var(--card2); }
+        .cal-nav:disabled { opacity: .25; cursor: default; }
+        .cal { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 4px; }
+        .cal.next { animation: calNext .3s cubic-bezier(.2,.8,.2,1); }
+        .cal.prev { animation: calPrev .3s cubic-bezier(.2,.8,.2,1); }
+        @keyframes calNext { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+        @keyframes calPrev { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+        .cal .wd { font-size: 11px; color: var(--ink3); text-align: center; padding-bottom: 4px; }
+        .cal button { height: 40px; padding: 0; border: 0; background: none; font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; border-radius: 99px; transition: background .2s, color .2s; }
+        .cal button:hover:not(:disabled):not(.on) { background: var(--card2); }
+        .cal button:disabled { color: var(--ink3); opacity: .4; cursor: default; }
+        .cal button.today { color: var(--brand-ink); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+        .cal button.rng { background: color-mix(in srgb, var(--brand) 9%, var(--card)); border-radius: 0; }
+        .cal button.on { background: var(--brand); color: #fff; text-decoration: none; }
+        .dlf { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+        .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
+        .dlf b { color: var(--ink); }
+
         .rs-h { font-size: 12.5px; font-weight: 800; padding: 12px 2px 6px; }
         .rs-h.reg { color: var(--ok); } .rs-h.absent { color: var(--warn); } .rs-h.none { color: var(--bad); }
         .rs-i { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
         .rs-i b { font-size: 14px; color: var(--ink); }
         .rs-i small { font-size: 12px; color: var(--ink3); white-space: nowrap; }
+
+        @media (prefers-reduced-motion: reduce) {
+          .rg-fade, .cal.next, .cal.prev { animation: none; }
+          .rg-ov, .rg-modal, .rg-bar span, .rg-row .tr span { transition: none; }
+        }
       `}</style>
 
       <div className="u-top">
@@ -195,15 +322,9 @@ export default function RegistrationPage() {
       ) : err ? (
         <div className="u-note bad">{err} · <button className="rg-a" onClick={load}>إعادة</button></div>
       ) : (
-        <>
+        <div className="rg-fade">
           <section className="u-card rg-card">
-            <button
-              type="button"
-              className="rg-dl"
-              disabled={!program}
-              onClick={() => { setDlSel(deadline); setEditDate(true); }}
-              aria-label="آخر موعد لإدخال المعلمين"
-            >
+            <button type="button" className="rg-dl" disabled={!program} onClick={openDate} aria-label="آخر موعد لإدخال المعلمين">
               <span>
                 <small>{deadline && days != null && days < 0 ? 'انتهى الإدخال' : 'نهاية الإدخال'}</small>
                 {deadline ? <b>{formatDeadline(deadline)}</b> : <b className="none">بلا موعد</b>}
@@ -220,7 +341,7 @@ export default function RegistrationPage() {
 
             <div className="rg-k">
               {(['reg', 'absent', 'none'] as State[]).map((k) => (
-                <button key={k} className={count[k] ? k : ''} disabled={!count[k]} onClick={() => setSheet({ kind: 'state', state: k })}>
+                <button key={k} className={count[k] ? k : ''} disabled={!count[k]} onClick={() => openSheet({ kind: 'state', state: k })}>
                   <b>{count[k]}</b>
                   <span>{LABEL[k]}</span>
                 </button>
@@ -229,9 +350,16 @@ export default function RegistrationPage() {
           </section>
 
           <div className="rg-sec">
-            <h2>الحلقات</h2>
-            <button className="rg-a" onClick={() => setEditTargets((v) => !v)}>
-              {editTargets ? 'تم' : 'تحديد المستهدفة'}
+            <h2 key={editTargets ? 'e' : 'n'} className="rg-fade">{editTargets ? 'تحديد الحلقات المستهدفة' : 'الحلقات'}</h2>
+            <button
+              type="button"
+              className={`rg-ib${editTargets ? ' on' : ''}`}
+              aria-pressed={editTargets}
+              aria-label={editTargets ? 'تم' : 'تحديد الحلقات المستهدفة'}
+              title={editTargets ? 'تم' : 'تحديد الحلقات المستهدفة'}
+              onClick={() => setEditTargets((v) => !v)}
+            >
+              {editTargets ? IC.check : IC.pen}
             </button>
           </div>
 
@@ -239,140 +367,106 @@ export default function RegistrationPage() {
             <div className="u-empty">لا توجد حلقات بعد.</div>
           ) : (
             <div className="rg-list">
-              {list.map((o) => (
-                <div
-                  key={o.id}
-                  className={`rg-row${o.targeted ? '' : ' nt'}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => (editTargets ? toggleTarget(o.id, !o.targeted) : setSheet({ kind: 'circle', id: o.id }))}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter' && e.key !== ' ') return;
-                    e.preventDefault();
-                    editTargets ? toggleTarget(o.id, !o.targeted) : setSheet({ kind: 'circle', id: o.id });
-                  }}
-                >
-                  <span className="t">{o.name}</span>
-                  {editTargets ? (
-                    <span className="rg-sw" role="switch" aria-pressed={o.targeted} aria-label={`${o.name} مستهدفة`} />
-                  ) : (
-                    <span className={`rg-n${o.all > 0 && o.done >= o.all ? ' full' : ''}`}>{o.done}<i>/{o.all}</i></span>
-                  )}
-                  {o.targeted && !editTargets && <span className="tr"><span style={{ width: `${o.all ? (o.done / o.all) * 100 : 0}%` }} /></span>}
-                </div>
-              ))}
+              {list.map((o) => {
+                const act = () => (editTargets ? toggleTarget(o.id, !o.targeted) : openSheet({ kind: 'circle', id: o.id }));
+                return (
+                  <div
+                    key={o.id}
+                    className={`rg-row${o.targeted ? '' : ' nt'}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={act}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } }}
+                  >
+                    <span className="t">{o.name}</span>
+                    <span className="end">
+                      <span className={`rg-n${o.all > 0 && o.done >= o.all ? ' full' : ''}`}>{o.done}<i>/{o.all}</i></span>
+                      {editTargets ? (
+                        <span className="rg-sw" role="switch" aria-pressed={o.targeted} aria-label={`${o.name} مستهدفة`} />
+                      ) : o.linkToken ? (
+                        <span className="end" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                          <a className="rg-ib" href={`/teacher/${o.linkToken}`} target="_blank" rel="noreferrer" aria-label={`فتح رابط ${o.name}`}>{IC.open}</a>
+                          <button type="button" className={`rg-ib${copiedId === o.id ? ' ok' : ''}`} aria-label={`مشاركة رابط ${o.name}`} onClick={() => shareLink(o)}>
+                            {copiedId === o.id ? IC.check : IC.share}
+                          </button>
+                        </span>
+                      ) : null}
+                    </span>
+                    {o.targeted && !editTargets && <span className="tr"><span style={{ width: `${o.all ? (o.done / o.all) * 100 : 0}%` }} /></span>}
+                  </div>
+                );
+              })}
             </div>
           )}
-        </>
+        </div>
       )}
 
-      {editDate && (() => {
-        const t0 = riyadhToday();
-        const cells: JSX.Element[] = [];
-        const pad = new Date(`${t0}T12:00:00Z`).getUTCDay();
-        for (let i = 0; i < pad; i++) cells.push(<span key={`p${i}`} />);
-        const span = 28 - pad;
-        for (let i = 0; i < span; i++) {
-          const d = isoAdd(t0, i);
-          cells.push(
+      <Modal open={dateOpen} onClose={() => setDateOpen(false)} label="آخر موعد لإدخال المعلمين" width={420}>
+        <div className="rg-mh">
+          <div>
+            <h3>آخر موعد لإدخال المعلمين</h3>
+            <div className="u-muted" style={{ fontSize: 12 }}>بعد نهاية اليوم المختار تُقفل صفحة المعلمين</div>
+          </div>
+          <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setDateOpen(false)}>{CloseIcon}</button>
+        </div>
+        <div className="cal-h">
+          <button type="button" className="cal-nav" disabled={!canPrev} onClick={() => goMonth('prev')} aria-label="الشهر السابق">
+            <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <b>{calTitle}</b>
+          <button type="button" className="cal-nav" onClick={() => goMonth('next')} aria-label="الشهر التالي">
+            <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 6l-6 6 6 6" /></svg>
+          </button>
+        </div>
+        <div key={calStart} className={`cal ${calDir}`}>
+          {WEEK.map((w) => <span key={w} className="wd">{w}</span>)}
+          {Array.from({ length: calPad }, (_, i) => <span key={`p${i}`} />)}
+          {calDays.map((d) => (
             <button
               key={d}
               type="button"
-              className={[dlSel === d ? 'on' : dlSel && d < dlSel ? 'rng' : '', i === 0 ? 'today' : ''].join(' ')}
+              disabled={d < today}
+              className={[dlSel === d ? 'on' : dlSel && d >= today && d < dlSel ? 'rng' : '', d === today ? 'today' : ''].join(' ')}
               onClick={() => setDlSel(d)}
             >
               {hDay(d)}
             </button>
-          );
-        }
-        const m1 = hPart(t0, { month: 'long' });
-        const m2 = hPart(isoAdd(t0, span - 1), { month: 'long', year: 'numeric' });
-        const monthLabel = m2.startsWith(m1) ? m2 : `${m1} – ${m2}`;
-        const n = dlSel ? daysUntil(dlSel) : 0;
-        return (
-          <div
-            className="fixed inset-0 z-50"
-            role="dialog"
-            aria-modal="true"
-            aria-label="آخر موعد لإدخال المعلمين"
-            style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16 }}
-            onClick={() => setEditDate(false)}
-          >
-            <div
-              className="u-card"
-              style={{ maxWidth: 440, width: '100%', margin: 0, padding: 18, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '90vh', overflowY: 'auto' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                <div>
-                  <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>آخر موعد لإدخال المعلمين</h3>
-                  <div className="u-muted" style={{ fontSize: 12 }}>بعد نهاية اليوم المختار تُقفل صفحة المعلمين للاطلاع فقط</div>
-                </div>
-                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setEditDate(false)}>
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
-              </div>
-              <div className="dlq">
-                {QUICK.map(([q, l]) => {
-                  const v = q ? isoAdd(t0, q) : null;
-                  return <button key={l} type="button" className={dlSel === v ? 'on' : ''} onClick={() => setDlSel(v)}>{l}</button>;
-                })}
-              </div>
-              <div className="cal-m">{monthLabel}</div>
-              <div className="cal">
-                {WEEK.map((w) => <span key={w} className="wd">{w}</span>)}
-                {cells}
-              </div>
-              <div className="dlf">
-                <span>
-                  {dlSel
-                    ? <>إدخال المعلمين حتى نهاية <b>{formatDeadline(dlSel)}</b> · {daysLeftLabel(n)}</>
-                    : 'بلا موعد: يبقى الإدخال مفتوحًا'}
-                </span>
-                <button type="button" className="u-btn u-btn-p" disabled={busy || dlSel === deadline} onClick={() => saveDeadline(dlSel)} style={{ minHeight: 42, minWidth: 84 }}>
-                  حفظ
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+          ))}
+        </div>
+        <div className="dlf">
+          <span>
+            {dlSel
+              ? <>حتى نهاية <b>{formatDeadline(dlSel)}</b> · {daysLeftLabel(daysUntil(dlSel))}</>
+              : 'لم يُحدَّد موعد، الإدخال مفتوح'}
+            {deadline && <><br /><button type="button" className="rg-a mute" disabled={busy} onClick={() => saveDeadline(null)}>إلغاء الموعد</button></>}
+          </span>
+          <button type="button" className="u-btn u-btn-p" disabled={busy || !dlSel || dlSel === deadline} onClick={() => saveDeadline(dlSel)} style={{ minHeight: 42, minWidth: 84 }}>
+            حفظ
+          </button>
+        </div>
+      </Modal>
 
-      {sheet && (() => {
-        const isCircle = sheet.kind === 'circle';
-        const circle = isCircle ? byId.get(sheet.id) : null;
-        const rows = isCircle ? students.filter((s) => s.circleId === sheet.id) : tStudents.filter((s) => s.state === sheet.state);
-        const circleName = (id: number) => byId.get(id)?.name || '';
-        const sorted = (items: Student[]) => [...items].sort((a, b) =>
-          (isCircle ? 0 : circleName(a.circleId).localeCompare(circleName(b.circleId), 'ar')) || a.name.localeCompare(b.name, 'ar'));
-        const item = (s: Student) => (
-          <div key={s.id} className="rs-i">
-            <b>{s.name}</b>
-            <small>{isCircle ? (s.state === 'reg' ? juzWord(s.juzs.length) : '') : circleName(s.circleId)}</small>
-          </div>
-        );
-        return (
-          <div
-            className="fixed inset-0 z-50"
-            role="dialog"
-            aria-modal="true"
-            style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16 }}
-            onClick={() => setSheet(null)}
-          >
-            <div
-              className="u-card"
-              style={{ maxWidth: 480, width: '100%', margin: 0, padding: 18, borderRadius: 20, boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column', gap: 4, maxHeight: '85vh' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>
-                  {isCircle ? circle?.name : `${LABEL[sheet.state]} (${rows.length})`}
-                </h3>
-                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setSheet(null)}>
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
+      <Modal open={sheetOpen} onClose={() => setSheetOpen(false)} label="الطلاب">
+        {sheet && (() => {
+          const isCircle = sheet.kind === 'circle';
+          const circle = isCircle ? byId.get(sheet.id) : null;
+          const rows = isCircle ? students.filter((s) => s.circleId === sheet.id) : tStudents.filter((s) => s.state === sheet.state);
+          const circleName = (id: number) => byId.get(id)?.name || '';
+          const sorted = (items: Student[]) => [...items].sort((a, b) =>
+            (isCircle ? 0 : circleName(a.circleId).localeCompare(circleName(b.circleId), 'ar')) || a.name.localeCompare(b.name, 'ar'));
+          const item = (s: Student) => (
+            <div key={s.id} className="rs-i">
+              <b>{s.name}</b>
+              <small>{isCircle ? (s.state === 'reg' ? juzWord(s.juzs.length) : '') : circleName(s.circleId)}</small>
+            </div>
+          );
+          return (
+            <>
+              <div className="rg-mh" style={{ alignItems: 'center' }}>
+                <h3>{isCircle ? circle?.name : `${LABEL[sheet.state]} (${rows.length})`}</h3>
+                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setSheetOpen(false)}>{CloseIcon}</button>
               </div>
-              <div style={{ overflowY: 'auto', minHeight: 0 }}>
+              <div className="rg-scroll">
                 {rows.length === 0 ? (
                   <div className="u-empty">لا يوجد طلاب</div>
                 ) : isCircle ? (
@@ -389,10 +483,10 @@ export default function RegistrationPage() {
                   sorted(rows).map(item)
                 )}
               </div>
-            </div>
-          </div>
-        );
-      })()}
+            </>
+          );
+        })()}
+      </Modal>
     </div>
   );
 }
