@@ -1,13 +1,32 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
 import { hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
 
 // Teacher-registration deadline of the active program (null = no deadline set).
-export type TeacherRegistration = { closed: boolean; label: string; left: string } | null;
+export type TeacherRegistration = { closed: boolean; label: string; left: string; days: number } | null;
+
+// Small bottom toast, same as the central exams site.
+function showToast(message: string) {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('tp-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'tp-toast';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translate(-50%,10px);background:#013856;color:#fff;padding:9px 16px;border-radius:10px;font-weight:600;font-size:14px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:80;max-width:90vw;text-align:center;box-shadow:0 10px 24px -10px rgba(0,30,50,.5)';
+    document.body.appendChild(el);
+  }
+  const t = el;
+  t.textContent = message;
+  requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
+  clearTimeout((showToast as any).t);
+  (showToast as any).t = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,10px)'; }, 2400);
+}
 
 export type TeacherStudentRow = {
   id: number;
@@ -625,9 +644,17 @@ export default function HizbsEditor({
       const nextHizbs: number[] = Array.isArray(d.hizbs) ? d.hizbs : chosenHizbs;
       setSavedHizbs(nextHizbs);
       replaceSelection(new Set(juzsForHizbs(nextHizbs)));
-      onSaved?.(nextHizbs, d.status);
+      // Let the sheet slide away first, then update the list and confirm.
       closeModal();
-      router.refresh();
+      const savedJ = juzsForHizbs(nextHizbs);
+      const first = (studentName || '').split(' ')[0];
+      const cnt = savedJ.length;
+      const cntLabel = cnt === 1 ? 'جزء واحد' : cnt === 2 ? 'جزءان' : cnt <= 10 ? `${cnt} أجزاء` : `${cnt} جزءًا`;
+      setTimeout(() => {
+        onSaved?.(nextHizbs, d.status);
+        showToast(cnt ? `سُجّل ${first} · ${cntLabel}` : `أُلغي تسجيل ${first}`);
+        router.refresh();
+      }, 300);
     } catch (e: any) {
       setErr(e.message || 'فشل الحفظ');
     } finally {
@@ -648,7 +675,7 @@ export default function HizbsEditor({
         <span>{editingLocked ? `مقفلة (${savedJuzs.length})` : compact ? `الأجزاء (${savedJuzs.length})` : `تحديد الأجزاء (${savedJuzs.length})`}</span>
       </button>
 
-      {open && (() => {
+      {open && typeof document !== 'undefined' && createPortal((() => {
         const chosen = Array.from(sel).sort((a, b) => a - b);
         const n = chosen.length;
         const parts: string[] = [];
@@ -770,7 +797,7 @@ export default function HizbsEditor({
             </div>
           </div>
         );
-      })()}
+      })(), document.body)}
     </>
   );
 }
@@ -950,6 +977,10 @@ export function TeacherPortalClient({
       rank[regState(a).state] - rank[regState(b).state] || (a.name || '').localeCompare(b.name || '', 'ar'));
   }, [rows]);
   const doneCount = rows.filter((r) => regState(r).state !== 'none').length;
+  const regCount = rows.filter((r) => regState(r).state === 'reg').length;
+  const absentCount = rows.filter((r) => regState(r).state === 'absent').length;
+  const [fil, setFil] = useState<'' | 'no' | 'in'>('');
+  const visibleRows = fil === '' ? sortedRows : sortedRows.filter((r) => (regState(r).state === 'none') === (fil === 'no'));
 
   const selectedStudent = sel == null ? null : rows.find((row) => row.id === sel) || null;
   useEffect(() => {
@@ -974,19 +1005,35 @@ export function TeacherPortalClient({
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
       <style>{`
-        .tp-head { position: relative; overflow: hidden; color: #fff; background: linear-gradient(135deg, #002B49 0%, #013856 45%, #0B5C8F 100%); border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; display: grid; gap: 11px; box-shadow: 0 10px 28px -12px rgba(0,43,73,.55); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
-        .tp-head::before { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 80% at 85% -20%, rgba(255,255,255,.22), transparent 55%), linear-gradient(180deg, rgba(255,255,255,.08), transparent 40%); pointer-events: none; }
-        .tp-head > * { position: relative; }
+        .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-        .tp-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 15px; color: rgba(255,255,255,.75); font-weight: 600; }
-        .tp-total b { font-size: 26px; color: #fff; font-weight: 800; font-variant-numeric: tabular-nums; }
-        .tp-total em { font-style: normal; color: #8EE3B5; font-weight: 800; font-size: 13px; }
-        .tp-bar { height: 8px; background: rgba(255,255,255,.16); border-radius: 99px; overflow: hidden; }
-        .tp-bar span { display: block; height: 100%; background: linear-gradient(90deg, #6FD6A0, #A8EFC6); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
-        .tp-dl { font-size: 11.5px; color: rgba(255,255,255,.65); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-        .tp-dl b { color: #fff; font-weight: 700; }
-        .tp-dl span { margin-inline-start: auto; font-weight: 800; font-size: 11.5px; color: #F5D78A; }
-        .tp-dl.closed { color: #FFB4B4; font-weight: 700; }
+        .tp-info .d { flex: 1; min-width: 0; }
+        .tp-info .d small { display: block; font-size: 12px; opacity: .75; }
+        .tp-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tp-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
+        .tp-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .tp-info .k b i { font-style: normal; opacity: .55; }
+        .tp-info .k b span:first-of-type { opacity: .55; }
+        .tp-info .pg { flex-basis: 100%; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .tp-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+        .tp-dlx { display: flex; align-items: center; gap: 6px; margin: -4px 4px 12px; font-size: 12px; color: var(--ink3); }
+        .tp-dlx svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #8B2A20; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .tp-dlx b { font-weight: 700; }
+        .tp-dlx.near { color: var(--warn); } .tp-dlx.end { color: var(--bad); }
+        .tp-flt { display: flex; gap: 6px; margin-bottom: 10px; background: var(--card2); border-radius: 10px; padding: 3px; }
+        .tp-flt button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; border-radius: 7px; padding: 7px 4px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+        .tp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; }
+        .tp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+        .tp-flt.sub { border-bottom-left-radius: 0; }
+        .tp-isub { display: flex; justify-content: flex-end; padding-inline-end: 6px; margin: -10px 0 12px; }
+        .tp-isub > div { display: flex; gap: 1px; border-radius: 0 0 6px 6px; overflow: hidden; line-height: 1; }
+        .tp-isub span { display: flex; align-items: stretch; white-space: nowrap; color: #fff; }
+        .tp-isub span b { display: flex; align-items: center; padding: 3px 5px 4px; font-size: 11px; background: rgba(0,0,0,.22); font-weight: 800; }
+        .tp-isub span em { display: flex; align-items: center; padding: 3px 5px 4px; font-size: 9.5px; font-style: normal; font-weight: 700; }
+        .tp-isub .g { background: var(--ok); } .tp-isub .w { background: var(--warn); }
+        .st-stu-card.tp-card { padding: 10px 14px; gap: 8px; }
+        .tp-card .st-stu-head .tp-st { flex-shrink: 0; max-width: 55%; }
+        .tp-card .st-stu-head .tp-st small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .st-stu-actions > button.teacher-absent-btn { flex: 0 0 auto; padding: 0 14px; }
         .tp-st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
         .tp-st i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
@@ -1005,22 +1052,37 @@ export function TeacherPortalClient({
         <div className="u-empty">لا يوجد طلاب بعد</div>
       ) : (
         <>
-        <section className="tp-head">
-          <div className="tp-total">
-            <span>سجّلت <b>{doneCount}</b> من <b>{rows.length}</b></span>
-            {rows.length > 0 && doneCount >= rows.length && <em>اكتمل ✓</em>}
+        <section className="tp-info">
+          <div className="d">
+            <small>تسجيل الأجزاء</small>
+            <b>{activeProgramName || 'برنامج السرد'}</b>
           </div>
-          <div className="tp-bar" aria-hidden="true">
-            <span style={{ width: `${rows.length ? (doneCount / rows.length) * 100 : 0}%` }} />
+          <div className="k">
+            <b><i>{doneCount}</i><span>/</span><span>{rows.length}</span></b>
           </div>
-          {registration && (
-            <div className={`tp-dl${closed ? ' closed' : ''}`}>
-              {closed
-                ? <>🔒 انتهى الإدخال</>
-                : <>نهاية الإدخال: <b>{registration.label}</b><span>{registration.left}</span></>}
-            </div>
-          )}
+          <div className="pg" aria-hidden="true"><i style={{ width: `${rows.length ? Math.round((doneCount / rows.length) * 100) : 0}%` }} /></div>
         </section>
+        {registration && (
+          <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+            <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.label}</b> · {registration.left}</>}</span>
+          </div>
+        )}
+        <div className={`tp-flt${regCount || absentCount ? ' sub' : ''}`}>
+          {([['', 'الكل', rows.length], ['no', 'لم يُدخل', rows.length - doneCount], ['in', 'أُدخل', doneCount]] as const).map(([v, l, n]) => (
+            <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>
+              <span>{l} <b>{n}</b></span>
+            </button>
+          ))}
+        </div>
+        {(regCount > 0 || absentCount > 0) && (
+          <div className="tp-isub">
+            <div>
+              {regCount > 0 && <span className="g"><b>{regCount}</b><em>سجّل</em></span>}
+              {absentCount > 0 && <span className="w"><b>{absentCount}</b><em>لن يحضر</em></span>}
+            </div>
+          </div>
+        )}
 
         <div className="st-rpt-card">
 
@@ -1034,7 +1096,7 @@ export function TeacherPortalClient({
               </tr>
             </thead>
             <tbody>
-              {sortedRows.map((r) => {
+              {visibleRows.map((r) => {
                 return (
                   <tr key={r.id}>
                     <td>
@@ -1082,15 +1144,13 @@ export function TeacherPortalClient({
           </div>
 
           <div className="st-mobile-view st-cards-list">
-            {sortedRows.map((r) => {
+            {visibleRows.map((r) => {
               return (
                 <div key={r.id} className={`st-stu-card tp-card ${regState(r).state}`}>
                   <div className="st-stu-head">
                     <button type="button" onClick={() => setSel(r.id)} className="st-stu-name">
                       {r.name}
                     </button>
-                  </div>
-                  <div className="st-stu-meta">
                     <RegStatus row={r} />
                   </div>
                   {r.scoredCount > 0 && (

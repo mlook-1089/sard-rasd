@@ -60,7 +60,8 @@ export default async function TeacherPortal({ params }: PageProps) {
     ? {
         closed: isRegistrationClosed(deadline),
         label: formatDeadline(deadline),
-        left: daysLeftLabel(daysUntil(deadline))
+        left: daysLeftLabel(daysUntil(deadline)),
+        days: daysUntil(deadline)
       }
     : null;
   const attendanceMap = new Map<number, 'present' | 'absent' | 'unset'>();
