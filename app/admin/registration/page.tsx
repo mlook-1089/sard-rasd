@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { daysLeftLabel, daysUntil, hijriMonthDay, hijriSlash, isValidDeadline, riyadhToday, weekdayAr, whenLabel } from '@/lib/registration';
+import { daysUntil, hijriMonthDay, hijriSlash, isValidDeadline, riyadhToday, weekdayAr, whenLabel } from '@/lib/registration';
 
 type State = 'reg' | 'absent' | 'none';
 type Program = { id: number; name: string; deadline: string | null; examDate: string | null } | null;
@@ -244,29 +244,29 @@ export default function RegistrationPage() {
       <style>{`
         .rg-fade { animation: rgFade .35s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes rgFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-        .rg-card { padding: 16px; display: grid; gap: 14px; }
-        .rg-dls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .rg-dl { display: flex; flex-direction: column; align-items: flex-start !important; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card2); padding: 10px 12px; cursor: pointer; font-family: inherit; text-align: start; transition: border-color .2s, transform .15s; }
-        .rg-dl:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); }
-        .rg-dl:active:not(:disabled) { transform: scale(.99); }
-        .rg-dl small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 700; }
-        .rg-dl b { font-size: 15px; color: var(--ink); }
-        .rg-dl b.none { color: var(--ink3); font-weight: 600; }
-        .rg-left { font-weight: 800; color: var(--brand-ink); font-size: 12.5px; white-space: nowrap; }
-        .rg-left.soon { color: var(--warn); }
-        .rg-left.over { color: var(--bad); }
         .rg-a { background: none; border: 0; color: var(--brand-ink); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 4px 0; white-space: nowrap; }
         .rg-a.mute { color: var(--ink3); }
-        .rg-total { display: flex; align-items: center; gap: 12px; }
-        .rg-total .n { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 22px; color: var(--ink); white-space: nowrap; }
-        .rg-total .n i { font-style: normal; color: var(--ink3); font-size: 15px; }
-        .rg-bar { flex: 1; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
-        .rg-bar span, .rg-row .tr span { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
-        .rg-k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .rg-k button { border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; background: var(--card2); cursor: pointer; font-family: inherit; transition: border-color .2s, transform .15s; }
-        .rg-k button:active:not(:disabled) { transform: scale(.97); }
+        .rg-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
+        .rg-info .d { flex: 1; min-width: 0; border: 0; background: none; color: inherit; padding: 0; text-align: start; font-family: inherit; cursor: pointer; }
+        .rg-info .d small { display: block; font-size: 11px; opacity: .75; }
+        .rg-info .d b { display: block; font-size: 17px; font-weight: 700; }
+        .rg-info .d b.none { opacity: .6; font-size: 15px; }
+        .rg-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
+        .rg-info .k b { display: inline-flex; direction: ltr; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .rg-info .k b i { font-style: normal; opacity: .55; }
+        .rg-info .k b span:first-of-type { opacity: .55; }
+        .rg-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .rg-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+        .rg-dlx { display: flex; align-items: center; gap: 6px; margin: -4px 4px 12px; padding: 0; border: 0; background: none; font-family: inherit; font-size: 12px; color: var(--ink3); cursor: pointer; text-align: start; }
+        .rg-dlx svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #8B2A20; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .rg-dlx b { font-weight: 700; }
+        .rg-dlx.near { color: var(--warn); } .rg-dlx.end { color: var(--bad); }
+        .rg-k { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+        .rg-k button { border: 0; border-inline-start: 1px solid var(--line); padding: 10px 6px; background: none; cursor: pointer; font-family: inherit; transition: background .2s; }
+        .rg-k button:first-child { border-inline-start: 0; }
+        .rg-k button:hover:not(:disabled) { background: var(--card2); }
         .rg-k button:disabled { cursor: default; }
-        .rg-k b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink3); }
+        .rg-k b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink3); line-height: 1.3; }
         .rg-k .reg b { color: var(--ok); } .rg-k .absent b { color: var(--warn); } .rg-k .none b { color: var(--bad); }
         .rg-k span { font-size: 12px; color: var(--ink2); font-weight: 700; }
         .rg-sec { display: flex; align-items: center; justify-content: space-between; margin: 18px 4px 8px; }
@@ -287,6 +287,7 @@ export default function RegistrationPage() {
         .rg-ib:active { transform: scale(.92); }
         .rg-ib.on, .rg-ib.ok { background: var(--ok-soft); color: var(--ok); }
         .rg-row .tr { grid-column: 1 / -1; height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; }
+        .rg-row .tr span { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .6s cubic-bezier(.2,.8,.2,1); }
         .rg-sw { width: 40px; height: 24px; border-radius: 99px; background: var(--line); position: relative; transition: background .25s; }
         .rg-sw::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: inset-inline-start .25s cubic-bezier(.2,.8,.2,1); }
         .rg-sw[aria-pressed="true"] { background: var(--ok); }
@@ -335,7 +336,7 @@ export default function RegistrationPage() {
 
         @media (prefers-reduced-motion: reduce) {
           .rg-fade, .cal.next, .cal.prev { animation: none; }
-          .rg-ov, .rg-modal, .rg-bar span, .rg-row .tr span { transition: none; }
+          .rg-ov, .rg-modal, .rg-info .pg i, .rg-row .tr span { transition: none; }
         }
       `}</style>
 
@@ -345,42 +346,29 @@ export default function RegistrationPage() {
         <div className="u-note bad">{err} · <button className="rg-a" onClick={load}>إعادة</button></div>
       ) : (
         <div className="rg-fade">
-          <section className="u-card rg-card">
-            <div className="rg-dls">
-              <button type="button" className="rg-dl" disabled={!program} onClick={() => openDate('exam')} aria-label="موعد يوم السرد">
-                <span>
-                  <small>موعد يوم السرد</small>
-                  {examDate ? <b><bdi dir="ltr">{hijriSlash(examDate)}</bdi> هـ</b> : <b className="none">غير محدد</b>}
-                </span>
-                {examDate && examDays != null && (
-                  <span className={`rg-left${examDays < 0 ? ' over' : ''}`}>{examDays < 0 ? 'انتهى' : whenLabel(examDays)}</span>
-                )}
-              </button>
-              <button type="button" className="rg-dl" disabled={!program} onClick={() => openDate('deadline')} aria-label="نهاية الإدخال">
-                <span>
-                  <small>نهاية الإدخال</small>
-                  {deadline ? <b>{weekdayAr(deadline)} <bdi dir="ltr">{hijriMonthDay(deadline)}</bdi></b> : <b className="none">غير محدد</b>}
-                </span>
-                {deadline && days != null && (
-                  <span className={`rg-left${days < 0 ? ' over' : days <= 2 ? ' soon' : ''}`}>{days < 0 ? 'مقفلة' : daysLeftLabel(days)}</span>
-                )}
-              </button>
-            </div>
-
-            <div className="rg-total">
-              <span className="n">{done}<i>/{total}</i></span>
-              <div className="rg-bar"><span style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
-            </div>
-
-            <div className="rg-k">
-              {(['reg', 'absent', 'none'] as State[]).map((k) => (
-                <button key={k} className={count[k] ? k : ''} disabled={!count[k]} onClick={() => openSheet({ kind: 'state', state: k })}>
-                  <b>{count[k]}</b>
-                  <span>{LABEL[k]}</span>
-                </button>
-              ))}
-            </div>
+          <section className="rg-info">
+            <button type="button" className="d" disabled={!program} onClick={() => openDate('exam')} aria-label="موعد يوم السرد">
+              <small>موعد يوم السرد{examDate && examDays != null && examDays >= 0 ? ` · ${whenLabel(examDays)}` : ''}</small>
+              {examDate ? <b><bdi dir="ltr">{hijriSlash(examDate)}</bdi> هـ</b> : <b className="none">حدّد الموعد</b>}
+            </button>
+            <div className="k"><b><i>{done}</i><span>/</span><span>{total}</span></b></div>
+            <div className="pg" aria-hidden="true"><i style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} /></div>
           </section>
+          <button type="button" className={`rg-dlx${deadline && days != null ? (days < 0 ? ' end' : days <= 2 ? ' near' : '') : ''}`} disabled={!program} onClick={() => openDate('deadline')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+            <span>
+              {!deadline ? 'حدّد نهاية الإدخال' : days != null && days < 0 ? 'انتهى وقت الإدخال'
+                : <>نهاية الإدخال <b>{weekdayAr(deadline)} <bdi dir="ltr">{hijriMonthDay(deadline)}</bdi></b> · {whenLabel(days ?? 0)}</>}
+            </span>
+          </button>
+          <div className="rg-k">
+            {(['reg', 'absent', 'none'] as State[]).map((k) => (
+              <button key={k} className={count[k] ? k : ''} disabled={!count[k]} onClick={() => openSheet({ kind: 'state', state: k })}>
+                <b>{count[k]}</b>
+                <span>{LABEL[k]}</span>
+              </button>
+            ))}
+          </div>
 
           <div className="rg-sec">
             <h2 key={editTargets ? 'e' : 'n'} className="rg-fade">{editTargets ? 'تحديد الحلقات المستهدفة' : 'الحلقات'}</h2>

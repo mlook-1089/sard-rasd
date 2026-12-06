@@ -1068,7 +1068,7 @@ export function TeacherPortalClient({
         .tp-info .d small { display: block; font-size: 11px; opacity: .75; }
         .tp-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .tp-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
-        .tp-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .tp-info .k b { display: inline-flex; direction: ltr; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
         .tp-info .k b i { font-style: normal; opacity: .55; }
         .tp-info .k b span:first-of-type { opacity: .55; }
         .tp-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }

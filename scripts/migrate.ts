@@ -223,13 +223,6 @@ async function main() {
     FROM (SELECT student_id, jsonb_agg(hizb_number ORDER BY hizb_number) AS h
           FROM student_hizbs WHERE is_mandatory GROUP BY student_id) m
     WHERE m.student_id = s.id AND s.exam_hizbs = '[]'::jsonb`;
-  // Central-exam ajzaa are no longer auto-registered: the teacher decides.
-  // Drop the old auto rows (kept above in exam_hizbs) and fix the status of
-  // students left with no ajzaa.
-  await sql`WITH gone AS (DELETE FROM student_hizbs WHERE is_mandatory RETURNING student_id)
-    UPDATE students SET status = 'waiting_hizbs'
-    WHERE id IN (SELECT student_id FROM gone)
-      AND NOT EXISTS (SELECT 1 FROM student_hizbs h WHERE h.student_id = students.id AND NOT h.is_mandatory)`;
 
   console.log('[sard] migrate complete (v4 registration tracking)');
 }
