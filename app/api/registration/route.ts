@@ -60,7 +60,7 @@ export async function GET() {
     // Ajzaa of the central exam the teacher did not register.
     const exam = new Set([...(s.examHizbs || []).map((h) => Math.ceil(h / 2)), ...(examBy.get(s.id) || [])]);
     const missing = state === 'reg' ? Array.from(exam).filter((j) => !juzs.includes(j)).sort((a, b) => a - b) : [];
-    return { id: s.id, name: s.name, circleId: s.circleId as number, state, juzs, missing };
+    return { id: s.id, name: s.name, circleId: s.circleId as number, state, juzs, missing, exam: Array.from(exam).sort((a, b) => a - b) };
   });
 
   return NextResponse.json(

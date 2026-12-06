@@ -5,7 +5,7 @@ import { daysUntil, hijriMonthDay, hijriSlash, isValidDeadline, riyadhToday, wee
 type State = 'reg' | 'absent' | 'none';
 type Program = { id: number; name: string; deadline: string | null; examDate: string | null } | null;
 type Circle = { id: number; name: string; teacherName: string | null; linkToken: string | null; targeted: boolean };
-type Student = { id: number; name: string; circleId: number; state: State; juzs: number[]; missing?: number[] };
+type Student = { id: number; name: string; circleId: number; state: State; juzs: number[]; missing?: number[]; exam?: number[] };
 
 function rangesOf(a: number[]): string {
   const out: string[] = [];
@@ -113,6 +113,65 @@ export default function RegistrationPage() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [sheet, setSheet] = useState<SheetData | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [gapsOpen, setGapsOpen] = useState(false);
+  const [edit, setEdit] = useState<Student | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editSel, setEditSel] = useState<Set<number>>(new Set());
+  const [editBusy, setEditBusy] = useState(false);
+  const [editErr, setEditErr] = useState<string | null>(null);
+
+  // The gaps list steps aside while a student's grid is open, then returns.
+  function openEdit(s: Student) {
+    setGapsOpen(false);
+    setEdit(s);
+    setEditSel(new Set(s.juzs));
+    setEditErr(null);
+    setTimeout(() => setEditOpen(true), 200);
+  }
+  function closeEdit() {
+    setEditOpen(false);
+    setTimeout(() => setGapsOpen(true), 220);
+  }
+  function toggleJuz(j: number) {
+    setEditSel((prev) => {
+      const n = new Set(prev);
+      if (n.has(j)) n.delete(j); else n.add(j);
+      return n;
+    });
+  }
+  function toggleExamJuzs() {
+    const ex = edit?.exam || [];
+    setEditSel((prev) => {
+      const n = new Set(prev);
+      if (ex.every((j) => n.has(j))) ex.forEach((j) => n.delete(j)); else ex.forEach((j) => n.add(j));
+      return n;
+    });
+  }
+  async function saveEdit() {
+    if (!edit || editBusy) return;
+    setEditBusy(true);
+    setEditErr(null);
+    const juzs = Array.from(editSel).sort((a, b) => a - b);
+    try {
+      const res = await fetch(`/api/students/${edit.id}/hizbs`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hizbs: juzs.flatMap((j) => [j * 2 - 1, j * 2]) })
+      });
+      if (!res.ok) throw new Error('تعذّر الحفظ');
+      setStudents((prev) => prev.map((x) => {
+        if (x.id !== edit.id) return x;
+        const state: State = x.state === 'absent' ? 'absent' : juzs.length ? 'reg' : 'none';
+        const missing = state === 'reg' ? (x.exam || []).filter((j) => !juzs.includes(j)) : [];
+        return { ...x, juzs, state, missing };
+      }));
+      closeEdit();
+    } catch (e: any) {
+      setEditErr(e?.message || 'تعذّر الحفظ');
+    } finally {
+      setEditBusy(false);
+    }
+  }
   const [dateOpen, setDateOpen] = useState(false);
   const [dlSel, setDlSel] = useState<string | null>(null);
   const [dateKind, setDateKind] = useState<'deadline' | 'exam'>('deadline');
@@ -322,12 +381,31 @@ export default function RegistrationPage() {
         .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
         .dlf b { color: var(--ink); }
 
+        .rg-gapb { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 11px 14px; border: 1px solid rgba(184,145,46,.45); border-radius: 14px; background: transparent; color: #8A6B1E; font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; text-align: start; transition: background .2s, transform .15s; }
+        .rg-gapb span { flex: 1; }
+        .rg-gapb b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .rg-gapb:active { transform: scale(.99); }
+        button.rg-gap { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; padding: 11px 2px; transition: background .2s; }
+        button.rg-gap:hover { background: var(--card2); }
+        .jz-sum { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--brand-ink); }
+        .jz-sum small { color: var(--ink3); font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
+        .jz-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+        .jz-c { aspect-ratio: 1; min-width: 0; border: 0; border-radius: 9px; background: var(--card2); color: var(--ink); font-family: inherit; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background .2s, color .2s, transform .15s; }
+        .jz-c:active:not(:disabled) { transform: scale(.9); }
+        .jz-c.exam { background: rgba(184,145,46,.2); color: #6E5214; }
+        .jz-c.on { background: var(--brand); color: #fff; }
+        .jz-c.exam.on { box-shadow: inset 0 -3px 0 #D9B45A; }
+        .jz-exam { width: 100%; height: 40px; border-radius: 12px; border: 1.5px solid rgba(184,145,46,.55); background: transparent; color: #8A6B1E; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background .2s, color .2s; }
+        .jz-exam i { width: 12px; height: 12px; border-radius: 4px; background: rgba(184,145,46,.35); }
+        .jz-exam.on { background: #B8912E; border-color: #B8912E; color: #fff; }
+        .jz-exam.on i { background: rgba(255,255,255,.55); }
+        .jz-save { width: 100%; height: 46px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity .2s; }
+        .jz-save:disabled { opacity: .4; cursor: default; }
         .rg-gap { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .rg-gap:last-child { border-bottom: 0; }
         .rg-gap b { display: block; font-size: 14.5px; color: var(--ink); }
         .rg-gap small { font-size: 12px; color: var(--ink3); }
         .rg-gap em { font-style: normal; direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; color: #8A6B1E; white-space: nowrap; }
-        .rg-gap-n { font-size: 13px; font-weight: 800; color: #8A6B1E; }
         .rs-h { font-size: 12.5px; font-weight: 800; padding: 12px 2px 6px; }
         .rs-h.reg { color: var(--ok); } .rs-h.absent { color: var(--warn); } .rs-h.none { color: var(--bad); }
         .rs-i { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
@@ -369,6 +447,13 @@ export default function RegistrationPage() {
               </button>
             ))}
           </div>
+          {gaps.length > 0 && (
+            <button type="button" className="rg-gapb" onClick={() => setGapsOpen(true)}>
+              <span>لم تُسجَّل أجزاء المركزي كاملة</span>
+              <b>{gaps.length}</b>
+              <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15 6l-6 6 6 6" /></svg>
+            </button>
+          )}
 
           <div className="rg-sec">
             <h2 key={editTargets ? 'e' : 'n'} className="rg-fade">{editTargets ? 'تحديد الحلقات المستهدفة' : 'الحلقات'}</h2>
@@ -420,27 +505,58 @@ export default function RegistrationPage() {
             </div>
           )}
 
-          {gaps.length > 0 && (
-            <>
-              <div className="rg-sec">
-                <h2>لم تُسجَّل أجزاء المركزي كاملة</h2>
-                <span className="rg-gap-n">{gaps.length}</span>
-              </div>
-              <div className="rg-list">
-                {[...gaps].sort((a, b) => (byId.get(a.circleId)?.name || '').localeCompare(byId.get(b.circleId)?.name || '', 'ar') || a.name.localeCompare(b.name, 'ar')).map((s) => (
-                  <div key={s.id} className="rg-gap">
-                    <span>
-                      <b>{s.name}</b>
-                      <small>{byId.get(s.circleId)?.name}</small>
-                    </span>
-                    <em>{rangesOf(s.missing || [])}</em>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
         </div>
       )}
+
+      <Modal open={gapsOpen} onClose={() => setGapsOpen(false)} label="أجزاء المركزي الناقصة">
+        <div className="rg-mh" style={{ alignItems: 'center' }}>
+          <h3>لم تُسجَّل أجزاء المركزي كاملة</h3>
+          <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setGapsOpen(false)}>{CloseIcon}</button>
+        </div>
+        <div className="rg-scroll">
+          {gaps.length === 0 ? <div className="u-empty">اكتملت ✓</div> : [...gaps].sort((a, b) => (byId.get(a.circleId)?.name || '').localeCompare(byId.get(b.circleId)?.name || '', 'ar') || a.name.localeCompare(b.name, 'ar')).map((s) => (
+            <button key={s.id} type="button" className="rg-gap" onClick={() => openEdit(s)}>
+              <span>
+                <b>{s.name}</b>
+                <small>{byId.get(s.circleId)?.name}</small>
+              </span>
+              <em>{rangesOf(s.missing || [])}</em>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal open={editOpen} onClose={() => !editBusy && closeEdit()} label="الأجزاء" width={460}>
+        {edit && (() => {
+          const chosen = Array.from(editSel).sort((a, b) => a - b);
+          const ex = edit.exam || [];
+          const changed = chosen.length !== edit.juzs.length || chosen.some((j) => !edit.juzs.includes(j));
+          return (
+            <>
+              <div className="rg-mh">
+                <div>
+                  <h3>{edit.name}</h3>
+                  <div className="jz-sum">{chosen.length ? <>{juzWord(chosen.length)} <small dir="ltr">{rangesOf(chosen)}</small></> : 'لم تُحدَّد أجزاء'}</div>
+                </div>
+                <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => !editBusy && closeEdit()}>{CloseIcon}</button>
+              </div>
+              <div className="jz-grid">
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
+                  <button key={j} type="button" disabled={editBusy} aria-pressed={editSel.has(j)}
+                    className={`jz-c${ex.includes(j) ? ' exam' : ''}${editSel.has(j) ? ' on' : ''}`} onClick={() => toggleJuz(j)}>{j}</button>
+                ))}
+              </div>
+              {ex.length > 0 && (
+                <button type="button" className={`jz-exam${ex.every((j) => editSel.has(j)) ? ' on' : ''}`} disabled={editBusy} onClick={toggleExamJuzs}>
+                  <i aria-hidden="true" />تحديد أجزاء الاختبار المركزي
+                </button>
+              )}
+              {editErr && <div style={{ color: 'var(--bad)', fontSize: 13, fontWeight: 700 }}>{editErr}</div>}
+              <button type="button" className="jz-save" disabled={editBusy || !changed} onClick={saveEdit}>{editBusy ? 'جاري الحفظ…' : 'حفظ'}</button>
+            </>
+          );
+        })()}
+      </Modal>
 
       <Modal open={dateOpen} onClose={() => setDateOpen(false)} label={dateTitle} width={400}>
         <div className="rg-mh" style={{ alignItems: 'center' }}>
