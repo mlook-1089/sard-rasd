@@ -118,6 +118,7 @@ export default function RegistrationPage() {
   const [syncBusy, setSyncBusy] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [manaraCount, setManaraCount] = useState(0);
+  const [askOp, setAskOp] = useState<'move' | 'return' | null>(null);
   async function loadManara() {
     const d = await fetch('/api/rajhi', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
     if (d && typeof d.moved === 'number') setManaraCount(d.moved);
@@ -125,7 +126,6 @@ export default function RegistrationPage() {
   useEffect(() => { loadManara(); }, []);
   async function rajhi(op: 'exam' | 'move' | 'return') {
     if (syncBusy) return;
-    if (op === 'return' && !window.confirm('إرجاع كل طلاب «منارة» لحلقاتهم؟')) return;
     setSyncBusy(op);
     setSyncMsg(null);
     try {
@@ -409,7 +409,7 @@ export default function RegistrationPage() {
         .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
         .dlf b { color: var(--ink); }
 
-        .rg-sync { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+        .rg-sync { margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
         .rg-sync .row { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
         .rg-sync .row:last-of-type { border-bottom: 0; }
         .rg-sync .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
@@ -419,10 +419,24 @@ export default function RegistrationPage() {
         .rg-sync .row button.mute { color: var(--ink3); }
         .rg-sync .row button:disabled { opacity: .5; cursor: default; }
         .rg-sync .msg { padding: 7px 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
-        .rg-gapb { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 11px 14px; border: 1px solid rgba(184,145,46,.45); border-radius: 14px; background: transparent; color: #8A6B1E; font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; text-align: start; transition: background .2s, transform .15s; }
+        .rg-gapb { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 16px; padding: 9px 12px; border: 1px solid rgba(184,145,46,.45); border-radius: 14px; background: transparent; color: #8A6B1E; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; text-align: start; transition: background .2s, transform .15s; }
         .rg-gapb span { flex: 1; }
         .rg-gapb b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
         .rg-gapb:active { transform: scale(.99); }
+        .ask { text-align: center; padding: 4px 0 0; }
+        .ask p { margin: 4px 0 16px; font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.6; }
+        .ask-a { display: flex; gap: 8px; }
+        .ask-a .u-btn { flex: 1; min-height: 44px; }
+        .gp { font-size: 13.5px; }
+        .gp-h { display: grid; grid-template-columns: 1fr auto 14px; gap: 10px; padding: 0 4px 6px; font-size: 11.5px; font-weight: 700; color: var(--ink3); border-bottom: 1px solid var(--line); }
+        .gp-h span:last-child { grid-column: 2 / 4; }
+        .gp-c { display: flex; align-items: center; gap: 6px; padding: 12px 4px 4px; font-size: 12px; font-weight: 800; color: var(--brand-ink); }
+        .gp-c i { font-style: normal; font-weight: 700; color: var(--ink3); font-size: 11.5px; }
+        .gp-r { display: grid; grid-template-columns: 1fr auto 14px; align-items: center; gap: 10px; width: 100%; padding: 9px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; color: var(--ink3); transition: background .2s; }
+        .gp-g:last-child .gp-r:last-child { border-bottom: 0; }
+        .gp-r:hover { background: var(--card2); }
+        .gp-r b { font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .gp-r em { font-style: normal; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; color: #8A6B1E; white-space: nowrap; }
         button.rg-gap { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; padding: 11px 2px; transition: background .2s; }
         button.rg-gap:hover { background: var(--card2); }
         .jz-sum { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--brand-ink); }
@@ -485,13 +499,6 @@ export default function RegistrationPage() {
               </button>
             ))}
           </div>
-          {gaps.length > 0 && (
-            <button type="button" className="rg-gapb" onClick={() => setGapsOpen(true)}>
-              <span>لم تُسجَّل أجزاء المركزي كاملة</span>
-              <b>{gaps.length}</b>
-              <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15 6l-6 6 6 6" /></svg>
-            </button>
-          )}
 
           <div className="rg-sec">
             <h2 key={editTargets ? 'e' : 'n'} className="rg-fade">{editTargets ? 'تحديد الحلقات المستهدفة' : 'الحلقات'}</h2>
@@ -543,19 +550,36 @@ export default function RegistrationPage() {
             </div>
           )}
 
+          {gaps.length > 0 && (
+            <button type="button" className="rg-gapb" onClick={() => setGapsOpen(true)}>
+              <span>لم تُسجَّل أجزاء المركزي كاملة</span>
+              <b>{gaps.length}</b>
+              <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15 6l-6 6 6 6" /></svg>
+            </button>
+          )}
           <div className="rg-sync">
             <div className="row">
               <span>أجزاء المركزي</span>
               <button type="button" disabled={!!syncBusy} onClick={() => rajhi('exam')}>{syncBusy === 'exam' ? 'جاري…' : 'تحديث'}</button>
               <i className="sep" aria-hidden="true" />
               <span>منارة{manaraCount ? <b> · {manaraCount}</b> : ''}</span>
-              <button type="button" disabled={!!syncBusy} onClick={() => rajhi('move')}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل'}</button>
-              {manaraCount > 0 && <button type="button" className="mute" disabled={!!syncBusy} onClick={() => rajhi('return')}>{syncBusy === 'return' ? 'جاري…' : 'إرجاع'}</button>}
+              <button type="button" disabled={!!syncBusy} onClick={() => setAskOp('move')}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل'}</button>
+              {manaraCount > 0 && <button type="button" className="mute" disabled={!!syncBusy} onClick={() => setAskOp('return')}>{syncBusy === 'return' ? 'جاري…' : 'إرجاع'}</button>}
             </div>
             {syncMsg && <div className="msg rg-fade">{syncMsg}</div>}
           </div>
         </div>
       )}
+
+      <Modal open={!!askOp} onClose={() => setAskOp(null)} label="تأكيد" width={340}>
+        <div className="ask">
+          <p>{askOp === 'return' ? 'إرجاع طلاب منارة لحلقاتهم؟' : manaraCount ? 'تحديث حلقة منارة من موقع الحلقات؟' : 'نقل طلاب منارة لحلقة منارة؟'}</p>
+          <div className="ask-a">
+            <button type="button" className="u-btn u-btn-p" onClick={() => { const op = askOp!; setAskOp(null); rajhi(op); }}>تأكيد</button>
+            <button type="button" className="u-btn u-btn-g" onClick={() => setAskOp(null)}>إلغاء</button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={gapsOpen} onClose={() => setGapsOpen(false)} label="أجزاء المركزي الناقصة">
         <div className="rg-mh" style={{ alignItems: 'center' }}>
@@ -563,15 +587,28 @@ export default function RegistrationPage() {
           <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setGapsOpen(false)}>{CloseIcon}</button>
         </div>
         <div className="rg-scroll">
-          {gaps.length === 0 ? <div className="u-empty">اكتملت ✓</div> : [...gaps].sort((a, b) => (byId.get(a.circleId)?.name || '').localeCompare(byId.get(b.circleId)?.name || '', 'ar') || a.name.localeCompare(b.name, 'ar')).map((s) => (
-            <button key={s.id} type="button" className="rg-gap" onClick={() => openEdit(s)}>
-              <span>
-                <b>{s.name}</b>
-                <small>{byId.get(s.circleId)?.name}</small>
-              </span>
-              <em>{rangesOf(s.missing || [])}</em>
-            </button>
-          ))}
+          {gaps.length === 0 ? <div className="u-empty">اكتملت ✓</div> : (() => {
+            const groups = new Map<number, Student[]>();
+            for (const s of gaps) groups.set(s.circleId, [...(groups.get(s.circleId) || []), s]);
+            const order = Array.from(groups.keys()).sort((a, b) => (byId.get(a)?.name || '').localeCompare(byId.get(b)?.name || '', 'ar'));
+            return (
+              <div className="gp">
+                <div className="gp-h"><span>الطالب</span><span>الناقص</span></div>
+                {order.map((cid) => (
+                  <div key={cid} className="gp-g">
+                    <div className="gp-c">{byId.get(cid)?.name}<i>{groups.get(cid)!.length}</i></div>
+                    {groups.get(cid)!.sort((a, b) => a.name.localeCompare(b.name, 'ar')).map((s) => (
+                      <button key={s.id} type="button" className="gp-r" onClick={() => openEdit(s)}>
+                        <b>{s.name}</b>
+                        <em dir="ltr">{rangesOf(s.missing || [])}</em>
+                        <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15 6l-6 6 6 6" /></svg>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       </Modal>
 
