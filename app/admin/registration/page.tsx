@@ -409,15 +409,15 @@ export default function RegistrationPage() {
         .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
         .dlf b { color: var(--ink); }
 
-        .rg-sync { margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
-        .rg-sync .row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+        .rg-sync { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+        .rg-sync .row { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
         .rg-sync .row:last-of-type { border-bottom: 0; }
-        .rg-sync .row span { flex: 1; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+        .rg-sync .row span { flex: 1; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
         .rg-sync .row span b { color: var(--ink3); font-weight: 600; }
-        .rg-sync .row button { border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px 2px; transition: opacity .2s; }
+        .rg-sync .row button { border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; padding: 4px 2px; transition: opacity .2s; }
         .rg-sync .row button.mute { color: var(--ink3); }
         .rg-sync .row button:disabled { opacity: .5; cursor: default; }
-        .rg-sync .msg { padding: 9px 14px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
+        .rg-sync .msg { padding: 7px 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
         .rg-gapb { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 11px 14px; border: 1px solid rgba(184,145,46,.45); border-radius: 14px; background: transparent; color: #8A6B1E; font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; text-align: start; transition: background .2s, transform .15s; }
         .rg-gapb span { flex: 1; }
         .rg-gapb b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -492,19 +492,6 @@ export default function RegistrationPage() {
             </button>
           )}
 
-          <div className="rg-sync">
-            <div className="row">
-              <span>أجزاء المركزي من ناظم</span>
-              <button type="button" disabled={!!syncBusy} onClick={() => rajhi('exam')}>{syncBusy === 'exam' ? 'جاري…' : 'تحديث'}</button>
-            </div>
-            <div className="row">
-              <span>حلقة منارة{manaraCount ? <b> · {manaraCount} طالب</b> : ''}</span>
-              <button type="button" disabled={!!syncBusy} onClick={() => rajhi('move')}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل الطلاب'}</button>
-              {manaraCount > 0 && <button type="button" className="mute" disabled={!!syncBusy} onClick={() => rajhi('return')}>{syncBusy === 'return' ? 'جاري…' : 'إرجاعهم'}</button>}
-            </div>
-            {syncMsg && <div className="msg rg-fade">{syncMsg}</div>}
-          </div>
-
           <div className="rg-sec">
             <h2 key={editTargets ? 'e' : 'n'} className="rg-fade">{editTargets ? 'تحديد الحلقات المستهدفة' : 'الحلقات'}</h2>
             <button
@@ -555,6 +542,18 @@ export default function RegistrationPage() {
             </div>
           )}
 
+          <div className="rg-sync">
+            <div className="row">
+              <span>أجزاء المركزي من ناظم</span>
+              <button type="button" disabled={!!syncBusy} onClick={() => rajhi('exam')}>{syncBusy === 'exam' ? 'جاري…' : 'تحديث'}</button>
+            </div>
+            <div className="row">
+              <span>حلقة منارة{manaraCount ? <b> · {manaraCount} طالب</b> : ''}</span>
+              <button type="button" disabled={!!syncBusy} onClick={() => rajhi('move')}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل الطلاب'}</button>
+              {manaraCount > 0 && <button type="button" className="mute" disabled={!!syncBusy} onClick={() => rajhi('return')}>{syncBusy === 'return' ? 'جاري…' : 'إرجاعهم'}</button>}
+            </div>
+            {syncMsg && <div className="msg rg-fade">{syncMsg}</div>}
+          </div>
         </div>
       )}
 
