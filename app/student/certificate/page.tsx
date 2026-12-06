@@ -103,7 +103,7 @@ export default async function CertificatePage() {
           color: #ffffff !important;
           box-shadow: 0 12px 40px rgba(0,0,0,.22);
           overflow: hidden;
-          font-family: 'Tajawal', 'IBM Plex Sans Arabic', sans-serif;
+          font-family: 'IBM Plex Sans Arabic', sans-serif;
           display: flex;
           flex-direction: column;
           justify-content: space-between;

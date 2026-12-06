@@ -5,6 +5,8 @@ import { and, eq, sql, inArray } from 'drizzle-orm';
 import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
 import { getActiveProgram } from '@/lib/activeProgram';
+import { daysUntil, hijriMonthDay, hijriSlash, isRegistrationClosed, isValidDeadline, weekdayAr, whenLabel } from '@/lib/registration';
+import TeacherBack from './TeacherBack';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,6 +56,21 @@ export default async function TeacherPortal({ params }: PageProps) {
   const studs = await db.select().from(students).where(eq(students.circleId, circle.id)).orderBy(students.id);
 
   const program = await getActiveProgram();
+  const deadline = program?.registrationDeadline || null;
+  const registration = deadline && isValidDeadline(deadline)
+    ? {
+        closed: isRegistrationClosed(deadline),
+        label: `${weekdayAr(deadline)} ${hijriMonthDay(deadline)}`,
+        weekday: weekdayAr(deadline),
+        md: hijriMonthDay(deadline),
+        left: whenLabel(daysUntil(deadline)),
+        days: daysUntil(deadline)
+      }
+    : null;
+  const examIso = program?.examDate || null;
+  const exam = examIso && isValidDeadline(examIso) && daysUntil(examIso) >= 0
+    ? { date: hijriSlash(examIso), left: whenLabel(daysUntil(examIso)) }
+    : null;
   const attendanceMap = new Map<number, 'present' | 'absent' | 'unset'>();
   if (program && studs.length > 0) {
     const studIds = studs.map((s) => s.id);
@@ -71,7 +88,7 @@ export default async function TeacherPortal({ params }: PageProps) {
   for (const s of studs) {
     const hs = await db.select().from(studentHizbs).where(eq(studentHizbs.studentId, s.id));
     const hizbsSet = hs.map((r) => r.hizbNumber).sort((a, b) => a - b);
-    const mandatoryHizbs = hs.filter((r) => r.isMandatory).map((r) => r.hizbNumber).sort((a, b) => a - b);
+    const mandatoryHizbs = Array.from(new Set([...(s.examHizbs || []), ...hs.filter((r) => r.isMandatory).map((r) => r.hizbNumber)])).sort((a, b) => a - b);
     const [agg] = await db
       .select({
         memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} = TRUE THEN ${sessions.hizbNumber} END)`,
@@ -126,6 +143,7 @@ export default async function TeacherPortal({ params }: PageProps) {
     <main style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <header style={{ background: 'var(--card)', borderBottom: '1px solid var(--line)' }}>
         <div style={{ maxWidth: 1120, margin: '0 auto', padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <TeacherBack />
           <BrandLogo className="brand-logo-topbar" src={set?.logoUrl || null} />
           <div>
             <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', margin: 0 }}>بوابة المعلم</h1>
@@ -143,6 +161,8 @@ export default async function TeacherPortal({ params }: PageProps) {
         initialRows={rows}
         hasActiveProgram={!!program}
         activeProgramName={program?.name || null}
+        registration={registration}
+        exam={exam}
       />
     </main>
   );

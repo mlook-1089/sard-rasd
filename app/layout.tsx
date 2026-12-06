@@ -17,11 +17,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="رصد السرد" />
 
-        {/* Plex Arabic + Tajawal — same as ibn-kathir */}
+        {/* Plex Arabic — same as ibn-kathir */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800;900&display=swap"
+          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
 
@@ -44,8 +44,8 @@ window.tailwind.config = {
         success: '#1B7F4B', danger: '#B03038', surface: '#F9FAFB'
       },
       fontFamily: {
-        sans: ['IBM Plex Sans Arabic', 'Tajawal', 'sans-serif'],
-        title: ['Tajawal', 'IBM Plex Sans Arabic', 'sans-serif']
+        sans: ['IBM Plex Sans Arabic', 'sans-serif'],
+        title: ['IBM Plex Sans Arabic', 'sans-serif']
       },
       borderRadius: { '3xl': '1.5rem', '4xl': '2rem' }
     }

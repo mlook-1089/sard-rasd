@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { studentHizbs, students } from '@/lib/schema';
+import { students } from '@/lib/schema';
 import { requireRole } from '@/lib/require';
 import { parseXlsxBuffer } from '@/lib/xlsx';
 
@@ -123,23 +123,17 @@ async function buildPreview(rows: string[][]): Promise<PreviewRow[]> {
   if (nameIndex === -1) throw new Error('عمود «اسم الطالب» مفقود');
   if (selectionIndex === -1) throw new Error('عمود «الأجزاء» مفقود');
 
-  const [allStudents, allHizbs] = await Promise.all([
-    db.select({ id: students.id, name: students.name }).from(students),
-    db.select().from(studentHizbs)
-  ]);
+  const allStudents = await db
+    .select({ id: students.id, name: students.name, examHizbs: students.examHizbs })
+    .from(students);
   const studentsByName = new Map<string, Array<{ id: number; name: string }>>();
+  const mandatoryByStudent = new Map<number, number[]>();
   for (const student of allStudents) {
     const key = normalizeName(student.name);
     const list = studentsByName.get(key) || [];
     list.push(student);
     studentsByName.set(key, list);
-  }
-  const mandatoryByStudent = new Map<number, number[]>();
-  for (const h of allHizbs) {
-    if (!h.isMandatory) continue;
-    const list = mandatoryByStudent.get(h.studentId) || [];
-    list.push(h.hizbNumber);
-    mandatoryByStudent.set(h.studentId, list);
+    mandatoryByStudent.set(student.id, student.examHizbs || []);
   }
 
   const seen = new Set<string>();
@@ -214,28 +208,9 @@ export async function POST(req: Request) {
     let applied = 0;
     for (const row of matched) {
       const studentId = row.studentId!;
-      // The uploaded row is authoritative for the student's administrative
-      // mandatory set. Teacher-added assignments remain assigned.
-      await db
-        .update(studentHizbs)
-        .set({ isMandatory: false })
-        .where(eq(studentHizbs.studentId, studentId));
-
-      if (row.hizbs.length > 0) {
-        await db
-          .insert(studentHizbs)
-          .values(row.hizbs.map((hizbNumber) => ({ studentId, hizbNumber, isMandatory: true })))
-          .onConflictDoNothing();
-        await db
-          .update(studentHizbs)
-          .set({ isMandatory: true })
-          .where(and(eq(studentHizbs.studentId, studentId), inArray(studentHizbs.hizbNumber, row.hizbs)));
-      }
-
-      const assigned = await db.select().from(studentHizbs).where(eq(studentHizbs.studentId, studentId));
-      const [student] = await db.select({ committeeId: students.committeeId }).from(students).where(eq(students.id, studentId)).limit(1);
-      const status = assigned.length === 0 ? 'waiting_hizbs' : student?.committeeId ? 'active' : 'waiting_committee';
-      await db.update(students).set({ status }).where(eq(students.id, studentId));
+      // The uploaded row is the student's last central exam. It is stored as a
+      // shaded suggestion for the teacher; registering those ajzaa is optional.
+      await db.update(students).set({ examHizbs: row.hizbs }).where(eq(students.id, studentId));
       applied++;
     }
 
@@ -244,7 +219,7 @@ export async function POST(req: Request) {
       applied,
       skipped: preview.length - matched.length,
       rows: preview,
-      message: `تم تثبيت الأجزاء المسجلة في الاختبار المركزي لـ ${applied} طالب`
+      message: `تم حفظ أجزاء الاختبار المركزي لـ ${applied} طالب`
     });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || 'تعذر قراءة ملف Excel' }, { status: 400 });

@@ -1,10 +1,33 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { JUZ_PRESETS, hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
+import { createPortal } from 'react-dom';
+import { hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
+
+// Teacher-registration deadline of the active program (null = no deadline set).
+export type TeacherRegistration = { closed: boolean; label: string; weekday: string; md: string; left: string; days: number } | null;
+export type TeacherExam = { date: string; left: string } | null;
+
+// Small bottom toast, same as the central exams site.
+function showToast(message: string) {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('tp-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'tp-toast';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translate(-50%,10px);background:#013856;color:#fff;padding:9px 16px;border-radius:10px;font-weight:600;font-size:14px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:80;max-width:90vw;text-align:center;box-shadow:0 10px 24px -10px rgba(0,30,50,.5)';
+    document.body.appendChild(el);
+  }
+  const t = el;
+  t.textContent = message;
+  requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
+  clearTimeout((showToast as any).t);
+  (showToast as any).t = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,10px)'; }, 2400);
+}
 
 export type TeacherStudentRow = {
   id: number;
@@ -104,6 +127,7 @@ function StudentDetail({
   student,
   circleName,
   waTemplate,
+  closed,
   onBack,
   onSaved
 }: {
@@ -111,6 +135,7 @@ function StudentDetail({
   student: TeacherStudentRow;
   circleName: string;
   waTemplate: string;
+  closed: boolean;
   onBack: () => void;
   onSaved: (newHizbs: number[], newStatus?: string) => void;
 }) {
@@ -195,6 +220,7 @@ function StudentDetail({
             mandatory={student.mandatoryHizbs}
             studentName={student.name}
             editingLocked={student.hizbsLocked}
+            closed={closed}
             compact
             onSaved={onSaved}
           />
@@ -486,7 +512,8 @@ export default function HizbsEditor({
   initial,
   mandatory,
   studentName,
-  editingLocked = false,
+  editingLocked: lockedByAdmin = false,
+  closed = false,
   compact = false,
   onSaved
 }: {
@@ -496,10 +523,13 @@ export default function HizbsEditor({
   mandatory: number[];
   studentName: string;
   editingLocked?: boolean;
+  closed?: boolean;
   compact?: boolean;
   onSaved?: (newHizbs: number[], newStatus?: string) => void;
 }) {
   const router = useRouter();
+  const editingLocked = lockedByAdmin || closed;
+  const lockTitle = closed ? 'انتهى موعد تسجيل الأجزاء' : 'تعديل الأجزاء مقفل من الإدارة';
   const [open, setOpen] = useState(false);
   const [savedHizbs, setSavedHizbs] = useState<number[]>(initial);
   const [sel, setSel] = useState<Set<number>>(new Set(juzsForHizbs(initial)));
@@ -521,15 +551,22 @@ export default function HizbsEditor({
     replaceSelection(new Set(juzsForHizbs(initial)));
   }, [initial]);
 
+  const [shown, setShown] = useState(false);
+
   function openModal() {
     replaceSelection(new Set(juzsForHizbs(savedHizbs)));
     setErr(null);
     setOpen(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+  }
+
+  function closeModal() {
+    setShown(false);
+    setTimeout(() => setOpen(false), 280);
   }
 
   function toggle(n: number) {
     if (saving) return;
-    if (mandatoryJuzs.includes(n)) return;
     // Keep an immediate source of truth in addition to React state. This makes
     // consecutive mobile taps (and an immediate Save tap) deterministic even
     // before React has painted the previous selection.
@@ -572,34 +609,19 @@ export default function HizbsEditor({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) setOpen(false);
+      if (e.key === 'Escape' && !saving) closeModal();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, saving]);
 
-  function selectAll() {
-    if (saving) return;
-    replaceSelection(new Set(Array.from({ length: 30 }, (_, i) => i + 1)));
-  }
-
-  function clearAll() {
-    if (saving) return;
-    replaceSelection(new Set(mandatoryJuzs));
-  }
-
-  function togglePreset(juzs: readonly number[]) {
+  // Select the last central exam ajzaa, or clear them if all are selected.
+  function toggleExam() {
     if (saving) return;
     const current = selectionRef.current;
-    const complete = juzs.every((n) => current.has(n));
-    if (!complete) {
-      replaceSelection(new Set([...current, ...juzs]));
-      return;
-    }
     const next = new Set(current);
-    for (const n of juzs) {
-      if (!mandatoryJuzs.includes(n)) next.delete(n);
-    }
+    if (mandatoryJuzs.every((n) => current.has(n))) mandatoryJuzs.forEach((n) => next.delete(n));
+    else mandatoryJuzs.forEach((n) => next.add(n));
     replaceSelection(next);
   }
 
@@ -623,9 +645,17 @@ export default function HizbsEditor({
       const nextHizbs: number[] = Array.isArray(d.hizbs) ? d.hizbs : chosenHizbs;
       setSavedHizbs(nextHizbs);
       replaceSelection(new Set(juzsForHizbs(nextHizbs)));
-      onSaved?.(nextHizbs, d.status);
-      setOpen(false);
-      router.refresh();
+      // Let the sheet slide away first, then update the list and confirm.
+      closeModal();
+      const savedJ = juzsForHizbs(nextHizbs);
+      const first = (studentName || '').split(' ')[0];
+      const cnt = savedJ.length;
+      const cntLabel = cnt === 1 ? 'جزء واحد' : cnt === 2 ? 'جزءان' : cnt <= 10 ? `${cnt} أجزاء` : `${cnt} جزءًا`;
+      setTimeout(() => {
+        onSaved?.(nextHizbs, d.status);
+        showToast(cnt ? `سُجّل ${first} · ${cntLabel}` : `أُلغي تسجيل ${first}`);
+        router.refresh();
+      }, 300);
     } catch (e: any) {
       setErr(e.message || 'فشل الحفظ');
     } finally {
@@ -640,160 +670,135 @@ export default function HizbsEditor({
         onClick={openModal}
         disabled={editingLocked}
         className={`u-btn ${editingLocked ? 'u-btn-g' : 'u-btn-p'}${compact ? ' sm teacher-hizbs-btn' : ''}`}
-        title={editingLocked ? 'تعديل الأجزاء مقفل من الإدارة' : `تحديد أجزاء ${studentName}`}
+        title={editingLocked ? lockTitle : `تحديد أجزاء ${studentName}`}
       >
         {editingLocked && <span aria-hidden="true" style={{ fontSize: 13 }}>🔒</span>}
         <span>{editingLocked ? `مقفلة (${savedJuzs.length})` : compact ? `الأجزاء (${savedJuzs.length})` : `تحديد الأجزاء (${savedJuzs.length})`}</span>
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 hizb-editor-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`أجزاء ${studentName}`}
-          style={{ background: 'var(--overlay)', display: 'grid', placeItems: 'center', padding: 16, overflow: 'hidden' }}
-          onClick={() => !saving && setOpen(false)}
-        >
+      {open && typeof document !== 'undefined' && createPortal((() => {
+        const chosen = Array.from(sel).sort((a, b) => a - b);
+        const n = chosen.length;
+        const parts: string[] = [];
+        for (let i = 0; i < chosen.length; i++) {
+          const start = chosen[i];
+          let end = start;
+          while (i + 1 < chosen.length && chosen[i + 1] === end + 1) end = chosen[++i];
+          parts.push(end > start ? `${start}–${end}` : String(start));
+        }
+        const countLabel = n === 0 ? 'لم تُحدَّد أجزاء' : n === 1 ? 'جزء واحد' : n === 2 ? 'جزءان' : n <= 10 ? `${n} أجزاء` : `${n} جزءًا`;
+        const changed = n !== savedJuzs.length || chosen.some((j) => !savedJuzs.includes(j));
+        return (
           <div
-            className="hizb-editor-panel"
-            style={{
-              background: 'var(--card)',
-              borderRadius: 20,
-              maxWidth: 760,
-              width: '100%',
-              maxHeight: '90vh',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              boxShadow: 'var(--shadow-lg)'
-            }}
-            onClick={(e) => e.stopPropagation()}
+            className={`jz-ov${shown ? ' in' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`أجزاء ${studentName}`}
+            onClick={() => !saving && closeModal()}
           >
-            {/* Sticky header */}
-            <div className="hizb-editor-header" style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
-              <div className="u-row u-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-                <div className="hizb-editor-title">
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', margin: 0 }}>أجزاء {studentName}</h3>
-                  <p className="u-muted" style={{ margin: '2px 0 0' }}>الحالي: <b>{savedJuzs.length}</b> جزء · بعد الحفظ: <b>{sel.size}</b> جزء</p>
+            <style>{`
+              .jz-ov { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .28s ease; }
+              .jz-ov.in { opacity: 1; }
+              .jz-sheet { width: 100%; max-width: 460px; max-height: 90vh; background: var(--card); border-radius: 22px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); display: flex; flex-direction: column; overflow: hidden; transform: translateY(24px) scale(.98); opacity: 0; transition: transform .34s cubic-bezier(.2,.8,.2,1), opacity .24s ease; }
+              .jz-ov.in .jz-sheet { transform: none; opacity: 1; }
+              .jz-grip { display: none; width: 38px; height: 4px; border-radius: 99px; background: var(--line2, var(--line)); margin: 8px auto 0; }
+              .jz-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 18px 10px; }
+              .jz-head h3 { margin: 0; font-size: 17px; font-weight: 800; color: var(--ink); }
+              .jz-sum { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--brand-ink); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-height: 20px; }
+              .jz-sum.zero { color: var(--ink3); font-weight: 600; }
+              .jz-sum small { color: var(--ink3); font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
+              .jz-x { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--card2); color: var(--ink2); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: background .2s; }
+              .jz-x:hover { background: var(--line); }
+              .jz-body { overflow-y: auto; padding: 4px 18px 14px; overscroll-behavior: contain; }
+              .jz-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+              .jz-c { position: relative; aspect-ratio: 1; min-width: 0; border: 0; border-radius: 9px; background: var(--card2); color: var(--ink); font-family: inherit; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; transition: background .2s, color .2s, transform .15s, box-shadow .2s; }
+              .jz-c:active:not(:disabled) { transform: scale(.9); }
+              .jz-c.exam { background: rgba(184,145,46,.2); color: #6E5214; }
+              .jz-c.on { background: var(--brand); color: #fff; box-shadow: 0 5px 12px -7px var(--brand); animation: jzPop .26s cubic-bezier(.2,.8,.2,1); }
+              .jz-c.exam.on { box-shadow: inset 0 -3px 0 #D9B45A, 0 5px 12px -7px var(--brand); }
+              @keyframes jzPop { 0% { transform: scale(.86); } 60% { transform: scale(1.07); } 100% { transform: none; } }
+              .jz-exam { margin-top: 12px; width: 100%; height: 40px; border-radius: 12px; border: 1.5px solid rgba(184,145,46,.55); background: transparent; color: #8A6B1E; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background .2s, color .2s, border-color .2s, transform .15s; }
+              .jz-exam i { width: 12px; height: 12px; border-radius: 4px; background: rgba(184,145,46,.35); }
+              .jz-exam.on { background: #B8912E; border-color: #B8912E; color: #fff; }
+              .jz-exam.on i { background: rgba(255,255,255,.55); }
+              .jz-exam:active:not(:disabled) { transform: scale(.98); }
+              .jz-err { margin-top: 10px; font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--bad) 78%, #000); }
+              .jz-foot { padding: 12px 18px; padding-bottom: max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+              .jz-save { width: 100%; height: 48px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity .2s, transform .15s; }
+              .jz-save:active:not(:disabled) { transform: scale(.98); }
+              .jz-save:disabled { opacity: .4; cursor: default; }
+              @media (max-width: 640px) {
+                .jz-ov { align-items: flex-end; padding: 0; }
+                .jz-sheet { max-width: none; border-radius: 22px 22px 0 0; max-height: 92dvh; transform: translateY(100%); opacity: 1; }
+                .jz-grip { display: block; }
+                .jz-head { padding-top: 10px; }
+              }
+              @media (prefers-reduced-motion: reduce) {
+                .jz-ov, .jz-sheet, .jz-c { transition: none; animation: none; }
+              }
+            `}</style>
+            <div className="jz-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="jz-grip" aria-hidden="true" />
+              <div className="jz-head">
+                <div>
+                  <h3>{studentName}</h3>
+                  <div className={`jz-sum${n === 0 ? ' zero' : ''}`}>
+                    {countLabel}
+                    {n > 0 && <small dir="ltr">{parts.join('، ')}</small>}
+                  </div>
                 </div>
-                <div className="hizb-editor-toolbar" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={selectAll}
-                    disabled={saving}
-                    className="u-btn u-btn-s sm"
-                  >
-                    تحديد الكل
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearAll}
-                    disabled={saving}
-                    className="u-btn u-btn-g sm"
-                  >
-                    إلغاء تحديد الكل
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => !saving && setOpen(false)}
-                    disabled={saving}
-                    aria-label="إغلاق"
-                    className="u-icon-btn"
-                  >
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                  </button>
+                <button type="button" className="jz-x" onClick={() => !saving && closeModal()} disabled={saving} aria-label="إغلاق">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+
+              <div className="jz-body">
+                <div className="jz-grid">
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => {
+                    const on = sel.has(j);
+                    const isMandatory = mandatoryJuzs.includes(j);
+                    return (
+                      <button
+                        key={j}
+                        onPointerDown={beginTouchTap}
+                        onPointerUp={(event) => finishTouchTap(event, j)}
+                        onPointerCancel={(event) => touchStartsRef.current.delete(event.pointerId)}
+                        onClick={(event) => handleJuzClick(event, j)}
+                        disabled={saving}
+                        className={`jz-c${isMandatory ? ' exam' : ''}${on ? ' on' : ''}`}
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={`الجزء ${j}`}
+                        title={isMandatory ? 'من الاختبار المركزي السابق' : undefined}
+                      >
+                        {j}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-            </div>
-
-            {/* Scrollable body */}
-            <div className="hizb-editor-body" style={{ padding: 18, overflowY: 'auto', flex: 1 }}>
-              <div className="u-note" style={{ margin: '0 0 12px' }}>
-                اختر الأجزاء المطلوبة؛ سيظهر كل جزء كحزبين منفصلين عند التسميع.
-              </div>
-              <div className="juz-quick" aria-label="اختيارات سريعة للأجزاء">
-                <span className="juz-quick-label">اختيار سريع</span>
-                {JUZ_PRESETS.map((preset) => {
-                  const complete = preset.juzs.every((n) => sel.has(n));
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={saving}
-                      className={`juz-quick-btn${complete ? ' on' : ''}`}
-                      onClick={() => togglePreset(preset.juzs)}
-                    >
-                      {complete && <span aria-hidden="true">✓</span>}
-                      {preset.label}
-                      <small>{preset.detail}</small>
-                    </button>
-                  );
-                })}
-              </div>
-              {mandatoryJuzs.length > 0 && (
-                <p className="u-muted" style={{ margin: '0 0 10px', fontSize: 11.5 }}>
-                  🔒 الأجزاء المقفلة مسجلة في الاختبار المركزي، ولا يمكن إلغاؤها.
-                </p>
-              )}
-              <div className="th-hizb-grid">
-                {Array.from({ length: 30 }, (_, i) => i + 1).map((n) => {
-                  const on = sel.has(n);
-                  const isMandatory = mandatoryJuzs.includes(n);
-                  const stateClass = isMandatory
-                    ? ' locked'
-                    : on
-                      ? ' on'
-                      : '';
-                  return (
-                    <button
-                      key={n}
-                      onPointerDown={beginTouchTap}
-                      onPointerUp={(event) => finishTouchTap(event, n)}
-                      onPointerCancel={(event) => touchStartsRef.current.delete(event.pointerId)}
-                      onClick={(event) => handleJuzClick(event, n)}
-                      disabled={saving || isMandatory}
-                      className={`th-h${stateClass}`}
-                      type="button"
-                      aria-pressed={on}
-                      title={isMandatory ? 'جزء مسجل في الاختبار المركزي' : undefined}
-                    >
-                      {isMandatory && <span className="th-h-lock" aria-hidden="true">🔒</span>}
-                      <span className="th-h-num">{n}</span>
-                    </button>
-                  );
-                })}
+                {mandatoryJuzs.length > 0 && (
+                  <button
+                    type="button"
+                    className={`jz-exam${mandatoryJuzs.every((j) => sel.has(j)) ? ' on' : ''}`}
+                    onClick={toggleExam}
+                    disabled={saving}
+                  >
+                    <i aria-hidden="true" />
+                    تحديد أجزاء الاختبار المركزي
+                  </button>
+                )}
+                {err && <div className="jz-err">{err}</div>}
               </div>
 
-              {err && (
-                <div className="u-note bad" style={{ marginTop: 14, marginBottom: 0 }}>{err}</div>
-              )}
-            </div>
-
-            {/* Sticky footer */}
-            <div className="hizb-editor-footer" style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', background: 'var(--card)', display: 'flex', justifyContent: 'flex-end', gap: 8, flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => !saving && setOpen(false)}
-                disabled={saving}
-                className="u-btn u-btn-g"
-                style={{ minWidth: 72 }}
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={save}
-                disabled={saving}
-                className="u-btn u-btn-p"
-                style={{ minWidth: 96 }}
-              >
-                {saving ? 'جاري الحفظ...' : 'حفظ'}
-              </button>
+              <div className="jz-foot">
+                <button type="button" className="jz-save" onClick={save} disabled={saving || !changed}>
+                  {saving ? 'جاري الحفظ…' : 'حفظ'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })(), document.body)}
     </>
   );
 }
@@ -819,9 +824,29 @@ function AbsentButton({
   const [err, setErr] = useState<string | null>(null);
   const isAbsent = attendance === 'absent';
   const isPresent = attendance === 'present';
+  const [ask, setAsk] = useState(false);
+  const [askShown, setAskShown] = useState(false);
+
+  function openAsk() {
+    setAsk(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => setAskShown(true)));
+  }
+  function closeAsk() {
+    setAskShown(false);
+    setTimeout(() => setAsk(false), 260);
+  }
+  useEffect(() => {
+    if (!ask) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAsk(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ask]);
 
   async function toggle() {
     if (saving || !hasActiveProgram) return;
+    if (!isAbsent && !ask) { openAsk(); return; }
+    if (ask) closeAsk();
+    const first = (studentName || '').split(' ')[0];
     const next: TeacherAttendance = isAbsent ? 'unset' : 'absent';
     setSaving(true);
     setErr(null);
@@ -839,8 +864,10 @@ function AbsentButton({
         onChanged(prev);
         throw new Error(d.error || 'فشل الحفظ');
       }
+      showToast(next === 'absent' ? `${first} لن يحضر` : `أُلغي غياب ${first}`);
     } catch (e: any) {
       setErr(e?.message || 'فشل الحفظ');
+      showToast(e?.message || 'فشل الحفظ');
       setTimeout(() => setErr(null), 3000);
     } finally {
       setSaving(false);
@@ -865,6 +892,7 @@ function AbsentButton({
   const compactClass = variant === 'compact' ? ' sm teacher-absent-btn' : '';
 
   return (
+    <>
     <button
       type="button"
       onClick={toggle}
@@ -880,6 +908,60 @@ function AbsentButton({
         </>
       )}
     </button>
+    {ask && typeof document !== 'undefined' && createPortal(
+      <div className={`ab-ov${askShown ? ' in' : ''}`} role="dialog" aria-modal="true" aria-label="تأكيد" onClick={closeAsk}>
+        <style>{`
+          .ab-ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .24s ease; }
+          .ab-ov.in { opacity: 1; }
+          .ab-box { width: 100%; max-width: 320px; background: var(--card); border-radius: 18px; padding: 18px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); text-align: center; transform: translateY(14px) scale(.97); opacity: 0; transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+          .ab-ov.in .ab-box { transform: none; opacity: 1; }
+          .ab-box p { margin: 4px 0 16px; font-size: 15.5px; font-weight: 700; color: var(--ink); line-height: 1.6; }
+          .ab-box p b { color: var(--warn); }
+          .ab-acts { display: flex; gap: 8px; }
+          .ab-acts button { flex: 1; height: 44px; border-radius: 12px; border: 0; font-family: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; transition: transform .15s; }
+          .ab-acts button:active { transform: scale(.97); }
+          .ab-yes { background: var(--warn); color: #fff; }
+          .ab-no { background: transparent; color: var(--ink2); box-shadow: inset 0 0 0 1.5px var(--line); }
+        `}</style>
+        <div className="ab-box" onClick={(e) => e.stopPropagation()}>
+          <p>{studentName}<br /><b>لن يحضر؟</b></p>
+          <div className="ab-acts">
+            <button type="button" className="ab-yes" onClick={toggle}>تأكيد</button>
+            <button type="button" className="ab-no" onClick={closeAsk}>إلغاء</button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    )}
+    </>
+  );
+}
+
+// Registration state of one student: ajzaa assigned, «لن يحضر», or nothing yet.
+function regState(r: TeacherStudentRow): { state: 'reg' | 'absent' | 'none'; label: string; ranges: string } {
+  if (r.attendance === 'absent') return { state: 'absent', label: 'لن يحضر', ranges: '' };
+  const juzs = Array.from(new Set(r.hizbsSet.map((h) => Math.ceil(h / 2)))).sort((a, b) => a - b);
+  if (juzs.length === 0) return { state: 'none', label: 'لم يُسجَّل', ranges: '' };
+  const parts: string[] = [];
+  for (let i = 0; i < juzs.length; i++) {
+    const start = juzs[i];
+    let end = start;
+    while (i + 1 < juzs.length && juzs[i + 1] === end + 1) end = juzs[++i];
+    parts.push(end > start ? `${start}–${end}` : String(start));
+  }
+  const n = juzs.length;
+  const label = n === 1 ? 'جزء' : n === 2 ? 'جزءان' : n <= 10 ? `${n} أجزاء` : `${n} جزءًا`;
+  return { state: 'reg', label, ranges: parts.join('، ') };
+}
+
+function RegStatus({ row }: { row: TeacherStudentRow }) {
+  const s = regState(row);
+  return (
+    <span className={`tp-st ${s.state}`}>
+      <i aria-hidden="true" />
+      {s.label}
+      {s.ranges && <small dir="ltr">{s.ranges}</small>}
+    </span>
   );
 }
 
@@ -889,7 +971,9 @@ export function TeacherPortalClient({
   waTemplate,
   initialRows,
   hasActiveProgram,
-  activeProgramName
+  activeProgramName,
+  registration,
+  exam
 }: {
   token: string;
   circleName: string;
@@ -897,7 +981,10 @@ export function TeacherPortalClient({
   initialRows: TeacherStudentRow[];
   hasActiveProgram: boolean;
   activeProgramName: string | null;
+  registration: TeacherRegistration;
+  exam?: TeacherExam;
 }) {
+  const closed = !!registration?.closed;
   const [rows, setRows] = useState<TeacherStudentRow[]>(initialRows);
 
   useEffect(() => {
@@ -935,9 +1022,22 @@ export function TeacherPortalClient({
   }
 
   const [sel, setSel] = useState<number | null>(null);
+  // Not-yet-registered students first, so the teacher sees what is left.
+  // Order is fixed when the page loads; students only move after a reload.
+  const [order] = useState<number[]>(() => {
+    const rank = { none: 0, reg: 1, absent: 2 } as const;
+    return [...initialRows].sort((a, b) =>
+      rank[regState(a).state] - rank[regState(b).state] || (a.name || '').localeCompare(b.name || '', 'ar')).map((r) => r.id);
+  });
   const sortedRows = useMemo(() => {
-    return [...rows].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
-  }, [rows]);
+    const pos = new Map(order.map((id, i) => [id, i]));
+    return [...rows].sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9));
+  }, [rows, order]);
+  const doneCount = rows.filter((r) => regState(r).state !== 'none').length;
+  const regCount = rows.filter((r) => regState(r).state === 'reg').length;
+  const absentCount = rows.filter((r) => regState(r).state === 'absent').length;
+  const [fil, setFil] = useState<'' | 'no' | 'in'>('');
+  const visibleRows = fil === '' ? sortedRows : sortedRows.filter((r) => (regState(r).state === 'none') === (fil === 'no'));
 
   const selectedStudent = sel == null ? null : rows.find((row) => row.id === sel) || null;
   useEffect(() => {
@@ -951,6 +1051,7 @@ export function TeacherPortalClient({
         student={selectedStudent}
         circleName={circleName}
         waTemplate={waTemplate}
+        closed={closed}
         onBack={() => setSel(null)}
         onSaved={(newHizbs, newStatus) => handleStudentSaved(selectedStudent.id, newHizbs, newStatus)}
       />
@@ -960,40 +1061,108 @@ export function TeacherPortalClient({
   return (
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
+      <style>{`
+        .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .tp-info .d { flex: 1; min-width: 0; }
+        .tp-info .d small { display: block; font-size: 11px; opacity: .75; }
+        .tp-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tp-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
+        .tp-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .tp-info .k b i { font-style: normal; opacity: .55; }
+        .tp-info .k b span:first-of-type { opacity: .55; }
+        .tp-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .tp-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+        .tp-dlx { display: flex; align-items: center; gap: 6px; margin: -4px 4px 12px; font-size: 12px; color: var(--ink3); }
+        .tp-dlx svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #8B2A20; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .tp-dlx b { font-weight: 700; }
+        .tp-dlx.near { color: var(--warn); } .tp-dlx.end { color: var(--bad); }
+        .tp-flt { display: flex; gap: 6px; margin-bottom: 10px; background: var(--card2); border-radius: 10px; padding: 3px; }
+        .tp-flt button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; border-radius: 7px; padding: 7px 4px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+        .tp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; }
+        .tp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+        .tp-flt.sub { border-bottom-left-radius: 0; }
+        .tp-isub { display: flex; justify-content: flex-end; margin: -10px 0 12px; }
+        .tp-isub > div { display: flex; gap: 1px; border-radius: 0 0 6px 6px; overflow: hidden; line-height: 1; }
+        .tp-isub span { display: flex; align-items: stretch; white-space: nowrap; color: #fff; }
+        .tp-isub span b { display: flex; align-items: center; padding: 3px 5px 4px; font-size: 11px; background: rgba(0,0,0,.22); font-weight: 800; }
+        .tp-isub span em { display: flex; align-items: center; padding: 3px 5px 4px; font-size: 9.5px; font-style: normal; font-weight: 700; }
+        .tp-isub .g { background: var(--ok); } .tp-isub .w { background: var(--warn); }
+        .st-stu-card.tp-card { padding: 13px 14px; gap: 11px; }
+        .tp-card .st-stu-head .tp-st { flex-shrink: 0; max-width: 55%; }
+        .tp-card .st-stu-head .tp-st small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .st-stu-actions > button.teacher-absent-btn { flex: 0 0 auto; padding: 0 14px; }
+        .tp-st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+        .tp-st i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+        .tp-st small { font-size: 12px; color: var(--ink3); font-weight: 600; font-variant-numeric: tabular-nums; }
+        .tp-st.reg { color: var(--ok); } .tp-st.reg i { background: var(--ok); }
+        .tp-st.absent { color: var(--warn); } .tp-st.absent i { background: var(--warn); }
+        .tp-st.none { color: color-mix(in srgb, var(--bad) 78%, #000); } .tp-st.none i { background: color-mix(in srgb, var(--bad) 78%, #000); }
+        .tp-prog { font-size: 12px; color: var(--ink3); margin-top: 4px; }
+        .tp-card { border-inline-start: 3px solid transparent; transition: border-color .3s; }
+        .tp-card.reg { border-inline-start-color: var(--ok); }
+        .tp-card.absent { border-inline-start-color: var(--warn); }
+        .tp-card.none { border-inline-start-color: color-mix(in srgb, var(--bad) 78%, #000); }
+      `}</style>
 
       {rows.length === 0 ? (
         <div className="u-empty">لا يوجد طلاب بعد</div>
       ) : (
-        <div className="st-rpt-card">
-          <div className="st-rpt-head">
+        <>
+        <section className="tp-info">
+          <div className="d">
+            {exam ? (
+              <>
+                <small>موعد يوم السرد · {exam.left}</small>
+                <b><bdi dir="ltr">{exam.date}</bdi> هـ</b>
+              </>
+            ) : (
+              <>
+                <small>تسجيل الأجزاء</small>
+                <b>{activeProgramName || 'برنامج السرد'}</b>
+              </>
+            )}
+          </div>
+          <div className="k">
+            <b><i>{doneCount}</i><span>/</span><span>{rows.length}</span></b>
+          </div>
+          <div className="pg" aria-hidden="true"><i style={{ width: `${rows.length ? Math.round((doneCount / rows.length) * 100) : 0}%` }} /></div>
+        </section>
+        {registration && (
+          <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+            <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.weekday} <bdi dir="ltr">{registration.md}</bdi></b> · {registration.left}</>}</span>
+          </div>
+        )}
+        <div className={`tp-flt${regCount || absentCount ? ' sub' : ''}`}>
+          {([['', 'الكل', rows.length], ['no', 'لم يُدخل', rows.length - doneCount], ['in', 'أُدخل', doneCount]] as const).map(([v, l, n]) => (
+            <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>
+              <span>{l} <b>{n}</b></span>
+            </button>
+          ))}
+        </div>
+        {(regCount > 0 || absentCount > 0) && (
+          <div className="tp-isub">
             <div>
-              <div className="st-rpt-title">الطلاب</div>
-              <div className="st-rpt-sub">
-                اضغط على اسم الطالب لعرض سجل التسميع
-                {hasActiveProgram && activeProgramName ? ` · البرنامج الحالي: ${activeProgramName}` : ''}
-              </div>
-            </div>
-            <div className="st-rpt-count">
-              {rows.length} {rows.length === 1 ? 'طالب' : 'طلاب'}
+              {regCount > 0 && <span className="g"><b>{regCount}</b><em>سجّل</em></span>}
+              {absentCount > 0 && <span className="w"><b>{absentCount}</b><em>لن يحضر</em></span>}
             </div>
           </div>
-          {!hasActiveProgram && (
-            <div className="u-note" style={{ margin: '0 14px 10px', fontSize: 12.5 }}>
-              لا يوجد برنامج نشط حالياً، لذا زر «لن يحضر» معطّل حتى يُفعِّل المدير برنامجاً.
-            </div>
-          )}
+        )}
+
+        <div className="st-rpt-card">
 
           <div className="st-rpt-scroll st-desktop-view">
           <table className="st-rpt-table">
             <thead>
               <tr>
                 <th>الطالب</th>
-                <th>التقدم في التسميع</th>
+                <th>التسجيل</th>
                 <th>الإجراء</th>
               </tr>
             </thead>
             <tbody>
-              {sortedRows.map((r) => {
+              {visibleRows.map((r) => {
                 return (
                   <tr key={r.id}>
                     <td>
@@ -1001,22 +1170,13 @@ export function TeacherPortalClient({
                         <button type="button" onClick={() => setSel(r.id)} className="st-rpt-link">
                           {r.name}
                         </button>
-                        {r.attendance === 'absent' && (
-                          <span className="u-pill bad" style={{ fontSize: 10.5 }}>معلَّم غائباً</span>
-                        )}
-                        {r.attendance === 'present' && (
-                          <span className="u-pill ok" style={{ fontSize: 10.5 }}>حاضر</span>
-                        )}
                       </div>
                     </td>
                     <td>
-                      <div className="st-progress">
-                        <div className="st-progress-value"><b>{r.memorized}</b><span> من {r.target} حزب</span></div>
-                        <div className="st-progress-track" aria-hidden="true">
-                          <span style={{ width: `${Math.min(100, Math.max(0, r.completion))}%` }} />
-                        </div>
-                        <small>{r.scoredCount > 0 ? `متوسط الدرجة ${r.avgScore}%` : 'لم يبدأ التسميع'}</small>
-                      </div>
+                      <RegStatus row={r} />
+                      {r.scoredCount > 0 && (
+                        <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
+                      )}
                     </td>
                     <td>
                       <div className="st-row-actions">
@@ -1027,6 +1187,7 @@ export function TeacherPortalClient({
                           mandatory={r.mandatoryHizbs}
                           studentName={r.name}
                           editingLocked={r.hizbsLocked}
+                          closed={closed}
                           compact
                           onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
                         />
@@ -1049,24 +1210,18 @@ export function TeacherPortalClient({
           </div>
 
           <div className="st-mobile-view st-cards-list">
-            {sortedRows.map((r) => {
+            {visibleRows.map((r) => {
               return (
-                <div key={r.id} className="st-stu-card">
+                <div key={r.id} className={`st-stu-card tp-card ${regState(r).state}`}>
                   <div className="st-stu-head">
                     <button type="button" onClick={() => setSel(r.id)} className="st-stu-name">
                       {r.name}
                     </button>
-                    <span className="st-stu-pct"><b>{r.memorized}</b> / {r.target}</span>
+                    <RegStatus row={r} />
                   </div>
-                  <div className="st-stu-meta">
-                    <span>{r.scoredCount > 0 ? <>متوسط الدرجة <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></> : 'لم يبدأ التسميع'}</span>
-                    {r.attendance === 'absent' && (
-                      <span className="u-pill bad" style={{ fontSize: 10.5 }}>معلَّم غائباً</span>
-                    )}
-                    {r.attendance === 'present' && (
-                      <span className="u-pill ok" style={{ fontSize: 10.5 }}>حاضر</span>
-                    )}
-                  </div>
+                  {r.scoredCount > 0 && (
+                    <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
+                  )}
                   <div className="st-stu-actions">
                     <HizbsEditor
                       token={token}
@@ -1075,6 +1230,7 @@ export function TeacherPortalClient({
                       mandatory={r.mandatoryHizbs}
                       studentName={r.name}
                       editingLocked={r.hizbsLocked}
+                      closed={closed}
                       compact
                       onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
                     />
@@ -1093,6 +1249,7 @@ export function TeacherPortalClient({
             })}
           </div>
         </div>
+        </>
       )}
     </div>
   );

@@ -117,7 +117,7 @@ npx vercel@latest inspect <deployment-url> --logs --token=$env:VERCEL_TOKEN
 - **DB:** Neon Postgres (serverless) + Drizzle ORM
 - **Auth:** JWT في cookie httpOnly (`jose`) + `bcryptjs`
 - **UI:** Tailwind Play CDN + نظام تصميم مخصص (`app/globals.css` بـ `u-*` components من ibn-kathir)
-- **Fonts:** IBM Plex Sans Arabic + Tajawal (من Google Fonts)
+- **Fonts:** IBM Plex Sans Arabic (من Google Fonts)
 - **Export:** SheetJS (`xlsx`) للتقارير
 - **Hosting:** Vercel
 

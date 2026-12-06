@@ -4,6 +4,8 @@ import { db } from '@/lib/db';
 import { circles, students, studentHizbs } from '@/lib/schema';
 import { and, eq } from 'drizzle-orm';
 import { hizbsForJuz } from '@/lib/hizbPresets';
+import { getActiveProgram } from '@/lib/activeProgram';
+import { isRegistrationClosed } from '@/lib/registration';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,6 +55,14 @@ export async function PUT(
     );
   }
 
+  const program = await getActiveProgram();
+  if (isRegistrationClosed(program?.registrationDeadline)) {
+    return NextResponse.json(
+      { error: 'انتهى موعد تسجيل الأجزاء، تواصل مع إدارة البرنامج.' },
+      { status: 403 }
+    );
+  }
+
   const body = (await req.json().catch(() => ({}))) as { juzs?: unknown; hizbs?: unknown };
   const rawJuzs = Array.isArray(body.juzs) ? body.juzs : null;
   const parsedJuzs = rawJuzs == null
@@ -78,29 +88,22 @@ export async function PUT(
     .filter((h) => h.isMandatory)
     .map((h) => h.hizbNumber)
     .sort((a, b) => a - b);
-  const missingMandatory = mandatoryHizbs.filter((n) => !hizbs.includes(n));
-  if (missingMandatory.length > 0) {
-    return NextResponse.json(
-      { error: 'لا يمكن حذف الأجزاء المسجلة في الاختبار المركزي.' },
-      { status: 409 }
-    );
+  // Last-exam ajzaa are an optional suggestion: the teacher may keep or drop
+  // them. Remember them on the student first so the shading survives removal.
+  if (mandatoryHizbs.length > 0) {
+    const examHizbs = Array.from(new Set([...(student.examHizbs || []), ...mandatoryHizbs])).sort((a, b) => a - b);
+    await db.update(students).set({ examHizbs }).where(eq(students.id, studentId));
   }
 
-  // When the administration has not locked the student, the teacher may freely
-  // edit teacher-owned assignments. Administrative mandatory rows stay intact.
-  await db
-    .delete(studentHizbs)
-    .where(and(eq(studentHizbs.studentId, studentId), eq(studentHizbs.isMandatory, false)));
-
-  const teacherHizbs = hizbs.filter((n) => !mandatoryHizbs.includes(n));
-  if (teacherHizbs.length > 0) {
+  await db.delete(studentHizbs).where(eq(studentHizbs.studentId, studentId));
+  if (hizbs.length > 0) {
     await db
       .insert(studentHizbs)
-      .values(teacherHizbs.map((n) => ({ studentId, hizbNumber: n, isMandatory: false })))
+      .values(hizbs.map((n) => ({ studentId, hizbNumber: n, isMandatory: false })))
       .onConflictDoNothing();
   }
 
-  const savedHizbs = Array.from(new Set([...mandatoryHizbs, ...teacherHizbs])).sort((a, b) => a - b);
+  const savedHizbs = hizbs;
 
   const nextStatus =
     savedHizbs.length === 0

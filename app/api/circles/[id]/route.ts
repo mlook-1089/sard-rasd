@@ -88,6 +88,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   for (const f of ['name', 'teacherName', 'teacherPhone'] as const) {
     if (f in b) patch[f] = typeof b[f] === 'string' ? b[f].trim() || null : b[f] || null;
   }
+  if (typeof b.registrationTargeted === 'boolean') patch.registrationTargeted = b.registrationTargeted;
+  if (Object.keys(patch).length === 0) {
+    return NextResponse.json({ error: 'nothing to update' }, { status: 400 });
+  }
   const [updated] = await db.update(circles).set(patch).where(eq(circles.id, id)).returning();
   if (updated?.linkToken) {
     revalidatePath(`/teacher/${updated.linkToken}`);
