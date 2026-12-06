@@ -778,6 +778,15 @@ export default function RecordFlow({
       setSelected(s);
       setChosenHizb(null);
       setShowPicker(false);
+      // Let the phone's back gesture return to the student list.
+      try { if (!window.history.state?.rfStudent) window.history.pushState({ ...(window.history.state || {}), rfStudent: true }, ''); } catch {}
+  }
+
+  function backToList() {
+    try { if (window.history.state?.rfStudent) { window.history.back(); return; } } catch {}
+    setSelected(null);
+    setChosenHizb(null);
+    setSavedResult(null);
   }
 
   function handleNextHizbSameStudent() {
@@ -827,6 +836,12 @@ export default function RecordFlow({
     setResShown(false);
   }, [savedResult, active]);
   function closeResult() { setResShown(false); setTimeout(() => setSavedResult(null), 240); }
+
+  useEffect(() => {
+    const onPop = () => { if (!active) { setSelected(null); setChosenHizb(null); setSavedResult(null); setEditingRecordedHizb(null); } };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [active]);
 
   const total = 100;
   const score = Math.max(0, total - errors * 2 - alerts * 1);
@@ -1049,12 +1064,14 @@ export default function RecordFlow({
             return (
               <div ref={hizbCardRef} className="hz">
                 <style>{`
-                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) both; }
+                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) backwards; }
                   @keyframes hzIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-                  .hz-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+                  .hz-h { display: flex; align-items: flex-start; gap: 6px; }
                   .hz-h b { display: block; font-size: 17px; font-weight: 800; color: var(--ink); }
                   .hz-h small { display: block; font-size: 12px; font-weight: 600; color: var(--ink3); margin-top: 2px; }
                   .hz-h .st { font-size: 12.5px; font-weight: 800; margin-top: 4px; display: flex; gap: 10px; }
+                  .hz-back { flex-shrink: 0; width: 36px; height: 36px; margin-inline-start: -6px; border: 0; border-radius: 10px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s; }
+                  .hz-back:active { background: var(--card2); }
                   .hz-sw { flex-shrink: 0; border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px 2px; }
                   .hz-g { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 460px; }
                   .hz-c { aspect-ratio: 1; min-width: 0; border: 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; background: var(--card2); color: var(--ink); transition: transform .12s, background .2s, color .2s; }
@@ -1068,14 +1085,16 @@ export default function RecordFlow({
                   .hz-go:disabled { opacity: .5; }
                 `}</style>
                 <div className="hz-h">
-                  <div style={{ minWidth: 0 }}>
+                  <button type="button" className="hz-back" onClick={backToList} aria-label="رجوع لقائمة الطلاب">
+                    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 6l6 6-6 6" /></svg>
+                  </button>
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <b>{selected.name}</b>
                     <small>{circleOrLevel}</small>
                     {(passedCount > 0 || failedCount > 0) && (
                       <div className="st"><span style={{ color: 'var(--ok)' }}>ناجح {passedCount}</span><span style={{ color: 'var(--bad)' }}>راسب {failedCount}</span></div>
                     )}
                   </div>
-                  <button type="button" className="hz-sw" onClick={() => setShowPicker((v) => !v)}>{showPicker ? 'إخفاء' : 'تبديل الطالب'}</button>
                 </div>
 
                 {!defaultReciterName && (
@@ -1123,161 +1142,61 @@ export default function RecordFlow({
           })()}
 
           {editingRecordedHizb && selected && (() => {
-            const previewScore = Math.max(0, 100 - editingRecordedHizb.errors * 2 - editingRecordedHizb.alerts * 1);
+            const e = editingRecordedHizb;
+            const previewScore = Math.max(0, 100 - e.errors * 2 - e.alerts * 1);
             const previewPassed = previewScore >= 60;
+            const set = (k: 'errors' | 'alerts', d: number) => setEditingRecordedHizb((p) => p ? { ...p, [k]: Math.max(0, p[k] + d) } : p);
             return (
-              <div
-                onClick={(e) => {
-                  if (e.target === e.currentTarget && !savingRecordedEdit) setEditingRecordedHizb(null);
-                }}
-                style={{
-                  position: 'fixed',
-                  inset: 0,
-                  zIndex: 75,
-                  display: 'grid',
-                  placeItems: 'center',
-                  padding: 16,
-                  background: 'var(--overlay)'
-                }}
-              >
-                <div
-                  className="u-card"
-                  role="dialog"
-                  aria-modal="true"
-                  style={{ margin: 0, width: '100%', maxWidth: 440 }}
-                >
-                  <div className="u-card-h" style={{ marginBottom: 12 }}>
-                    <h3>تعديل رصد الحزب {editingRecordedHizb.hizbNumber} — {selected.name}</h3>
-                    <button
-                      type="button"
-                      onClick={() => setEditingRecordedHizb(null)}
-                      disabled={savingRecordedEdit}
-                      className="u-icon-btn"
-                      aria-label="إغلاق"
-                    >
+              <div className="ed-ov" role="dialog" aria-modal="true" aria-label="تعديل الرصد" onClick={() => !savingRecordedEdit && setEditingRecordedHizb(null)}>
+                <style>{`
+                  .ed-ov { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); animation: edFade .22s ease both; }
+                  @keyframes edFade { from { opacity: 0; } to { opacity: 1; } }
+                  .ed-box { width: 100%; max-width: 400px; background: var(--card); border-radius: 20px; padding: 18px; display: grid; gap: 14px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
+                  @keyframes edUp { from { transform: translateY(18px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+                  .ed-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+                  .ed-h b { font-size: 16px; font-weight: 800; color: var(--ink); }
+                  .ed-h small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; }
+                  .ed-s { text-align: center; }
+                  .ed-s b { display: block; font-size: 56px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+                  .ed-s span { font-size: 13.5px; font-weight: 800; }
+                  .ed-t { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+                  .ed-c { border-radius: 16px; color: #fff; padding: 10px; display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; text-align: center; }
+                  .ed-c.err { background: #B42318; } .ed-c.alt { background: #B54708; }
+                  .ed-c b { font-size: 34px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+                  .ed-c small { grid-column: 1 / -1; font-size: 12.5px; font-weight: 800; margin-top: 4px; }
+                  .ed-c button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; cursor: pointer; }
+                  .ed-c button:disabled { opacity: .3; }
+                  .ed-a { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+                  .ed-a .u-btn { min-height: 48px; font-size: 15px; }
+                  @media (max-width: 640px) {
+                    .ed-ov { align-items: flex-end; padding: 0; }
+                    .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); animation-name: edSheet; }
+                    @keyframes edSheet { from { transform: translateY(100%); } to { transform: none; } }
+                  }
+                `}</style>
+                <div className="ed-box" onClick={(ev) => ev.stopPropagation()}>
+                  <div className="ed-h">
+                    <div><b>تعديل الحزب {e.hizbNumber}</b><small>{selected.name}</small></div>
+                    <button type="button" className="u-icon-btn" aria-label="إغلاق" disabled={savingRecordedEdit} onClick={() => setEditingRecordedHizb(null)}>
                       <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
                   </div>
-
-                  <div
-                    style={{
-                      background: previewPassed ? '#e6f4ea' : '#fdecec',
-                      border: `1.5px solid ${previewPassed ? '#a7f3d0' : '#f5c2c7'}`,
-                      borderRadius: 14,
-                      padding: '12px 16px',
-                      marginBottom: 14,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: '#64748b' }}>الدرجة بعد التعديل</div>
-                      <div style={{ fontSize: 13.5, fontWeight: 800, color: previewPassed ? '#15803d' : '#b91c1c' }}>
-                        {previewPassed ? 'ناجح' : 'راسب'}
-                      </div>
-                    </div>
-                    <div
-                      className="u-num"
-                      style={{
-                        fontSize: 32,
-                        fontWeight: 900,
-                        color: previewPassed ? '#15803d' : '#b91c1c'
-                      }}
-                    >
-                      {previewScore}
-                    </div>
+                  <div className="ed-s" style={{ color: previewPassed ? 'var(--ok)' : 'var(--bad)' }}>
+                    <b>{previewScore}</b><span>{previewPassed ? 'ناجح' : 'راسب'}</span>
                   </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
-                    <div className="u-field" style={{ marginBottom: 0 }}>
-                      <label htmlFor="edit-hizb-errors">عدد الأخطاء (−2)</label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, errors: prev.errors + 1 } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          +
-                        </button>
-                        <input
-                          id="edit-hizb-errors"
-                          type="number"
-                          min={0}
-                          value={editingRecordedHizb.errors}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                            setEditingRecordedHizb((prev) => prev ? { ...prev, errors: val } : prev);
-                          }}
-                          className="u-input"
-                          style={{ textAlign: 'center', fontWeight: 800, fontSize: 16 }}
-                        />
-                        <button
-                          type="button"
-                          disabled={editingRecordedHizb.errors <= 0}
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, errors: Math.max(0, prev.errors - 1) } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          −
-                        </button>
+                  <div className="ed-t">
+                    {([['errors', 'err', 'الأخطاء'], ['alerts', 'alt', 'التنبيهات']] as const).map(([k, c, l]) => (
+                      <div key={k} className={`ed-c ${c}`}>
+                        <button type="button" onClick={() => set(k, +1)} aria-label={`زيادة ${l}`}>+</button>
+                        <b>{e[k]}</b>
+                        <button type="button" disabled={e[k] <= 0} onClick={() => set(k, -1)} aria-label={`إنقاص ${l}`}>−</button>
+                        <small>{l}</small>
                       </div>
-                    </div>
-
-                    <div className="u-field" style={{ marginBottom: 0 }}>
-                      <label htmlFor="edit-hizb-alerts">عدد التنبيهات (−1)</label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, alerts: prev.alerts + 1 } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          +
-                        </button>
-                        <input
-                          id="edit-hizb-alerts"
-                          type="number"
-                          min={0}
-                          value={editingRecordedHizb.alerts}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                            setEditingRecordedHizb((prev) => prev ? { ...prev, alerts: val } : prev);
-                          }}
-                          className="u-input"
-                          style={{ textAlign: 'center', fontWeight: 800, fontSize: 16 }}
-                        />
-                        <button
-                          type="button"
-                          disabled={editingRecordedHizb.alerts <= 0}
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, alerts: Math.max(0, prev.alerts - 1) } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          −
-                        </button>
-                      </div>
-                    </div>
+                    ))}
                   </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => setEditingRecordedHizb(null)}
-                      disabled={savingRecordedEdit}
-                      className="u-btn u-btn-g"
-                    >
-                      إلغاء
-                    </button>
-                    <button
-                      type="button"
-                      onClick={saveEditedRecordedHizb}
-                      disabled={savingRecordedEdit}
-                      className="u-btn u-btn-p"
-                    >
-                      {savingRecordedEdit ? 'جاري الحفظ...' : 'حفظ التعديل'}
-                    </button>
+                  <div className="ed-a">
+                    <button type="button" className="u-btn u-btn-p" onClick={saveEditedRecordedHizb} disabled={savingRecordedEdit}>{savingRecordedEdit ? 'جاري الحفظ…' : 'حفظ التعديل'}</button>
+                    <button type="button" className="u-btn u-btn-g" onClick={() => setEditingRecordedHizb(null)} disabled={savingRecordedEdit}>إلغاء</button>
                   </div>
                 </div>
               </div>
