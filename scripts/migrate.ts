@@ -219,6 +219,8 @@ async function main() {
   // Ajzaa of the student's last central exam. Shown shaded to the teacher as an
   // optional suggestion. Backfilled once from the older is_mandatory rows.
   await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS exam_hizbs JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS home_circle_id INTEGER`;
+  await sql`CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
   await sql`UPDATE students s SET exam_hizbs = m.h
     FROM (SELECT student_id, jsonb_agg(hizb_number ORDER BY hizb_number) AS h
           FROM student_hizbs WHERE is_mandatory GROUP BY student_id) m

@@ -42,6 +42,12 @@ export const settings = pgTable('settings', {
   updatedAt: timestamp('updated_at').defaultNow().notNull()
 });
 
+// ----- Server-only secrets (never selected by page/API code) -----
+export const appSecrets = pgTable('app_secrets', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull()
+});
+
 // ----- Programs (برامج السرد) -----
 // Only ONE program is active at a time (is_active=true). Others are archived
 // (archived_at NOT NULL) but their sessions/attendance remain for reporting.
@@ -117,6 +123,8 @@ export const students = pgTable('students', {
   hizbsLocked: boolean('hizbs_locked').default(false).notNull(),
   // Hizbs of the last central exam: a shaded, optional suggestion for the teacher.
   examHizbs: jsonb('exam_hizbs').$type<number[]>().default([]).notNull(),
+  // While moved into the «منارة» circle: the circle to return the student to.
+  homeCircleId: integer('home_circle_id'),
   status: text('status').default('waiting_hizbs').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
