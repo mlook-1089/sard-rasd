@@ -100,7 +100,7 @@ export default function RecordFlow({
   const [chosenCommittee, setChosenCommittee] = useState<number | undefined>(committeeId);
   const [reciterName, setReciterName] = useState(defaultReciterName || '');
   const [q, setQ] = useState('');
-  const [attendanceFilter, setAttendanceFilter] = useState<'all' | 'left' | 'done'>('all');
+  const [attendanceFilter, setAttendanceFilter] = useState<'all' | 'present' | 'non_absent'>('all');
   const [selected, setSelected] = useState<Student | null>(null);
   const [chosenHizb, setChosenHizb] = useState<number | null>(null);
   const [active, setActive] = useState<ActiveSession | null>(null);
@@ -390,8 +390,9 @@ export default function RecordFlow({
   const filtered = students
     .filter((s) => {
       if (q && !s.name.includes(q.trim())) return false;
-      if (attendanceFilter === 'left') return isLeft(s);
-      if (attendanceFilter === 'done') return isDone(s);
+      const att = s.attendanceStatus ?? 'unset';
+      if (attendanceFilter === 'present') return att === 'present';
+      if (attendanceFilter === 'non_absent') return att !== 'absent';
       return true;
     })
     .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, 'ar'));
@@ -983,7 +984,7 @@ export default function RecordFlow({
               <h3>اختر الطالب</h3>
             </div>
             <div className="rp-flt" role="tablist">
-              {([['all', 'الكل', students.length], ['left', 'باقي عليهم', students.filter(isLeft).length], ['done', 'خلّصوا', students.filter(isDone).length]] as const).map(([v, l, n]) => (
+              {([['all', 'الكل', students.length], ['present', 'الحاضرون فقط', students.filter((s) => s.attendanceStatus === 'present').length], ['non_absent', 'غير الغائبين', students.filter((s) => s.attendanceStatus !== 'absent').length]] as const).map(([v, l, n]) => (
                 <button key={v} type="button" aria-pressed={attendanceFilter === v} onClick={() => setAttendanceFilter(v)}>{l}<b>{n}</b></button>
               ))}
             </div>
