@@ -85,23 +85,33 @@ export default async function TeacherPortal({ params }: PageProps) {
 
   const rows: TeacherStudentRow[] = [];
 
+  // Two queries for the whole circle instead of two per student.
+  const ids = studs.map((s) => s.id);
+  const [hzRows, aggRows] = ids.length
+    ? await Promise.all([
+        db.select().from(studentHizbs).where(inArray(studentHizbs.studentId, ids)),
+        db.select({
+          studentId: sessions.studentId,
+          memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} = TRUE THEN ${sessions.hizbNumber} END)`,
+          errors: sql<number>`COALESCE(SUM(${sessions.errors}), 0)`,
+          alerts: sql<number>`COALESCE(SUM(${sessions.alerts}), 0)`,
+          avgScore: sql<number>`COALESCE(AVG(${sessions.score}), 0)`,
+          scoredCount: sql<number>`COALESCE(SUM(CASE WHEN ${sessions.score} IS NOT NULL THEN 1 ELSE 0 END), 0)`
+        })
+          .from(sessions)
+          .where(and(inArray(sessions.studentId, ids), eq(sessions.cancelled, false)))
+          .groupBy(sessions.studentId)
+      ])
+    : [[], []];
+  const hzBy = new Map<number, typeof hzRows>();
+  for (const h of hzRows) hzBy.set(h.studentId, [...(hzBy.get(h.studentId) || []), h]);
+  const aggBy = new Map(aggRows.map((a) => [a.studentId, a]));
+
   for (const s of studs) {
-    const hs = await db.select().from(studentHizbs).where(eq(studentHizbs.studentId, s.id));
+    const hs = hzBy.get(s.id) || [];
     const hizbsSet = hs.map((r) => r.hizbNumber).sort((a, b) => a - b);
     const mandatoryHizbs = Array.from(new Set([...(s.examHizbs || []), ...hs.filter((r) => r.isMandatory).map((r) => r.hizbNumber)])).sort((a, b) => a - b);
-    const [agg] = await db
-      .select({
-        memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} = TRUE THEN ${sessions.hizbNumber} END)`,
-        errors: sql<number>`COALESCE(SUM(${sessions.errors}), 0)`,
-        alerts: sql<number>`COALESCE(SUM(${sessions.alerts}), 0)`,
-        avgScore: sql<number>`COALESCE(AVG(${sessions.score}), 0)`,
-        scoredCount: sql<number>`COALESCE(SUM(CASE WHEN ${sessions.score} IS NOT NULL THEN 1 ELSE 0 END), 0)`
-      })
-      .from(sessions)
-      .where(and(
-        eq(sessions.studentId, s.id),
-        eq(sessions.cancelled, false)
-      ));
+    const agg = aggBy.get(s.id);
     const target = hizbsSet.length;
     const memorized = Number(agg?.memorized ?? 0);
     const errors = Number(agg?.errors ?? 0);
