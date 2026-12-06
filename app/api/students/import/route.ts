@@ -74,11 +74,14 @@ export async function POST(req: Request) {
   if (rows.length < 2) return NextResponse.json({ error: 'الملف فارغ أو لا يحتوي رؤوس أعمدة' }, { status: 400 });
 
   const header = rows[0].map((h) => (h || '').trim());
+  // Accept both common spellings: "المستوى" (ى) and "المستوي" (ي).
+  // Normalizing header text avoids silently importing every student with an empty level.
+  const normalizedHeader = header.map((h) => h.replace(/ى/g, 'ي'));
   const idx = {
     name: header.findIndex((h) => h.includes('الاسم')),
     nid: header.findIndex((h) => h.includes('الهوية')),
     phone: header.findIndex((h) => h.includes('ولي') || h.includes('جوال') || h.includes('هاتف')),
-    level: header.findIndex((h) => h.includes('المستوى')),
+    level: normalizedHeader.findIndex((h) => h.includes('المستوي')),
     circle: header.findIndex((h) => h.includes('الحلقة'))
   };
   if (idx.name === -1) return NextResponse.json({ error: 'عمود "الاسم" مفقود' }, { status: 400 });
