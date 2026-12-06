@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { students, studentHizbs, sessions, attendance, circles } from '@/lib/schema';
-import { and, asc, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { getActiveProgramId } from '@/lib/activeProgram';
 
@@ -111,31 +111,41 @@ export async function GET(req: Request) {
     } | null;
   }[] = [];
 
+  // Two queries for the whole committee instead of two per student.
+  const stIds = sts.map((st) => st.id);
+  const completedWhere: any[] = [
+    inArray(sessions.studentId, stIds.length ? stIds : [-1]),
+    isNotNull(sessions.endedAt),
+    isNotNull(sessions.score),
+    eq(sessions.cancelled, false)
+  ];
+  if (activeProgramId) {
+    completedWhere.push(or(eq(sessions.programId, activeProgramId), isNull(sessions.programId)));
+  }
+  const [allAssigned, allCompleted] = stIds.length
+    ? await Promise.all([
+        db.select().from(studentHizbs).where(inArray(studentHizbs.studentId, stIds)),
+        db.select({
+          id: sessions.id,
+          studentId: sessions.studentId,
+          h: sessions.hizbNumber,
+          score: sessions.score,
+          passed: sessions.passed,
+          errors: sessions.errors,
+          alerts: sessions.alerts
+        })
+          .from(sessions)
+          .where(and(...completedWhere))
+          .orderBy(asc(sessions.id))
+      ])
+    : [[], []];
+
   for (const st of sts) {
-    const assigned = (await db.select().from(studentHizbs).where(eq(studentHizbs.studentId, st.id)))
+    const assigned = allAssigned.filter((r) => r.studentId === st.id)
       .map((r) => r.hizbNumber)
       .sort((a, b) => a - b);
 
-    const completedWhere: any[] = [
-      eq(sessions.studentId, st.id),
-      isNotNull(sessions.endedAt),
-      isNotNull(sessions.score),
-      eq(sessions.cancelled, false)
-    ];
-    if (activeProgramId) {
-      completedWhere.push(or(eq(sessions.programId, activeProgramId), isNull(sessions.programId)));
-    }
-    const completedRows = await db.select({
-      id: sessions.id,
-      h: sessions.hizbNumber,
-      score: sessions.score,
-      passed: sessions.passed,
-      errors: sessions.errors,
-      alerts: sessions.alerts
-    })
-      .from(sessions)
-      .where(and(...completedWhere))
-      .orderBy(asc(sessions.id));
+    const completedRows = allCompleted.filter((r) => r.studentId === st.id);
 
     const hizbResults: Record<number, HizbResult> = {};
     for (const r of completedRows) {

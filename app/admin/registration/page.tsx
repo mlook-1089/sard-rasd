@@ -563,7 +563,7 @@ export default function RegistrationPage() {
               <button type="button" disabled={!!syncBusy} onClick={() => rajhi('exam')}>{syncBusy === 'exam' ? 'جاري…' : 'تحديث'}</button>
               <i className="sep" aria-hidden="true" />
               <span>منارة{manaraCount ? <b> · {manaraCount}</b> : ''}</span>
-              <button type="button" disabled={!!syncBusy} onClick={() => setAskOp('move')}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل'}</button>
+              <button type="button" disabled={!!syncBusy} onClick={() => (manaraCount ? rajhi('move') : setAskOp('move'))}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل'}</button>
               {manaraCount > 0 && <button type="button" className="mute" disabled={!!syncBusy} onClick={() => setAskOp('return')}>{syncBusy === 'return' ? 'جاري…' : 'إرجاع'}</button>}
             </div>
             {syncMsg && <div className="msg rg-fade">{syncMsg}</div>}
@@ -573,7 +573,7 @@ export default function RegistrationPage() {
 
       <Modal open={!!askOp} onClose={() => setAskOp(null)} label="تأكيد" width={340}>
         <div className="ask">
-          <p>{askOp === 'return' ? 'إرجاع طلاب منارة لحلقاتهم؟' : manaraCount ? 'تحديث حلقة منارة من موقع الحلقات؟' : 'نقل طلاب منارة لحلقة منارة؟'}</p>
+          <p>{askOp === 'return' ? 'إرجاع طلاب منارة لحلقاتهم؟' : 'نقل طلاب منارة لحلقة منارة؟'}</p>
           <div className="ask-a">
             <button type="button" className="u-btn u-btn-p" onClick={() => { const op = askOp!; setAskOp(null); rajhi(op); }}>تأكيد</button>
             <button type="button" className="u-btn u-btn-g" onClick={() => setAskOp(null)}>إلغاء</button>
