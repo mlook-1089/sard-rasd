@@ -1113,7 +1113,7 @@ export function TeacherPortalClient({
           <div className="d">
             {exam ? (
               <>
-                <small>موعد الاختبار · {exam.left}</small>
+                <small>موعد يوم السرد · {exam.left}</small>
                 <b><bdi dir="ltr">{exam.date}</bdi> هـ</b>
               </>
             ) : (

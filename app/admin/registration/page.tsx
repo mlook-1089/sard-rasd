@@ -5,7 +5,18 @@ import { daysLeftLabel, daysUntil, hijriMonthDay, hijriSlash, isValidDeadline, r
 type State = 'reg' | 'absent' | 'none';
 type Program = { id: number; name: string; deadline: string | null; examDate: string | null } | null;
 type Circle = { id: number; name: string; teacherName: string | null; linkToken: string | null; targeted: boolean };
-type Student = { id: number; name: string; circleId: number; state: State; juzs: number[] };
+type Student = { id: number; name: string; circleId: number; state: State; juzs: number[]; missing?: number[] };
+
+function rangesOf(a: number[]): string {
+  const out: string[] = [];
+  for (let i = 0; i < a.length; i++) {
+    let j = i;
+    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+    out.push(i === j ? String(a[i]) : `${a[i]}–${a[j]}`);
+    i = j;
+  }
+  return out.join('، ');
+}
 type CircleStat = Circle & { all: number; done: number };
 type SheetData = { kind: 'circle'; id: number } | { kind: 'state'; state: State };
 
@@ -150,6 +161,7 @@ export default function RegistrationPage() {
   const count: Record<State, number> = { reg: 0, absent: 0, none: 0 };
   for (const s of tStudents) count[s.state]++;
   const total = tStudents.length;
+  const gaps = tStudents.filter((s) => s.missing && s.missing.length > 0);
   const done = count.reg + count.absent;
 
   const deadline = program?.deadline && isValidDeadline(program.deadline) ? program.deadline : null;
@@ -157,7 +169,7 @@ export default function RegistrationPage() {
   const examDate = program?.examDate && isValidDeadline(program.examDate) ? program.examDate : null;
   const examDays = examDate ? daysUntil(examDate) : null;
   const curDate = dateKind === 'exam' ? examDate : deadline;
-  const dateTitle = dateKind === 'exam' ? 'موعد الاختبار' : 'نهاية الإدخال';
+  const dateTitle = dateKind === 'exam' ? 'موعد يوم السرد' : 'نهاية الإدخال';
   const today = riyadhToday();
 
   // Share sheet on phones; copy to clipboard elsewhere.
@@ -309,6 +321,12 @@ export default function RegistrationPage() {
         .dlf span { flex: 1; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
         .dlf b { color: var(--ink); }
 
+        .rg-gap { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .rg-gap:last-child { border-bottom: 0; }
+        .rg-gap b { display: block; font-size: 14.5px; color: var(--ink); }
+        .rg-gap small { font-size: 12px; color: var(--ink3); }
+        .rg-gap em { font-style: normal; direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; color: #8A6B1E; white-space: nowrap; }
+        .rg-gap-n { font-size: 13px; font-weight: 800; color: #8A6B1E; }
         .rs-h { font-size: 12.5px; font-weight: 800; padding: 12px 2px 6px; }
         .rs-h.reg { color: var(--ok); } .rs-h.absent { color: var(--warn); } .rs-h.none { color: var(--bad); }
         .rs-i { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
@@ -329,9 +347,9 @@ export default function RegistrationPage() {
         <div className="rg-fade">
           <section className="u-card rg-card">
             <div className="rg-dls">
-              <button type="button" className="rg-dl" disabled={!program} onClick={() => openDate('exam')} aria-label="موعد الاختبار">
+              <button type="button" className="rg-dl" disabled={!program} onClick={() => openDate('exam')} aria-label="موعد يوم السرد">
                 <span>
-                  <small>موعد الاختبار</small>
+                  <small>موعد يوم السرد</small>
                   {examDate ? <b><bdi dir="ltr">{hijriSlash(examDate)}</bdi> هـ</b> : <b className="none">غير محدد</b>}
                 </span>
                 {examDate && examDays != null && (
@@ -412,6 +430,26 @@ export default function RegistrationPage() {
                 );
               })}
             </div>
+          )}
+
+          {gaps.length > 0 && (
+            <>
+              <div className="rg-sec">
+                <h2>لم تُسجَّل أجزاء المركزي كاملة</h2>
+                <span className="rg-gap-n">{gaps.length}</span>
+              </div>
+              <div className="rg-list">
+                {[...gaps].sort((a, b) => (byId.get(a.circleId)?.name || '').localeCompare(byId.get(b.circleId)?.name || '', 'ar') || a.name.localeCompare(b.name, 'ar')).map((s) => (
+                  <div key={s.id} className="rg-gap">
+                    <span>
+                      <b>{s.name}</b>
+                      <small>{byId.get(s.circleId)?.name}</small>
+                    </span>
+                    <em>{rangesOf(s.missing || [])}</em>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

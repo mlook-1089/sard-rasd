@@ -29,10 +29,10 @@ export async function GET() {
       linkToken: circles.linkToken,
       targeted: circles.registrationTargeted
     }).from(circles),
-    db.select({ id: students.id, name: students.name, circleId: students.circleId })
+    db.select({ id: students.id, name: students.name, circleId: students.circleId, examHizbs: students.examHizbs })
       .from(students)
       .where(isNotNull(students.circleId)),
-    db.select({ studentId: studentHizbs.studentId, hizb: studentHizbs.hizbNumber }).from(studentHizbs),
+    db.select({ studentId: studentHizbs.studentId, hizb: studentHizbs.hizbNumber, mandatory: studentHizbs.isMandatory }).from(studentHizbs),
     program
       ? db.select({ studentId: attendance.studentId })
           .from(attendance)
@@ -41,7 +41,13 @@ export async function GET() {
   ]);
 
   const juzsBy = new Map<number, Set<number>>();
+  const examBy = new Map<number, Set<number>>();
   for (const h of hizbRows) {
+    if (h.mandatory) {
+      const ex = examBy.get(h.studentId) || new Set<number>();
+      ex.add(Math.ceil(h.hizb / 2));
+      examBy.set(h.studentId, ex);
+    }
     const set = juzsBy.get(h.studentId) || new Set<number>();
     set.add(Math.ceil(h.hizb / 2));
     juzsBy.set(h.studentId, set);
@@ -51,7 +57,10 @@ export async function GET() {
   const out = studRows.map((s) => {
     const juzs = Array.from(juzsBy.get(s.id) || []).sort((a, b) => a - b);
     const state = absent.has(s.id) ? 'absent' : juzs.length > 0 ? 'reg' : 'none';
-    return { id: s.id, name: s.name, circleId: s.circleId as number, state, juzs };
+    // Ajzaa of the central exam the teacher did not register.
+    const exam = new Set([...(s.examHizbs || []).map((h) => Math.ceil(h / 2)), ...(examBy.get(s.id) || [])]);
+    const missing = state === 'reg' ? Array.from(exam).filter((j) => !juzs.includes(j)).sort((a, b) => a - b) : [];
+    return { id: s.id, name: s.name, circleId: s.circleId as number, state, juzs, missing };
   });
 
   return NextResponse.json(

@@ -99,7 +99,7 @@ export async function PUT(
   if (hizbs.length > 0) {
     await db
       .insert(studentHizbs)
-      .values(hizbs.map((n) => ({ studentId, hizbNumber: n, isMandatory: mandatoryHizbs.includes(n) })))
+      .values(hizbs.map((n) => ({ studentId, hizbNumber: n, isMandatory: false })))
       .onConflictDoNothing();
   }
 
