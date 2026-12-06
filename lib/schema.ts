@@ -117,6 +117,8 @@ export const students = pgTable('students', {
   hizbsLocked: boolean('hizbs_locked').default(false).notNull(),
   // Hizbs of the last central exam: a shaded, optional suggestion for the teacher.
   examHizbs: jsonb('exam_hizbs').$type<number[]>().default([]).notNull(),
+  // While moved into the «منارة» circle: the circle to return the student to.
+  homeCircleId: integer('home_circle_id'),
   status: text('status').default('waiting_hizbs').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
