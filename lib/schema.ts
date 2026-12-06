@@ -42,6 +42,12 @@ export const settings = pgTable('settings', {
   updatedAt: timestamp('updated_at').defaultNow().notNull()
 });
 
+// ----- Server-only secrets (never selected by page/API code) -----
+export const appSecrets = pgTable('app_secrets', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull()
+});
+
 // ----- Programs (برامج السرد) -----
 // Only ONE program is active at a time (is_active=true). Others are archived
 // (archived_at NOT NULL) but their sessions/attendance remain for reporting.
