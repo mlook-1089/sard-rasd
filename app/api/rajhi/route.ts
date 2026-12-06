@@ -9,7 +9,7 @@ import { digits, fetchRajhiFeed } from '@/lib/rajhi';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 300;
+export const maxDuration = 60;
 
 const MANARA = 'منارة';
 

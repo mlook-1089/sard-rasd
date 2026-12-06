@@ -32,7 +32,7 @@ export async function fetchRajhiFeed(): Promise<RajhiFeed> {
   const res = await fetch(process.env.RAJHI_URL || URL_DEFAULT, {
     headers: { 'x-sard-key': key },
     cache: 'no-store',
-    signal: AbortSignal.timeout(120_000)
+    signal: AbortSignal.timeout(55_000)
   });
   if (!res.ok) throw new Error(`تعذّرت القراءة من موقع الحلقات (${res.status})`);
   return (await res.json()) as RajhiFeed;
