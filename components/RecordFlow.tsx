@@ -933,61 +933,6 @@ export default function RecordFlow({
 
       {!!liveCommitteeId && !active && (
         <>
-          {selected && (() => {
-            const assignedList = (Array.isArray(selected.assigned) && selected.assigned.length > 0
-              ? selected.assigned
-              : selected.remaining || []
-            ).slice().sort((a, b) => a - b);
-            const hizbResults = selected.hizbResults || {};
-            const passedCount = assignedList.filter((h) => hizbResults[h]?.passed === true).length;
-            const failedCount = assignedList.filter((h) => hizbResults[h] && hizbResults[h].passed === false).length;
-            const gradedCount = passedCount + failedCount;
-            const circleOrLevel = selected.circleName || selected.level || 'بدون حلقة';
-            return (
-              <div
-                className="record-student-summary"
-                style={{
-                  background: '#ffffff',
-                  border: '1.5px solid #cbd5e1',
-                  borderRadius: 14,
-                  padding: '10px 14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)'
-                }}
-              >
-                <div className="record-student-summary-info" style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 16, fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
-                    {selected.name}
-                  </div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b', marginTop: 2 }}>
-                    {circleOrLevel} · {assignedList.length} أحزاب · <span dir="ltr">{assignedList.length}/{gradedCount}</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="record-student-switch"
-                  onClick={() => setShowPicker((v) => !v)}
-                  style={{
-                    background: '#07476e',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: 10,
-                    padding: '7px 13px',
-                    fontSize: 12.5,
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    flexShrink: 0,
-                    minHeight: 34
-                  }}
-                >
-                  {showPicker ? 'إخفاء القائمة' : 'تبديل الطالب'}
-                </button>
-              </div>
-            );
-          })()}
 
           {(!selected || showPicker) && (
           <div className="u-card record-student-picker-card rp">
@@ -1100,273 +1045,79 @@ export default function RecordFlow({
             const hizbResults = selected.hizbResults || {};
             const passedCount = assignedList.filter((h) => hizbResults[h]?.passed === true).length;
             const failedCount = assignedList.filter((h) => hizbResults[h] && hizbResults[h].passed === false).length;
-            const gradedCount = passedCount + failedCount;
-            const totalPossible = assignedList.length * 100;
-            const earnedSum = assignedList.reduce((acc, h) => acc + (hizbResults[h]?.score ?? 0), 0);
-            const rawPct = totalPossible > 0 ? Math.round((earnedSum / totalPossible) * 1000) / 10 : 0;
-            const pctText = rawPct % 1 === 0 ? rawPct.toFixed(0) : rawPct.toFixed(1);
-            const pctColor = rawPct >= 70 ? '#15803d' : rawPct >= 60 ? '#d97706' : '#b91c1c';
-            const circleOrLevel = selected.circleName || selected.level || 'بدون حلقة';
-
+            const circleOrLevel = [selected.circleName, selected.level].filter(Boolean).join(' · ') || 'بدون حلقة';
             return (
-              <div
-                ref={hizbCardRef}
-                style={{
-                  borderRadius: 18,
-                  border: '1.5px solid #cbd5e1',
-                  overflow: 'hidden',
-                  background: '#ffffff',
-                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
-                }}
-              >
-                {/* Top Summary Banner */}
-                <div
-                  style={{
-                    background: 'linear-gradient(180deg, #e4eff8 0%, #f4f9fd 65%, #ffffff 100%)',
-                    borderInlineStart: '4px solid #60a5fa',
-                    padding: '12px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 10
-                  }}
-                >
+              <div ref={hizbCardRef} className="hz">
+                <style>{`
+                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) both; }
+                  @keyframes hzIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+                  .hz-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+                  .hz-h b { display: block; font-size: 17px; font-weight: 800; color: var(--ink); }
+                  .hz-h small { display: block; font-size: 12px; font-weight: 600; color: var(--ink3); margin-top: 2px; }
+                  .hz-h .st { font-size: 12.5px; font-weight: 800; margin-top: 4px; display: flex; gap: 10px; }
+                  .hz-sw { flex-shrink: 0; border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px 2px; }
+                  .hz-g { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 460px; }
+                  .hz-c { aspect-ratio: 1; min-width: 0; border: 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; background: var(--card2); color: var(--ink); transition: transform .12s, background .2s, color .2s; }
+                  .hz-c:active { transform: scale(.92); }
+                  .hz-c b { font-size: 16px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+                  .hz-c small { font-size: 10.5px; font-weight: 800; opacity: .85; font-variant-numeric: tabular-nums; }
+                  .hz-c.ok { background: #1E7A4C; color: #fff; }
+                  .hz-c.bad { background: #B42318; color: #fff; }
+                  .hz-c.on { background: var(--brand); color: #fff; box-shadow: 0 6px 14px -8px var(--brand); }
+                  .hz-go { height: 52px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; animation: hzIn .25s ease both; }
+                  .hz-go:disabled { opacity: .5; }
+                `}</style>
+                <div className="hz-h">
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: '#07476e', marginBottom: 2 }}>
-                      {circleOrLevel}
-                    </div>
-                    <div style={{ fontSize: 18, fontWeight: 900, color: '#0f172a', lineHeight: 1.2 }}>
-                      {selected.name}
-                    </div>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#64748b', marginTop: 3 }}>
-                      {assignedList.length} أحزاب · <span dir="ltr">{assignedList.length}/{gradedCount}</span>
-                    </div>
+                    <b>{selected.name}</b>
+                    <small>{circleOrLevel}</small>
+                    {(passedCount > 0 || failedCount > 0) && (
+                      <div className="st"><span style={{ color: 'var(--ok)' }}>ناجح {passedCount}</span><span style={{ color: 'var(--bad)' }}>راسب {failedCount}</span></div>
+                    )}
                   </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
-                      <span style={{ color: '#15803d' }}>ناجح {passedCount}</span>
-                      <span style={{ color: '#b91c1c' }}>راسب {failedCount}</span>
-                    </div>
-
-                    <div
-                      dir="ltr"
-                      style={{
-                        fontSize: 26,
-                        fontWeight: 900,
-                        color: pctColor,
-                        lineHeight: 1,
-                        letterSpacing: '-0.5px'
-                      }}
-                    >
-                      {pctText}%
-                    </div>
-                  </div>
+                  <button type="button" className="hz-sw" onClick={() => setShowPicker((v) => !v)}>{showPicker ? 'إخفاء' : 'تبديل الطالب'}</button>
                 </div>
 
-                {/* Dark Navy Section Bar */}
-                <div
-                  style={{
-                    background: '#063954',
-                    color: '#ffffff',
-                    padding: '9px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10
-                  }}
-                >
-                  <span style={{ fontSize: 14, fontWeight: 800 }}>الأحزاب المحددة</span>
-                </div>
+                {!defaultReciterName && (
+                  <div className="u-field" style={{ marginBottom: 0 }}>
+                    <label>اسمك كمسمع</label>
+                    <input value={reciterName} onChange={(e) => setReciterName(e.target.value)} placeholder="أبو عبدالله" className="u-input" />
+                  </div>
+                )}
 
-                {/* Hizb Cards Grid */}
-                <div style={{ padding: '12px 14px', background: '#ffffff' }}>
-                  {!defaultReciterName && (
-                    <div className="u-field" style={{ marginBottom: 12 }}>
-                      <label>اسمك كمسمع</label>
-                      <input
-                        value={reciterName}
-                        onChange={(e) => setReciterName(e.target.value)}
-                        placeholder="أبو عبدالله"
-                        className="u-input"
-                      />
-                    </div>
-                  )}
-
-                  {selected.attendanceStatus === 'absent' ? (
-                    <div className="u-note bad" style={{ marginBottom: 0 }}>
-                      لا يمكن تسميع طالب مسجل غائباً في التحضير
-                    </div>
-                  ) : assignedList.length === 0 ? (
-                    <div className="u-empty">
-                      لم تُحدد أحزاب لهذا الطالب بعد من قِبل المدير أو معلم الحلقة.
-                    </div>
-                  ) : (
-                    <>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fill, minmax(94px, 1fr))',
-                          gap: 8
-                        }}
-                      >
-                        {assignedList.map((n) => {
-                          const res = hizbResults[n];
-                          const isPassed = Boolean(res && res.passed);
-                          const isFailed = Boolean(res && !res.passed);
-                          const isChosen = chosenHizb === n;
-                          const errLabel = res
-                            ? `${res.errors}خ${res.alerts > 0 ? ` · ${res.alerts}ت` : ''}`
-                            : 'رصد';
-
-                          if (isPassed && res) {
-                            return (
-                              <button
-                                key={n}
-                                type="button"
-                                onClick={() => openEditRecordedHizbModal(n, res)}
-                                title="اضغط لتعديل رصد هذا الحزب"
-                                style={{
-                                  background: '#e6f4ea',
-                                  border: '1.5px solid #a7f3d0',
-                                  borderRadius: 11,
-                                  padding: '8px 10px',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'flex-start',
-                                  justifyContent: 'space-between',
-                                  minHeight: 72,
-                                  cursor: 'pointer',
-                                  textAlign: 'start'
-                                }}
-                              >
-                                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b' }}>
-                                  الحزب {n}
-                                </span>
-                                <span
-                                  className="u-num"
-                                  style={{
-                                    fontSize: 20,
-                                    fontWeight: 900,
-                                    color: '#15803d',
-                                    lineHeight: 1.15,
-                                    margin: '2px 0'
-                                  }}
-                                >
-                                  {res.score}
-                                </span>
-                                <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>
-                                  {errLabel}
-                                </span>
-                              </button>
-                            );
-                          }
-
-                          if (isFailed && res) {
-                            return (
-                              <button
-                                key={n}
-                                type="button"
-                                onClick={() => openEditRecordedHizbModal(n, res)}
-                                title="اضغط لتعديل رصد هذا الحزب"
-                                style={{
-                                  background: '#fdecec',
-                                  border: '1.5px solid #f5c2c7',
-                                  borderRadius: 11,
-                                  padding: '8px 10px',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'flex-start',
-                                  justifyContent: 'space-between',
-                                  minHeight: 72,
-                                  cursor: 'pointer',
-                                  textAlign: 'start'
-                                }}
-                              >
-                                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b' }}>
-                                  الحزب {n}
-                                </span>
-                                <span
-                                  className="u-num"
-                                  style={{
-                                    fontSize: 20,
-                                    fontWeight: 900,
-                                    color: '#b91c1c',
-                                    lineHeight: 1.15,
-                                    margin: '2px 0'
-                                  }}
-                                >
-                                  {res.score}
-                                </span>
-                                <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>
-                                  {errLabel}
-                                </span>
-                              </button>
-                            );
-                          }
-
-                          return (
-                            <button
-                              key={n}
-                              type="button"
-                              disabled={starting}
-                              onClick={() => {
-                                setChosenHizb(n);
-                                setErrorMsg(null);
-                              }}
-                              style={{
-                                background: isChosen ? '#e0f2fe' : '#f8fafc',
-                                border: isChosen ? '2px solid #07476e' : '1.5px dashed #cbd5e1',
-                                boxShadow: isChosen ? '0 0 0 2px rgba(7, 71, 110, 0.14)' : 'none',
-                                borderRadius: 11,
-                                padding: '8px 10px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'flex-start',
-                                justifyContent: 'space-between',
-                                minHeight: 72,
-                                cursor: 'pointer',
-                                textAlign: 'start'
-                              }}
-                            >
-                              <span style={{ fontSize: 12.5, fontWeight: 800, color: isChosen ? '#07476e' : '#334155' }}>
-                                الحزب {n}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: 18,
-                                  fontWeight: 700,
-                                  color: isChosen ? '#07476e' : '#64748b',
-                                  lineHeight: 1.15,
-                                  margin: '2px 0'
-                                }}
-                              >
-                                —
-                              </span>
-                              <span style={{ fontSize: 11, fontWeight: 700, color: isChosen ? '#07476e' : '#64748b' }}>
-                                {isChosen ? 'محدّد ✓' : 'رصد'}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {chosenHizb && (
-                        <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #e2e8f0' }}>
+                {selected.attendanceStatus === 'absent' ? (
+                  <div className="u-note bad" style={{ marginBottom: 0 }}>لا يمكن تسميع طالب مسجل غائباً في التحضير</div>
+                ) : assignedList.length === 0 ? (
+                  <div className="u-empty">لم تُحدد أحزاب لهذا الطالب بعد.</div>
+                ) : (
+                  <>
+                    <div className="hz-g">
+                      {assignedList.map((n) => {
+                        const res = hizbResults[n];
+                        const isChosen = chosenHizb === n;
+                        const cls = res ? (res.passed ? ' ok' : ' bad') : isChosen ? ' on' : '';
+                        return (
                           <button
+                            key={n}
                             type="button"
-                            onClick={() => start(chosenHizb)}
-                            disabled={!chosenHizb || !reciterName.trim() || starting}
-                            className="u-btn u-btn-p lg w"
+                            disabled={!res && starting}
+                            className={`hz-c${cls}`}
+                            title={res ? 'اضغط لتعديل الرصد' : undefined}
+                            onClick={() => { if (res) openEditRecordedHizbModal(n, res); else { setChosenHizb(n); setErrorMsg(null); } }}
                           >
-                            <span>{starting ? 'جاري البدء...' : `بدء التسميع — الحزب ${chosenHizb}`}</span>
+                            <b>{n}</b>
+                            {res && <small>{res.score}</small>}
                           </button>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+                        );
+                      })}
+                    </div>
+                    {chosenHizb && (
+                      <button type="button" className="hz-go" onClick={() => start(chosenHizb)} disabled={!reciterName.trim() || starting}>
+                        {starting ? 'جاري البدء…' : `ابدأ تسميع الحزب ${chosenHizb}`}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             );
           })()}
@@ -1536,114 +1287,87 @@ export default function RecordFlow({
       )}
 
       {active && selected && (
-        <>
-          <div
-            className="u-card"
-            style={{
-              transition: 'background-color 0.25s, border-color 0.25s',
-              background: errorFlash ? '#fee2e2' : undefined,
-              borderColor: errorFlash ? '#ef4444' : undefined
-            }}
-          >
-            <div className="u-row u-between" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ minWidth: 0 }}>
-                <div className="u-name" style={{ fontSize: 18 }}>{selected.name}</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {committeeIdRequired && (
-                  <Link
-                    href="/reciter/mushaf-preview?view=session"
-                    className="u-btn u-btn-s sm"
-                    style={{ height: 36, padding: '0 12px', fontSize: 12.5, textDecoration: 'none' }}
-                  >
-                    استعراض المصحف
-                  </Link>
-                )}
-                <button
-                  type="button"
-                  onClick={togglePause}
-                  className={`u-btn sm ${isPaused ? 'u-btn-p' : 'u-btn-g'}`}
-                  style={{ height: 36, padding: '0 12px', fontSize: 12.5 }}
-                >
-                  {isPaused ? '▶ استئناف' : '⏸ إيقاف مؤقت'}
-                </button>
-                <span className="u-num" style={{ fontSize: 20, fontWeight: 900, color: seconds >= 600 ? 'var(--bad)' : seconds >= 300 ? 'var(--warn)' : 'var(--ink)', fontVariantNumeric: 'tabular-nums', minWidth: 58, textAlign: 'center' }}>
-                  <span className="u-num">
-                    {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
-                  </span>
-                  {isPaused && <span style={{ fontSize: 11, marginInlineStart: 4 }}>(متوقف)</span>}
-                </span>
-              </div>
-            </div>
+        <div className={`rx${errorFlash ? ' flash' : ''}`}>
+          <style>{`
+            .rx { display: grid; gap: 12px; }
+            .rx-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
+            .rx-top .who { flex: 1; min-width: 0; }
+            .rx-top .who b { display: block; font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .rx-top .who small { font-size: 12px; opacity: .75; }
+            .rx-time { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
+            .rx-time.warn { color: #F5D78A; } .rx-time.bad { color: #FF9C9C; }
+            .rx-ib { width: 38px; height: 38px; border-radius: 11px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; cursor: pointer; text-decoration: none; transition: background .2s; flex-shrink: 0; }
+            .rx-ib.on { background: #F5D78A; color: #002B49; }
+            .rx-score { text-align: center; padding: 6px 0 2px; }
+            .rx-score b { display: block; font-size: 84px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; transition: color .3s; }
+            .rx-score b.pulse { animation: rxPulse .35s ease; }
+            @keyframes rxPulse { 40% { transform: scale(1.08); } }
+            .rx-score span { font-size: 14px; font-weight: 800; }
+            .rx-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+            .rx-tile { position: relative; height: 168px; border: 0; border-radius: 20px; color: #fff; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .12s, filter .12s; }
+            .rx-tile:active { transform: scale(.96); filter: brightness(1.08); }
+            .rx-tile.err { background: #B42318; } .rx-tile.alt { background: #B54708; }
+            .rx-tile b { font-size: 56px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+            .rx-tile span { font-size: 15px; font-weight: 800; }
+            .rx-tile small { font-size: 11.5px; font-weight: 700; opacity: .75; }
+            .rx-minus { position: absolute; top: 10px; inset-inline-start: 10px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+            .rx-minus:disabled { opacity: .3; cursor: default; }
+            .rx-undo { justify-self: center; border: 0; background: none; color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; padding: 4px 10px; }
+            .rx-undo:disabled { opacity: .35; cursor: default; }
+            .rx-end { height: 54px; border: 0; border-radius: 16px; background: var(--ok); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; transition: transform .12s, opacity .2s; }
+            .rx-end:active { transform: scale(.98); }
+            .rx-end:disabled { opacity: .6; }
+            .rx-cancel { justify-self: center; border: 0; background: none; color: var(--bad); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 2px 10px 8px; opacity: .85; }
+            .rx.flash .rx-score b { color: var(--bad) !important; }
+          `}</style>
 
-            <div className="th-rec-hizb-lbl">الحزب {active.hizbNumber}</div>
-            <div
-              className={`th-rec-score-big ${pulse ? 'pulse' : ''}`}
-              style={{ color: scoreColor }}
-            >
-              {score}
+          <div className="rx-top">
+            <div className="who">
+              <b>{selected.name}</b>
+              <small>الحزب {active.hizbNumber}{isPaused ? ' · متوقف' : ''}</small>
             </div>
-            <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: scoreColor, marginTop: 4 }}>
-              {scoreStatusText}
-            </div>
+            <span className={`rx-time${seconds >= 600 ? ' bad' : seconds >= 300 ? ' warn' : ''}`}>
+              {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+            </span>
+            <button type="button" onClick={togglePause} className={`rx-ib${isPaused ? ' on' : ''}`} aria-label={isPaused ? 'استئناف' : 'إيقاف مؤقت'}>
+              {isPaused
+                ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
+            </button>
+            {committeeIdRequired && (
+              <Link href="/reciter/mushaf-preview?view=session" className="rx-ib" aria-label="استعراض المصحف">
+                <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
+              </Link>
+            )}
           </div>
 
-          <div className="u-card">
-            <div className="u-card-h" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <h3>الأخطاء والتنبيهات</h3>
-              <button
-                type="button"
-                onClick={undoLastAction}
-                disabled={actionHistory.length === 0 || savingEnd || savingCancel}
-                className="u-btn u-btn-g sm"
-                style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
-              >
-                ↩ تراجع {actionHistory.length > 0 ? `(${actionHistory[actionHistory.length - 1] === 'err' ? 'خطأ' : 'تنبيه'})` : ''}
-              </button>
-            </div>
-
-            <div className="th-rec-counters">
-              <ThCounter
-                kind="mistake"
-                label="الأخطاء"
-                value={errors}
-                onDec={() => bumpCounter('err', -1)}
-                onInc={() => bumpCounter('err', +1)}
-                deduct="−2 لكل خطأ"
-              />
-              <ThCounter
-                kind="warning"
-                label="التنبيهات"
-                value={alerts}
-                onDec={() => bumpCounter('alt', -1)}
-                onInc={() => bumpCounter('alt', +1)}
-                deduct="−1 لكل تنبيه"
-              />
-            </div>
-
-
-            <div className="u-row" style={{ gap: 8, marginTop: 12 }}>
-              <button
-                type="button"
-                onClick={end}
-                disabled={savingEnd || savingCancel}
-                className="u-btn u-btn-ok lg"
-                style={{ flex: 1 }}
-              >
-                {savingEnd ? 'جاري الحفظ...' : 'إنهاء وحفظ'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmCancelOpen(true)}
-                disabled={savingEnd || savingCancel}
-                className="u-btn lg"
-                style={{ background: 'transparent', color: 'var(--bad)', boxShadow: 'inset 0 0 0 1.5px color-mix(in srgb, var(--bad) 45%, transparent)' }}
-              >
-                {savingCancel ? 'جاري الحفظ...' : 'إلغاء الجلسة'}
-              </button>
-            </div>
+          <div className="rx-score">
+            <b className={pulse ? 'pulse' : ''} style={{ color: scoreColor }}>{score}</b>
+            <span style={{ color: scoreColor }}>{failing ? 'راسب' : 'ناجح'}</span>
           </div>
-        </>
+
+          <div className="rx-tiles">
+            {([['err', 'الأخطاء', errors, '−2'], ['alt', 'التنبيهات', alerts, '−1']] as const).map(([k, label, val, d]) => (
+              <div key={k} role="button" tabIndex={0} className={`rx-tile ${k}`} onClick={() => bumpCounter(k, +1)} aria-label={`إضافة ${label}`}>
+                <button type="button" className="rx-minus" disabled={val <= 0} onClick={(e) => { e.stopPropagation(); if (val > 0) bumpCounter(k, -1); }} aria-label={`إنقاص ${label}`}>−</button>
+                <b>{val}</b>
+                <span>{label}</span>
+                <small>{d} لكل واحد</small>
+              </div>
+            ))}
+          </div>
+
+          <button type="button" className="rx-undo" onClick={undoLastAction} disabled={actionHistory.length === 0 || savingEnd || savingCancel}>
+            ↩ تراجع{actionHistory.length > 0 ? ` عن آخر ${actionHistory[actionHistory.length - 1] === 'err' ? 'خطأ' : 'تنبيه'}` : ''}
+          </button>
+
+          <button type="button" className="rx-end" onClick={end} disabled={savingEnd || savingCancel}>
+            {savingEnd ? 'جاري الحفظ…' : 'إنهاء وحفظ'}
+          </button>
+          <button type="button" className="rx-cancel" onClick={() => setConfirmCancelOpen(true)} disabled={savingEnd || savingCancel}>
+            {savingCancel ? 'جاري الإلغاء…' : 'إلغاء الجلسة'}
+          </button>
+        </div>
       )}
 
       {confirmCancelOpen && active && (
@@ -1704,100 +1428,6 @@ export default function RecordFlow({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function ThCounter({ kind, label, value, onDec, onInc, deduct }: {
-  kind: 'mistake' | 'warning';
-  label: string;
-  value: number;
-  onDec: () => void;
-  onInc: () => void;
-  deduct: string;
-}) {
-  return (
-    <div
-      className={`th-cnt ${kind}`}
-      onClick={onInc}
-      style={{
-        position: 'relative',
-        padding: '10px 8px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        minHeight: 140,
-        cursor: 'pointer',
-        userSelect: 'none',
-        WebkitTapHighlightColor: 'transparent'
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onInc(); }}
-          aria-label={`إضافة ${label}`}
-          className="shrink-0"
-          style={{
-            flexShrink: 0,
-            width: 44,
-            height: 44,
-            minWidth: 44,
-            minHeight: 44,
-            borderRadius: '50%',
-            border: '1.5px solid rgba(255,255,255,0.45)',
-            background: 'rgba(255,255,255,0.2)',
-            color: '#fff',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 900,
-            fontSize: 22,
-            lineHeight: 1,
-            cursor: 'pointer'
-          }}
-        >
-          +
-        </button>
-
-        <span className="th-cnt-num" style={{ flex: 1, textAlign: 'center' }}>{value}</span>
-
-        <button
-          type="button"
-          disabled={value <= 0}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (value > 0) onDec();
-          }}
-          aria-label={`إنقاص ${label}`}
-          className="shrink-0"
-          style={{
-            flexShrink: 0,
-            width: 44,
-            height: 44,
-            minWidth: 44,
-            minHeight: 44,
-            borderRadius: '50%',
-            border: '1.5px solid rgba(255,255,255,0.35)',
-            background: 'rgba(0,0,0,0.28)',
-            color: '#fff',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 900,
-            fontSize: 22,
-            lineHeight: 1,
-            cursor: value <= 0 ? 'not-allowed' : 'pointer',
-            opacity: value <= 0 ? 0.38 : 1
-          }}
-        >
-          −
-        </button>
-      </div>
-
-      <div style={{ textAlign: 'center', marginTop: 2 }}>
-        <div className="th-cnt-label">{label}</div>
-        <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.82 }}>{deduct}</div>
-      </div>
     </div>
   );
 }
