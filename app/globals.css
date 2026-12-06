@@ -1168,3 +1168,8 @@ input[type="file"] { max-width: 100%; }
   .brand-logo-mobile { width: 82px; }
   .brand-logo-student { width: 105px; }
 }
+
+/* Page transitions: each page eases in (see the template.tsx files). */
+.pg-enter{ animation: pgEnter .32s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes pgEnter{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce){ .pg-enter{ animation:none; } }
