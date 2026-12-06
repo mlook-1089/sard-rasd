@@ -50,6 +50,10 @@ export async function POST(req: Request) {
     const all = await db.select({ id: students.id, name: students.name, nid: students.nationalId, circleId: students.circleId, home: students.homeCircleId }).from(students);
     const byNid = new Map<string, (typeof all)[number]>();
     for (const s of all) { const n = digits(s.nid); if (n) byNid.set(n, s); }
+    // Fallback for students with no national ID: an exact (normalized) name, if unique.
+    const norm = (v: string) => String(v || '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/s+/g, ' ').trim();
+    const byName = new Map<string, (typeof all)[number] | null>();
+    for (const s of all) { const k = norm(s.name); byName.set(k, byName.has(k) ? null : s); }
 
     if (b.op === 'exam') {
       let updated = 0;
@@ -69,7 +73,7 @@ export async function POST(req: Request) {
       const want = new Set<number>();
       const unmatched: string[] = [];
       for (const m of feed.manara || []) {
-        const s = m.nid ? byNid.get(digits(m.nid)) : undefined;
+        const s = (m.nid ? byNid.get(digits(m.nid)) : undefined) || byName.get(norm(m.n)) || undefined;
         if (s) want.add(s.id); else unmatched.push(m.n);
       }
       let moved = 0, returned = 0;
