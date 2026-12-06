@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import AppShell from '@/components/AppShell';
 import { icons } from '@/components/icons';
-import ActiveProgramBanner from '@/components/ActiveProgramBanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +25,6 @@ export default async function ReciterLayout({ children }: { children: React.Reac
       nav={nav}
       hideBottomNav
     >
-      <ActiveProgramBanner />
       {children}
     </AppShell>
   );

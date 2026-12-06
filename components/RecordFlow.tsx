@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import SelectMenu from '@/components/SelectMenu';
 import Link from 'next/link';
 
 type AttendanceStatus = 'present' | 'absent' | 'unset';
@@ -877,17 +878,13 @@ export default function RecordFlow({
           <div className="u-card-h"><h3>١) اختر اللجنة</h3></div>
           <div className="u-field">
             <label>اللجنة</label>
-            <select
+            <SelectMenu
+              value=""
               disabled={!!active}
-              onChange={(e) => {
-                if (active) return;
-                setChosenCommittee(Number(e.target.value));
-              }}
-              className="u-input"
-            >
-              <option value="">—</option>
-              {committeesForReciter.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+              onChange={(v) => { if (!active) setChosenCommittee(Number(v)); }}
+              placeholder="اختر اللجنة"
+              options={committeesForReciter.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
           </div>
           <div className="u-field" style={{ marginBottom: 0 }}>
             <label>اسمك كمسمع</label>
@@ -964,21 +961,6 @@ export default function RecordFlow({
               .rp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; margin-inline-start: 3px; }
               .rp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
               .rp .u-search { margin-bottom: 8px; }
-              .rp-list { max-height: 420px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; }
-              .rp-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; width: 100%; padding: 11px 8px; border: 0; border-bottom: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; border-radius: 10px; transition: background .2s, opacity .2s; }
-              .rp-row:last-child { border-bottom: 0; }
-              .rp-row:hover { background: var(--card2); }
-              .rp-row.on { background: color-mix(in srgb, var(--brand) 8%, transparent); }
-              .rp-row.off { opacity: .5; cursor: not-allowed; }
-              .rp-n { font-size: 14.5px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-              .rp-m { grid-column: 1; font-size: 11.5px; color: var(--ink3); font-weight: 600; }
-              .rp-p { grid-row: 1 / 3; grid-column: 2; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--ink2); font-variant-numeric: tabular-nums; direction: ltr; }
-              .rp-p i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); }
-              .rp-p.left i { background: var(--warn); } .rp-p.done { color: var(--ok); } .rp-p.done i { background: var(--ok); } .rp-p.abs { color: var(--bad); } .rp-p.abs i { background: var(--bad); }
-              .rp-live { grid-column: 1 / -1; font-size: 12px; font-weight: 700; color: var(--bad); display: flex; align-items: center; gap: 6px; }
-              .rp-live.mine { color: var(--warn); }
-              .rp-live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: rpPulse 1.2s ease-in-out infinite; }
-              @keyframes rpPulse { 50% { opacity: .3; } }
             `}</style>
             <div className="rp-h">
               <h3>اختر الطالب</h3>
@@ -997,30 +979,62 @@ export default function RecordFlow({
             {filtered.length === 0 ? (
               <div className="u-empty">لا يوجد طلاب</div>
             ) : (
-              <div className="rp-list">
+              <div className="record-student-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
                 {filtered.map((s) => {
                   const on = selected?.id === s.id;
-                  const isAbsent = (s.attendanceStatus ?? 'unset') === 'absent';
+                  const att = s.attendanceStatus ?? 'unset';
+                  const isAbsent = att === 'absent';
                   const inOtherSession = Boolean(s.activeSession && !isMyActiveSession(s.activeSession));
                   const inMySession = Boolean(s.activeSession && isMyActiveSession(s.activeSession));
                   const blocked = isAbsent || inOtherSession;
-                  const total = s.assigned?.length ?? 0; const done = total - s.remaining.length;
-                  const cls = isAbsent ? 'abs' : isDone(s) ? 'done' : isLeft(s) ? 'left' : '';
                   return (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => handleSelectStudent(s)}
                       aria-disabled={blocked}
-                      className={`rp-row${on ? ' on' : ''}${blocked ? ' off' : ''}`}
+                      className="u-btn record-student-option"
+                      style={{
+                        height: 'auto',
+                        padding: '12px 14px',
+                        justifyContent: 'flex-start',
+                        textAlign: 'start',
+                        flexDirection: 'column',
+                        alignItems: 'stretch',
+                        gap: 6,
+                        opacity: blocked ? 0.65 : 1,
+                        cursor: blocked ? 'not-allowed' : 'pointer',
+                        background: on ? 'var(--brand-soft)' : 'var(--card2)',
+                        color: on ? 'var(--brand-ink)' : 'var(--ink)',
+                        border: on ? '2px solid var(--brand)' : blocked ? '1.5px dashed var(--bad)' : inMySession ? '2px solid var(--warn)' : '2px solid transparent'
+                      }}
                     >
-                      <span className="rp-n">{s.name}</span>
-                      <span className={`rp-p ${cls}`}>{isAbsent ? 'غائب' : <>{done}/{total}</>}<i /></span>
-                      <span className="rp-m">{[s.circleName, s.level].filter(Boolean).join(' · ') || '—'}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
+                        <span style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
+                        {att === 'present' && (
+                          <span className="u-pill ok" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>حاضر</span>
+                        )}
+                        {att === 'unset' && (
+                          <span className="u-pill mute" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>غير محدد</span>
+                        )}
+                        {att === 'absent' && (
+                          <span className="u-pill bad" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>غائب</span>
+                        )}
+                      </div>
+                      <span style={{ fontSize: 11, color: 'var(--ink3)', fontWeight: 600 }}>
+                        {s.circleName || s.level || '—'} · متبقي: {s.remaining.length}
+                      </span>
                       {s.activeSession && (
-                        <span className={`rp-live${inMySession ? ' mine' : ''}`}>
-                          <i />
-                          {inMySession ? `استئناف جلستك · حزب ${s.activeSession.hizbNumber}` : `يسمّع الآن · حزب ${s.activeSession.hizbNumber} · ${s.activeSession.reciterName}`}
+                        <span
+                          className={`u-pill ${inMySession ? 'warn' : 'bad'}`}
+                          style={{ fontSize: 10.5, padding: '3px 8px', alignSelf: 'flex-start' }}
+                        >
+                          {inMySession
+                            ? `▶ استئناف جلستك (حزب ${s.activeSession.hizbNumber})`
+                            : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--bad)' }} />
+                                يسمّع الآن: حزب {s.activeSession.hizbNumber} ({s.activeSession.reciterName})
+                              </span>}
                         </span>
                       )}
                     </button>
