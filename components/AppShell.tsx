@@ -30,6 +30,13 @@ export default function AppShell({
 }) {
   const router = useRouter();
   const pathname = usePathname() || '';
+
+  // Warm every nav destination so taps switch instantly.
+  useEffect(() => {
+    const hrefs = new Set<string>();
+    for (const n of nav) { hrefs.add(n.href); for (const sec of n.sections || []) hrefs.add(sec.href); }
+    hrefs.forEach((h) => { try { router.prefetch(h); } catch {} });
+  }, [nav, router]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   const [canScrollDown, setCanScrollDown] = useState(false);
