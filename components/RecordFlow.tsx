@@ -90,14 +90,18 @@ export default function RecordFlow({
   committeeId,
   defaultReciterName,
   committeeIdRequired = false,
-  committeesForReciter = []
+  committeesForReciter = [],
+  committeeName
 }: {
+  committeeName?: string;
   committeeId?: number;
   defaultReciterName?: string;
   committeeIdRequired?: boolean;
   committeesForReciter?: { id: number; name: string }[];
 }) {
   const [students, setStudents] = useState<Student[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [resShown, setResShown] = useState(false);
   const [chosenCommittee, setChosenCommittee] = useState<number | undefined>(committeeId);
   const [reciterName, setReciterName] = useState(defaultReciterName || '');
   const [q, setQ] = useState('');
@@ -166,6 +170,7 @@ export default function RecordFlow({
       const d = await r.json();
       const list: Student[] = d.students || [];
       setStudents(list);
+      setLoaded(true);
       return list;
     } catch {
       return [];
@@ -429,10 +434,10 @@ export default function RecordFlow({
       setActionHistory((prev) => [...prev, kind]);
       setPulse(true);
       setTimeout(() => setPulse(false), 360);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(kind === 'err' ? 60 : 25); } catch {}
+      }
       if (kind === 'err') {
-        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          try { navigator.vibrate(60); } catch {}
-        }
         setErrorFlash(true);
         setTimeout(() => setErrorFlash(false), 380);
       }
@@ -817,16 +822,18 @@ export default function RecordFlow({
     }, 60);
   }
 
+  useEffect(() => {
+    if (savedResult && !active) { const t = requestAnimationFrame(() => setResShown(true)); return () => cancelAnimationFrame(t); }
+    setResShown(false);
+  }, [savedResult, active]);
+  function closeResult() { setResShown(false); setTimeout(() => setSavedResult(null), 240); }
+
   const total = 100;
   const score = Math.max(0, total - errors * 2 - alerts * 1);
   const failing = score < 60;
   const scoreColor = score >= 70 ? 'var(--ok)' : score >= 60 ? 'var(--warn)' : 'var(--bad)';
   const scoreStatusText = score >= 70 ? 'ناجح' : score >= 60 ? 'ناجح (على الحافة)' : 'راسب';
 
-  const timerPillClass = seconds >= 600 ? 'u-pill bad' : seconds >= 300 ? 'u-pill warn' : 'u-pill ok';
-  const timerPillStyle: React.CSSProperties = seconds >= 600
-    ? { fontSize: 16, padding: '8px 14px', background: '#fee2e2', color: '#7f1d1d', border: '1.5px solid #ef4444', fontWeight: 800 }
-    : { fontSize: 16, padding: '8px 14px' };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -844,34 +851,65 @@ export default function RecordFlow({
         </div>
       )}
 
-      {savedResult && !active && (
-        <div className="u-note ok" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 800 }}>
-              ✓ {savedResult.text} — {savedResult.studentName} (الحزب {savedResult.hizbNumber})
-            </span>
-            {savedResult.notes && (
-              <span style={{ fontSize: 12, opacity: 0.9 }}>ملاحظة: {savedResult.notes}</span>
-            )}
+      {savedResult && !active && (() => {
+        const more = (selected?.remaining?.length ?? 0) > 0 && selected?.id === savedResult.studentId;
+        return (
+          <div className={`rs-ov${resShown ? ' in' : ''}`} role="dialog" aria-modal="true" aria-label="نتيجة الحزب" onClick={closeResult}>
+            <style>{`
+              .rs-ov { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .24s ease; }
+              .rs-ov.in { opacity: 1; }
+              .rs-box { width: 100%; max-width: 380px; background: var(--card); border-radius: 20px; padding: 20px 18px 16px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); text-align: center; transform: translateY(18px) scale(.97); opacity: 0; transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+              .rs-ov.in .rs-box { transform: none; opacity: 1; }
+              .rs-n { font-size: 14px; font-weight: 700; color: var(--ink2); }
+              .rs-s { font-size: 56px; font-weight: 900; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+              .rs-t { font-size: 14px; font-weight: 800; }
+              .rs-a { display: grid; gap: 8px; margin-top: 18px; }
+              .rs-a .u-btn { min-height: 48px; font-size: 15px; }
+              @media (max-width: 640px) {
+                .rs-ov { align-items: flex-end; padding: 0; }
+                .rs-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); transform: translateY(100%); opacity: 1; }
+              }
+              @media (prefers-reduced-motion: reduce) { .rs-ov, .rs-box { transition: none; } }
+            `}</style>
+            <div className="rs-box" onClick={(e) => e.stopPropagation()}>
+              <div className="rs-n">{savedResult.studentName} · الحزب {savedResult.hizbNumber}</div>
+              <div className="rs-s" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.score}</div>
+              <div className="rs-t" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.passed ? 'ناجح' : 'راسب'}</div>
+              <div className="rs-a">
+                {more && <button type="button" onClick={handleNextHizbSameStudent} className="u-btn u-btn-p">الحزب التالي</button>}
+                <button type="button" onClick={handleNextStudent} className={`u-btn ${more ? 'u-btn-g' : 'u-btn-p'}`}>الطالب التالي</button>
+              </div>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <button
-              type="button"
-              onClick={handleNextHizbSameStudent}
-              className="u-btn u-btn-ok sm"
-            >
-              تسميع حزب تالٍ لنفس الطالب
-            </button>
-            <button
-              type="button"
-              onClick={handleNextStudent}
-              className="u-btn u-btn-p sm"
-            >
-              الطالب التالي ←
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {!!liveCommitteeId && !active && (() => {
+        const pool = students.filter((x) => (x.attendanceStatus ?? 'unset') !== 'absent' && (x.assigned?.length ?? 0) > 0);
+        const doneN = pool.filter((x) => x.remaining.length === 0).length;
+        return (
+          <section className="rc-info">
+            <style>{`
+              .rc-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
+              .rc-info .d { flex: 1; min-width: 0; }
+              .rc-info .d small { display: block; font-size: 11px; opacity: .75; }
+              .rc-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+              .rc-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
+              .rc-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+              .rc-info .k b i { font-style: normal; opacity: .55; }
+              .rc-info .k b span:first-of-type { opacity: .55; }
+              .rc-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+              .rc-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+            `}</style>
+            <div className="d">
+              <small>{reciterName ? `المسمّع: ${reciterName}` : 'رصد التسميع'}</small>
+              <b>{committeeName || 'رصد التسميع'}</b>
+            </div>
+            <div className="k"><b><i>{loaded ? doneN : '–'}</i><span>/</span><span>{loaded ? pool.length : '–'}</span></b></div>
+            <div className="pg" aria-hidden="true"><i style={{ width: `${pool.length ? Math.round((doneN / pool.length) * 100) : 0}%` }} /></div>
+          </section>
+        );
+      })()}
 
       {committeeIdRequired && !chosenCommittee && (
         <div className="u-card">
@@ -976,7 +1014,16 @@ export default function RecordFlow({
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث عن طالب..." />
             </div>
 
-            {filtered.length === 0 ? (
+            {!loaded ? (
+              <div className="rp-sk" aria-busy="true">
+                <style>{`
+                  .rp-sk { display: grid; gap: 8px; }
+                  .rp-sk i { display: block; height: 66px; border-radius: 14px; background: linear-gradient(90deg, var(--card2) 0%, var(--line) 50%, var(--card2) 100%); background-size: 200% 100%; animation: rpSk 1.2s ease-in-out infinite; }
+                  @keyframes rpSk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+                `}</style>
+                <i /><i /><i /><i />
+              </div>
+            ) : filtered.length === 0 ? (
               <div className="u-empty">لا يوجد طلاب</div>
             ) : (
               <div className="record-student-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
@@ -1098,35 +1145,9 @@ export default function RecordFlow({
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <span
-                        style={{
-                          background: '#d1fae5',
-                          color: '#15803d',
-                          borderRadius: 999,
-                          padding: '2px 10px',
-                          fontSize: 11.5,
-                          fontWeight: 800,
-                          textAlign: 'center',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        ناجح {passedCount}
-                      </span>
-                      <span
-                        style={{
-                          background: '#fee2e2',
-                          color: '#b91c1c',
-                          borderRadius: 999,
-                          padding: '2px 10px',
-                          fontSize: 11.5,
-                          fontWeight: 800,
-                          textAlign: 'center',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        راسب {failedCount}
-                      </span>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                      <span style={{ color: '#15803d' }}>ناجح {passedCount}</span>
+                      <span style={{ color: '#b91c1c' }}>راسب {failedCount}</span>
                     </div>
 
                     <div
@@ -1527,7 +1548,6 @@ export default function RecordFlow({
             <div className="u-row u-between" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
               <div style={{ minWidth: 0 }}>
                 <div className="u-name" style={{ fontSize: 18 }}>{selected.name}</div>
-                <div className="u-muted">الحزب {active.hizbNumber}</div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {committeeIdRequired && (
@@ -1547,7 +1567,7 @@ export default function RecordFlow({
                 >
                   {isPaused ? '▶ استئناف' : '⏸ إيقاف مؤقت'}
                 </button>
-                <span className={timerPillClass} style={timerPillStyle}>
+                <span className="u-num" style={{ fontSize: 20, fontWeight: 900, color: seconds >= 600 ? 'var(--bad)' : seconds >= 300 ? 'var(--warn)' : 'var(--ink)', fontVariantNumeric: 'tabular-nums', minWidth: 58, textAlign: 'center' }}>
                   <span className="u-num">
                     {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
                   </span>
@@ -1566,14 +1586,11 @@ export default function RecordFlow({
             <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: scoreColor, marginTop: 4 }}>
               {scoreStatusText}
             </div>
-            <div className="u-muted" style={{ textAlign: 'center', fontSize: 12, fontWeight: 600, marginTop: 6 }}>
-              المعادلة: 100 − (2 × خطأ) − (1 × تنبيه) · درجة الاجتياز: 60
-            </div>
           </div>
 
           <div className="u-card">
             <div className="u-card-h" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <h3>٤) الأخطاء والتنبيهات</h3>
+              <h3>الأخطاء والتنبيهات</h3>
               <button
                 type="button"
                 onClick={undoLastAction}
@@ -1604,9 +1621,6 @@ export default function RecordFlow({
               />
             </div>
 
-            <div className="u-muted" style={{ marginTop: 10, fontSize: 11.5, textAlign: 'center' }}>
-              اختصارات لوحة المفاتيح: <kbd>Space</kbd> أو <kbd>E</kbd> = +1 خطأ · <kbd>A</kbd> = +1 تنبيه · <kbd>Ctrl+Z</kbd> = تراجع · <kbd>Ctrl+Enter</kbd> = إنهاء وحفظ
-            </div>
 
             <div className="u-row" style={{ gap: 8, marginTop: 12 }}>
               <button
@@ -1622,7 +1636,8 @@ export default function RecordFlow({
                 type="button"
                 onClick={() => setConfirmCancelOpen(true)}
                 disabled={savingEnd || savingCancel}
-                className="u-btn u-btn-bad lg"
+                className="u-btn lg"
+                style={{ background: 'transparent', color: 'var(--bad)', boxShadow: 'inset 0 0 0 1.5px color-mix(in srgb, var(--bad) 45%, transparent)' }}
               >
                 {savingCancel ? 'جاري الحفظ...' : 'إلغاء الجلسة'}
               </button>
@@ -1712,7 +1727,10 @@ function ThCounter({ kind, label, value, onDec, onInc, deduct }: {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'space-between',
-        minHeight: 108
+        minHeight: 140,
+        cursor: 'pointer',
+        userSelect: 'none',
+        WebkitTapHighlightColor: 'transparent'
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
