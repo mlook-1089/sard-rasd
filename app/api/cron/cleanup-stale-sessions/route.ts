@@ -8,7 +8,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Safety-net sweep. Runs on Vercel cron every ~5 minutes.
+ * Daily safety-net sweep for Vercel Hobby. Immediate stale-session cleanup also
+ * runs in the session creation and live-session endpoints.
  * Marks any open, non-cancelled session as cancelled when:
  *   - last_ping_at is older than STALE_PING_MS, OR
  *   - last_ping_at is NULL and started_at is older than GRACE_START_MS
