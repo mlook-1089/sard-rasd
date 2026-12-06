@@ -1065,13 +1065,13 @@ export function TeacherPortalClient({
         .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         .tp-info .d { flex: 1; min-width: 0; }
-        .tp-info .d small { display: block; font-size: 12px; opacity: .75; }
+        .tp-info .d small { display: block; font-size: 11px; opacity: .75; }
         .tp-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .tp-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
         .tp-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
         .tp-info .k b i { font-style: normal; opacity: .55; }
         .tp-info .k b span:first-of-type { opacity: .55; }
-        .tp-info .pg { flex-basis: 100%; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .tp-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .tp-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
         .tp-dlx { display: flex; align-items: center; gap: 6px; margin: -4px 4px 12px; font-size: 12px; color: var(--ink3); }
         .tp-dlx svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #8B2A20; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

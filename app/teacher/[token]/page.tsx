@@ -6,6 +6,7 @@ import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
 import { getActiveProgram } from '@/lib/activeProgram';
 import { daysUntil, hijriMonthDay, hijriSlash, isRegistrationClosed, isValidDeadline, weekdayAr, whenLabel } from '@/lib/registration';
+import TeacherBack from './TeacherBack';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -142,6 +143,7 @@ export default async function TeacherPortal({ params }: PageProps) {
     <main style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <header style={{ background: 'var(--card)', borderBottom: '1px solid var(--line)' }}>
         <div style={{ maxWidth: 1120, margin: '0 auto', padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <TeacherBack />
           <BrandLogo className="brand-logo-topbar" src={set?.logoUrl || null} />
           <div>
             <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', margin: 0 }}>بوابة المعلم</h1>

@@ -418,7 +418,7 @@ export default function RegistrationPage() {
                         <span className="rg-sw" role="switch" aria-pressed={o.targeted} aria-label={`${o.name} مستهدفة`} />
                       ) : o.linkToken ? (
                         <span className="end" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                          <a className="rg-ib" href={`/teacher/${o.linkToken}`} target="_blank" rel="noreferrer" aria-label={`فتح رابط ${o.name}`}>{IC.open}</a>
+                          <a className="rg-ib" href={`/teacher/${o.linkToken}?back=1`} aria-label={`فتح رابط ${o.name}`}>{IC.open}</a>
                           <button type="button" className={`rg-ib${copiedId === o.id ? ' ok' : ''}`} aria-label={`مشاركة رابط ${o.name}`} onClick={() => shareLink(o)}>
                             {copiedId === o.id ? IC.check : IC.share}
                           </button>
