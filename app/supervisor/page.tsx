@@ -46,7 +46,7 @@ export default async function SupervisorHome() {
         <div><h1>لوحة مشرف اللجنة</h1></div>
       </div>
 
-      <LiveSessionsPanel scope="mine" />
+      <LiveSessionsPanel scope="mine" allowCancel />
 
       <div className="u-grid2 md4">
         <div className="u-stat">

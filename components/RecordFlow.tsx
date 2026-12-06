@@ -333,6 +333,48 @@ export default function RecordFlow({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [active]);
 
+  // Heartbeat + unload-beacon so the server can tell a live session from an
+  // orphaned one. Runs for the whole lifetime of the active session.
+  useEffect(() => {
+    if (!active) return;
+    const sessionId = active.id;
+    let cancelled = false;
+
+    const ping = (event: 'alive' | 'unload') => {
+      try {
+        if (event === 'unload' && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+          const blob = new Blob([JSON.stringify({ event })], { type: 'application/json' });
+          navigator.sendBeacon(`/api/sessions/${sessionId}/heartbeat`, blob);
+          return;
+        }
+        fetch(`/api/sessions/${sessionId}/heartbeat`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ event }),
+          keepalive: true,
+          cache: 'no-store'
+        }).catch(() => {});
+      } catch {}
+    };
+
+    // First ping right away so last_ping_at is populated before the grace window elapses.
+    ping('alive');
+    const iv = setInterval(() => {
+      if (!cancelled) ping('alive');
+    }, 30_000);
+
+    const onHide = () => ping('unload');
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('beforeunload', onHide);
+
+    return () => {
+      cancelled = true;
+      clearInterval(iv);
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('beforeunload', onHide);
+    };
+  }, [active]);
+
   useEffect(() => {
     if (!selected) { setHistory([]); return; }
     fetch(`/api/sessions?studentId=${selected.id}`, { cache: 'no-store' })

@@ -4,6 +4,7 @@ import { sessions, students, committees, attendance } from '@/lib/schema';
 import { and, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { getActiveProgramId } from '@/lib/activeProgram';
+import { isSessionLive } from '@/lib/sessionLiveness';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -108,9 +109,21 @@ export async function POST(req: Request) {
   const trimmedReciter = (b.reciterName || '').trim() || 'بدون اسم';
   const recordingMode = b.recordingMode === 'mushaf' ? 'mushaf' : 'manual';
   const deviceTag = b.deviceTag ? String(b.deviceTag).trim() : null;
-  const STALE_SESSION_MS = 2 * 60 * 60 * 1000; // 2 hours
+  const now = Date.now();
 
-  // 1) Check ALL open sessions for this student across ALL hizbs and ALL reciters
+  async function cancelStale(sessionId: number, startedAt: Date | string, reason: 'auto-stale') {
+    await db.update(sessions).set({
+      cancelled: true,
+      endedAt: new Date(now),
+      durationSeconds: Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 1000)),
+      cancelReason: reason,
+      cancelledBy: 'system',
+      cancelledAt: new Date(now)
+    }).where(eq(sessions.id, sessionId));
+  }
+
+  // 1) Check ALL open sessions for this student across ALL hizbs and ALL reciters.
+  //    Anything whose heartbeat is stale (and past grace) is auto-cancelled.
   const openStudentSessions = await db.select().from(sessions).where(and(
     eq(sessions.studentId, studentId),
     eq(sessions.cancelled, false),
@@ -119,16 +132,10 @@ export async function POST(req: Request) {
 
   const liveStudentSessions: typeof openStudentSessions = [];
   for (const s of openStudentSessions) {
-    const ageMs = Date.now() - new Date(s.startedAt).getTime();
-    if (ageMs >= STALE_SESSION_MS) {
-      // Auto-cancel stale orphan sessions older than 2 hours
-      await db.update(sessions).set({
-        cancelled: true,
-        endedAt: new Date(),
-        durationSeconds: Math.max(0, Math.floor(ageMs / 1000))
-      }).where(eq(sessions.id, s.id));
-    } else {
+    if (isSessionLive({ startedAt: s.startedAt, lastPingAt: s.lastPingAt }, now)) {
       liveStudentSessions.push(s);
+    } else {
+      await cancelStale(s.id, s.startedAt, 'auto-stale');
     }
   }
 
@@ -138,11 +145,7 @@ export async function POST(req: Request) {
     const activeStudentSession = liveStudentSessions[0];
     for (let i = 1; i < liveStudentSessions.length; i++) {
       const extra = liveStudentSessions[i];
-      await db.update(sessions).set({
-        cancelled: true,
-        endedAt: new Date(),
-        durationSeconds: Math.max(0, Math.floor((Date.now() - new Date(extra.startedAt).getTime()) / 1000))
-      }).where(eq(sessions.id, extra.id));
+      await cancelStale(extra.id, extra.startedAt, 'auto-stale');
     }
 
     const sameDevice = Boolean(deviceTag && activeStudentSession.deviceTag && activeStudentSession.deviceTag === deviceTag);
@@ -173,13 +176,8 @@ export async function POST(req: Request) {
       isNull(sessions.endedAt)
     ));
     for (const ds of openDeviceSessions) {
-      const ageMs = Date.now() - new Date(ds.startedAt).getTime();
-      if (ageMs >= STALE_SESSION_MS) {
-        await db.update(sessions).set({
-          cancelled: true,
-          endedAt: new Date(),
-          durationSeconds: Math.max(0, Math.floor(ageMs / 1000))
-        }).where(eq(sessions.id, ds.id));
+      if (!isSessionLive({ startedAt: ds.startedAt, lastPingAt: ds.lastPingAt }, now)) {
+        await cancelStale(ds.id, ds.startedAt, 'auto-stale');
       } else if (ds.studentId !== studentId) {
         return NextResponse.json({
           error: `لديك جلسة تسميع جارية حالياً مع طالب آخر (الحزب ${ds.hizbNumber}). يجب إنهاء الجلسة الحالية أو إلغاؤها أولاً.`
@@ -195,7 +193,8 @@ export async function POST(req: Request) {
     recordingMode,
     committeeId,
     programId: activeId,
-    deviceTag
+    deviceTag,
+    lastPingAt: new Date()
   }).returning();
 
   // 3) Post-insert atomic race check: if two requests for the same student raced at the exact same millisecond,
@@ -213,7 +212,15 @@ export async function POST(req: Request) {
   if (afterInsertOpen.length > 1) {
     const winnerId = Math.min(...afterInsertOpen.map((r) => r.id));
     if (row.id !== winnerId) {
-      await db.delete(sessions).where(eq(sessions.id, row.id));
+      // Mark as cancelled with audit trail rather than hard-deleting — preserves a trace for diagnosis.
+      await db.update(sessions).set({
+        cancelled: true,
+        endedAt: new Date(),
+        durationSeconds: 0,
+        cancelReason: 'auto-race',
+        cancelledBy: 'system',
+        cancelledAt: new Date()
+      }).where(eq(sessions.id, row.id));
       const winner = afterInsertOpen.find((r) => r.id === winnerId);
       return NextResponse.json({
         error: `الطالب في جلسة تسميع جارية حالياً (الحزب ${winner?.hizbNumber ?? hizbNumber} مع المسمع: ${winner?.reciterName ?? ''}). لا يمكن فتح جلستين لنفس الطالب في نفس الوقت.`

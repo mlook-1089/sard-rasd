@@ -93,7 +93,7 @@ export default async function AdminHome() {
         <div className="u-stat"><div className="l">نسبة الإنجاز</div><div className="v" style={{ color: 'var(--ok)' }}>{k.completion}%</div></div>
       </div>
 
-      <LiveSessionsPanel scope="all" />
+      <LiveSessionsPanel scope="all" allowCancel />
     </div>
   );
 }

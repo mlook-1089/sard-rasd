@@ -144,13 +144,23 @@ export const sessions = pgTable('sessions', {
   alerts: integer('alerts').default(0).notNull(),
   score: integer('score'),
   passed: boolean('passed'),
-  cancelled: boolean('cancelled').default(false).notNull()
+  cancelled: boolean('cancelled').default(false).notNull(),
+  // Updated by the client via /api/sessions/[id]/heartbeat every ~30s while the
+  // session is open. A session whose last ping is older than STALE_PING_MS is
+  // considered dead (orphan) and auto-cancellable.
+  lastPingAt: timestamp('last_ping_at'),
+  // Audit trail for cancellations. Values:
+  //   'manual-admin' | 'manual-supervisor' | 'manual-reciter' | 'auto-stale' | 'auto-same-reciter' | 'auto-race'
+  cancelReason: text('cancel_reason'),
+  cancelledBy: text('cancelled_by'), // 'admin' | 'supervisor:<id>' | 'reciter' | 'system'
+  cancelledAt: timestamp('cancelled_at')
 }, (t) => ({
   studentIdx: index('sessions_student_idx').on(t.studentId),
   committeeIdx: index('sessions_committee_idx').on(t.committeeId),
   programIdx: index('sessions_program_idx').on(t.programId),
   activeIdx: index('sessions_active_idx').on(t.endedAt),
-  dateIdx: index('sessions_date_idx').on(t.startedAt)
+  dateIdx: index('sessions_date_idx').on(t.startedAt),
+  pingIdx: index('sessions_ping_idx').on(t.lastPingAt)
 }));
 
 // ----- Verse-level marks recorded from the Mushaf flow -----

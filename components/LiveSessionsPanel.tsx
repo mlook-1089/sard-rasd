@@ -8,6 +8,7 @@ type Row = {
   committeeName: string | null;
   hizbNumber: number;
   startedAt: string;
+  lastPingAt?: string | null;
 };
 
 function fmt(seconds: number) {
@@ -34,30 +35,85 @@ function pillStyle(sec: number, stuck = 600): React.CSSProperties | undefined {
   return undefined;
 }
 
-export default function LiveSessionsPanel({ scope = 'all' as 'all' | 'mine' }) {
+function startedAtLabel(iso: string): string {
+  try {
+    const d = new Date(iso);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  } catch { return ''; }
+}
+
+export default function LiveSessionsPanel({
+  scope = 'all' as 'all' | 'mine',
+  allowCancel = false
+}) {
   const [rows, setRows] = useState<Row[]>([]);
   const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [confirmRow, setConfirmRow] = useState<Row | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  async function load() {
+    try {
+      const res = await fetch('/api/sessions/live?scope=' + scope, { cache: 'no-store' });
+      const data = await res.json();
+      setRows(data.rows || []);
+    } catch {}
+    setLoading(false);
+  }
 
   useEffect(() => {
     let alive = true;
-    async function load() {
-      try {
-        const res = await fetch('/api/sessions/live?scope=' + scope, { cache: 'no-store' });
-        const data = await res.json();
-        if (alive) setRows(data.rows || []);
-      } catch {}
-      if (alive) setLoading(false);
-    }
-    load();
+    (async () => {
+      await load();
+      if (!alive) return;
+    })();
     const poll = setInterval(load, 10_000);
     return () => { alive = false; clearInterval(poll); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
   useEffect(() => {
     const t = setInterval(() => setTick((x) => x + 1), 1000);
     return () => clearInterval(t);
   }, []);
+
+  async function doCancel() {
+    if (!confirmRow || cancelling) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const res = await fetch(`/api/sessions/${confirmRow.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel' })
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setCancelError(d.error || 'تعذر إلغاء الجلسة');
+        setCancelling(false);
+        return;
+      }
+      setRows((prev) => prev.filter((r) => r.id !== confirmRow.id));
+      setConfirmRow(null);
+    } catch {
+      setCancelError('خطأ في الاتصال بالخادم');
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  // Escape closes the modal
+  useEffect(() => {
+    if (!confirmRow) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !cancelling) setConfirmRow(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmRow, cancelling]);
 
   return (
     <div className="u-card">
@@ -90,11 +146,101 @@ export default function LiveSessionsPanel({ scope = 'all' as 'all' | 'mine' }) {
                 <span className={pillClass(seconds)} style={pillStyle(seconds)}>
                   <span className="u-num">{fmt(seconds)}</span>
                 </span>
+                {allowCancel && (
+                  <button
+                    type="button"
+                    onClick={() => { setCancelError(null); setConfirmRow(r); }}
+                    className="u-btn u-btn-bad sm"
+                    style={{ height: 32, padding: '0 10px', fontSize: 12, marginInlineStart: 8 }}
+                  >
+                    إلغاء
+                  </button>
+                )}
               </div>
             );
           })}
         </div>
       )}
+
+      {confirmRow && (() => {
+        const ageSec = Math.max(0, Math.floor((Date.now() - new Date(confirmRow.startedAt).getTime()) / 1000));
+        const ageMin = Math.floor(ageSec / 60);
+        const ageLabel = ageMin >= 1 ? `${ageMin} دقيقة` : `${ageSec} ثانية`;
+        return (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !cancelling) setConfirmRow(null);
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 80,
+              display: 'grid',
+              placeItems: 'center',
+              padding: 16,
+              background: 'var(--overlay)'
+            }}
+          >
+            <div
+              className="u-card"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="live-cancel-title"
+              style={{ margin: 0, width: '100%', maxWidth: 440 }}
+            >
+              <div className="u-card-h" style={{ marginBottom: 8 }}>
+                <h3 id="live-cancel-title">تأكيد إلغاء الجلسة المباشرة</h3>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRow(null)}
+                  disabled={cancelling}
+                  className="u-icon-btn"
+                  aria-label="إغلاق"
+                >
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+
+              <div style={{ background: 'var(--card2)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--ink)' }}>{confirmRow.studentName}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink3)', marginTop: 4, lineHeight: 1.7 }}>
+                  الحزب {confirmRow.hizbNumber} · المسمع: {confirmRow.reciterName}
+                  {confirmRow.committeeName ? ` · ${confirmRow.committeeName}` : ''}
+                  <br />
+                  بدأت الساعة {startedAtLabel(confirmRow.startedAt)} (منذ {ageLabel})
+                </div>
+              </div>
+
+              <p style={{ fontSize: 13, color: 'var(--ink2)', lineHeight: 1.7, marginBottom: 12 }}>
+                الإلغاء لا يُسجَّل راسباً، ويُمكِّن المسمع من فتح جلسة جديدة فوراً لنفس الطالب.
+              </p>
+
+              {cancelError && (
+                <div className="u-note bad" style={{ marginBottom: 12, fontSize: 12.5 }}>⚠ {cancelError}</div>
+              )}
+
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRow(null)}
+                  disabled={cancelling}
+                  className="u-btn u-btn-g"
+                >
+                  تراجع
+                </button>
+                <button
+                  type="button"
+                  onClick={doCancel}
+                  disabled={cancelling}
+                  className="u-btn u-btn-bad"
+                >
+                  {cancelling ? 'جاري الإلغاء...' : 'نعم، إلغاء الجلسة'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

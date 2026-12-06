@@ -49,10 +49,33 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       : computedDuration;
 
     if (b.action === 'cancel') {
+      // Permissions: admin can cancel any session; supervisor can cancel
+      // sessions in THEIR committee only; reciter can cancel any session they
+      // see in their UI (the UI already scopes by device/owner).
+      if (session.role === 'supervisor' && session.committeeId !== row.committeeId) {
+        return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+      }
+      // Idempotent: cancelling an already-cancelled or finalized session is a no-op.
+      if (row.cancelled || row.endedAt) {
+        return NextResponse.json({ ok: true, alreadyClosed: true });
+      }
+      const cancelledBy =
+        session.role === 'admin' ? 'admin' :
+        session.role === 'supervisor' ? `supervisor:${session.id ?? ''}` :
+        session.role === 'reciter' ? 'reciter' :
+        session.role;
+      const cancelReason =
+        session.role === 'admin' ? 'manual-admin' :
+        session.role === 'supervisor' ? 'manual-supervisor' :
+        session.role === 'reciter' ? 'manual-reciter' :
+        'manual';
       await db.update(sessions).set({
         cancelled: true,
-        endedAt: row.endedAt ?? endedAt,
-        durationSeconds: row.durationSeconds ?? durationSeconds
+        endedAt,
+        durationSeconds,
+        cancelReason,
+        cancelledBy,
+        cancelledAt: endedAt
       }).where(eq(sessions.id, id));
       return NextResponse.json({ ok: true });
     }

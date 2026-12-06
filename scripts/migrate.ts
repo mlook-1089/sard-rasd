@@ -104,6 +104,12 @@ async function main() {
   await sql`CREATE INDEX IF NOT EXISTS sessions_active_idx ON sessions(ended_at)`;
   await sql`CREATE INDEX IF NOT EXISTS sessions_date_idx ON sessions(started_at)`;
   await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS recording_mode TEXT NOT NULL DEFAULT 'manual'`;
+  // v4: heartbeat + cancel audit columns (for orphan-session detection)
+  await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_ping_at TIMESTAMP`;
+  await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS cancel_reason TEXT`;
+  await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS cancelled_by TEXT`;
+  await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMP`;
+  await sql`CREATE INDEX IF NOT EXISTS sessions_ping_idx ON sessions(last_ping_at)`;
 
   await sql`CREATE TABLE IF NOT EXISTS session_marks (
     id SERIAL PRIMARY KEY,
