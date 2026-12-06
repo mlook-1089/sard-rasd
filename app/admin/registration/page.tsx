@@ -133,7 +133,7 @@ export default function RegistrationPage() {
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'تعذّرت العملية');
       if (op === 'exam') setSyncMsg(`تحدّثت أجزاء المركزي لـ ${d.updated} طالب`);
-      if (op === 'move') setSyncMsg(`في منارة ${d.inCircle} طالب${d.unmatched?.length ? ` · ما انطابق: ${d.unmatched.join('، ')}` : ''}`);
+      if (op === 'move') setSyncMsg(`في منارة ${d.inCircle} طالب${d.unmatched?.length ? ` · ما تطابق: ${d.unmatched.join('، ')}` : ''}`);
       if (op === 'return') setSyncMsg(`رجع ${d.returned} طالب لحلقاتهم`);
       await Promise.all([load(), loadManara()]);
     } catch (e: any) {
@@ -412,7 +412,8 @@ export default function RegistrationPage() {
         .rg-sync { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
         .rg-sync .row { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
         .rg-sync .row:last-of-type { border-bottom: 0; }
-        .rg-sync .row span { flex: 1; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+        .rg-sync .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+        .rg-sync .row span { flex: 1; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
         .rg-sync .row span b { color: var(--ink3); font-weight: 600; }
         .rg-sync .row button { border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; padding: 4px 2px; transition: opacity .2s; }
         .rg-sync .row button.mute { color: var(--ink3); }
@@ -544,13 +545,12 @@ export default function RegistrationPage() {
 
           <div className="rg-sync">
             <div className="row">
-              <span>أجزاء المركزي من ناظم</span>
+              <span>أجزاء المركزي</span>
               <button type="button" disabled={!!syncBusy} onClick={() => rajhi('exam')}>{syncBusy === 'exam' ? 'جاري…' : 'تحديث'}</button>
-            </div>
-            <div className="row">
-              <span>حلقة منارة{manaraCount ? <b> · {manaraCount} طالب</b> : ''}</span>
-              <button type="button" disabled={!!syncBusy} onClick={() => rajhi('move')}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل الطلاب'}</button>
-              {manaraCount > 0 && <button type="button" className="mute" disabled={!!syncBusy} onClick={() => rajhi('return')}>{syncBusy === 'return' ? 'جاري…' : 'إرجاعهم'}</button>}
+              <i className="sep" aria-hidden="true" />
+              <span>منارة{manaraCount ? <b> · {manaraCount}</b> : ''}</span>
+              <button type="button" disabled={!!syncBusy} onClick={() => rajhi('move')}>{syncBusy === 'move' ? 'جاري…' : manaraCount ? 'تحديث' : 'نقل'}</button>
+              {manaraCount > 0 && <button type="button" className="mute" disabled={!!syncBusy} onClick={() => rajhi('return')}>{syncBusy === 'return' ? 'جاري…' : 'إرجاع'}</button>}
             </div>
             {syncMsg && <div className="msg rg-fade">{syncMsg}</div>}
           </div>
