@@ -52,6 +52,8 @@ export const programs = pgTable('programs', {
   archivedAt: timestamp('archived_at'),
   // Last day (Riyadh calendar date, YYYY-MM-DD) teachers may edit ajzaa.
   registrationDeadline: text('registration_deadline'),
+  // Date of the recitation exam itself (YYYY-MM-DD), shown to teachers.
+  examDate: text('exam_date'),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
   activeIdx: index('programs_active_idx').on(t.isActive)

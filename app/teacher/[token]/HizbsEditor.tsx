@@ -8,7 +8,8 @@ import { surahName } from '@/lib/quranSurahs';
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
 
 // Teacher-registration deadline of the active program (null = no deadline set).
-export type TeacherRegistration = { closed: boolean; label: string; left: string; days: number } | null;
+export type TeacherRegistration = { closed: boolean; label: string; weekday: string; md: string; left: string; days: number } | null;
+export type TeacherExam = { date: string; left: string } | null;
 
 // Small bottom toast, same as the central exams site.
 function showToast(message: string) {
@@ -823,9 +824,29 @@ function AbsentButton({
   const [err, setErr] = useState<string | null>(null);
   const isAbsent = attendance === 'absent';
   const isPresent = attendance === 'present';
+  const [ask, setAsk] = useState(false);
+  const [askShown, setAskShown] = useState(false);
+
+  function openAsk() {
+    setAsk(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => setAskShown(true)));
+  }
+  function closeAsk() {
+    setAskShown(false);
+    setTimeout(() => setAsk(false), 260);
+  }
+  useEffect(() => {
+    if (!ask) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAsk(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ask]);
 
   async function toggle() {
     if (saving || !hasActiveProgram) return;
+    if (!isAbsent && !ask) { openAsk(); return; }
+    if (ask) closeAsk();
+    const first = (studentName || '').split(' ')[0];
     const next: TeacherAttendance = isAbsent ? 'unset' : 'absent';
     setSaving(true);
     setErr(null);
@@ -843,8 +864,10 @@ function AbsentButton({
         onChanged(prev);
         throw new Error(d.error || 'فشل الحفظ');
       }
+      showToast(next === 'absent' ? `${first} لن يحضر` : `أُلغي غياب ${first}`);
     } catch (e: any) {
       setErr(e?.message || 'فشل الحفظ');
+      showToast(e?.message || 'فشل الحفظ');
       setTimeout(() => setErr(null), 3000);
     } finally {
       setSaving(false);
@@ -869,6 +892,7 @@ function AbsentButton({
   const compactClass = variant === 'compact' ? ' sm teacher-absent-btn' : '';
 
   return (
+    <>
     <button
       type="button"
       onClick={toggle}
@@ -884,6 +908,32 @@ function AbsentButton({
         </>
       )}
     </button>
+    {ask && typeof document !== 'undefined' && createPortal(
+      <div className={`ab-ov${askShown ? ' in' : ''}`} role="dialog" aria-modal="true" aria-label="تأكيد" onClick={closeAsk}>
+        <style>{`
+          .ab-ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .24s ease; }
+          .ab-ov.in { opacity: 1; }
+          .ab-box { width: 100%; max-width: 320px; background: var(--card); border-radius: 18px; padding: 18px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); text-align: center; transform: translateY(14px) scale(.97); opacity: 0; transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+          .ab-ov.in .ab-box { transform: none; opacity: 1; }
+          .ab-box p { margin: 4px 0 16px; font-size: 15.5px; font-weight: 700; color: var(--ink); line-height: 1.6; }
+          .ab-box p b { color: var(--warn); }
+          .ab-acts { display: flex; gap: 8px; }
+          .ab-acts button { flex: 1; height: 44px; border-radius: 12px; border: 0; font-family: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; transition: transform .15s; }
+          .ab-acts button:active { transform: scale(.97); }
+          .ab-yes { background: var(--warn); color: #fff; }
+          .ab-no { background: transparent; color: var(--ink2); box-shadow: inset 0 0 0 1.5px var(--line); }
+        `}</style>
+        <div className="ab-box" onClick={(e) => e.stopPropagation()}>
+          <p>{studentName}<br /><b>لن يحضر؟</b></p>
+          <div className="ab-acts">
+            <button type="button" className="ab-yes" onClick={toggle}>تأكيد</button>
+            <button type="button" className="ab-no" onClick={closeAsk}>إلغاء</button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    )}
+    </>
   );
 }
 
@@ -922,7 +972,8 @@ export function TeacherPortalClient({
   initialRows,
   hasActiveProgram,
   activeProgramName,
-  registration
+  registration,
+  exam
 }: {
   token: string;
   circleName: string;
@@ -931,6 +982,7 @@ export function TeacherPortalClient({
   hasActiveProgram: boolean;
   activeProgramName: string | null;
   registration: TeacherRegistration;
+  exam?: TeacherExam;
 }) {
   const closed = !!registration?.closed;
   const [rows, setRows] = useState<TeacherStudentRow[]>(initialRows);
@@ -971,11 +1023,16 @@ export function TeacherPortalClient({
 
   const [sel, setSel] = useState<number | null>(null);
   // Not-yet-registered students first, so the teacher sees what is left.
-  const sortedRows = useMemo(() => {
+  // Order is fixed when the page loads; students only move after a reload.
+  const [order] = useState<number[]>(() => {
     const rank = { none: 0, reg: 1, absent: 2 } as const;
-    return [...rows].sort((a, b) =>
-      rank[regState(a).state] - rank[regState(b).state] || (a.name || '').localeCompare(b.name || '', 'ar'));
-  }, [rows]);
+    return [...initialRows].sort((a, b) =>
+      rank[regState(a).state] - rank[regState(b).state] || (a.name || '').localeCompare(b.name || '', 'ar')).map((r) => r.id);
+  });
+  const sortedRows = useMemo(() => {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    return [...rows].sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9));
+  }, [rows, order]);
   const doneCount = rows.filter((r) => regState(r).state !== 'none').length;
   const regCount = rows.filter((r) => regState(r).state === 'reg').length;
   const absentCount = rows.filter((r) => regState(r).state === 'absent').length;
@@ -1025,13 +1082,13 @@ export function TeacherPortalClient({
         .tp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; }
         .tp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
         .tp-flt.sub { border-bottom-left-radius: 0; }
-        .tp-isub { display: flex; justify-content: flex-end; padding-inline-end: 6px; margin: -10px 0 12px; }
+        .tp-isub { display: flex; justify-content: flex-end; margin: -10px 0 12px; }
         .tp-isub > div { display: flex; gap: 1px; border-radius: 0 0 6px 6px; overflow: hidden; line-height: 1; }
         .tp-isub span { display: flex; align-items: stretch; white-space: nowrap; color: #fff; }
         .tp-isub span b { display: flex; align-items: center; padding: 3px 5px 4px; font-size: 11px; background: rgba(0,0,0,.22); font-weight: 800; }
         .tp-isub span em { display: flex; align-items: center; padding: 3px 5px 4px; font-size: 9.5px; font-style: normal; font-weight: 700; }
         .tp-isub .g { background: var(--ok); } .tp-isub .w { background: var(--warn); }
-        .st-stu-card.tp-card { padding: 10px 14px; gap: 8px; }
+        .st-stu-card.tp-card { padding: 13px 14px; gap: 11px; }
         .tp-card .st-stu-head .tp-st { flex-shrink: 0; max-width: 55%; }
         .tp-card .st-stu-head .tp-st small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .st-stu-actions > button.teacher-absent-btn { flex: 0 0 auto; padding: 0 14px; }
@@ -1054,8 +1111,17 @@ export function TeacherPortalClient({
         <>
         <section className="tp-info">
           <div className="d">
-            <small>تسجيل الأجزاء</small>
-            <b>{activeProgramName || 'برنامج السرد'}</b>
+            {exam ? (
+              <>
+                <small>موعد الاختبار · {exam.left}</small>
+                <b><bdi dir="ltr">{exam.date}</bdi> هـ</b>
+              </>
+            ) : (
+              <>
+                <small>تسجيل الأجزاء</small>
+                <b>{activeProgramName || 'برنامج السرد'}</b>
+              </>
+            )}
           </div>
           <div className="k">
             <b><i>{doneCount}</i><span>/</span><span>{rows.length}</span></b>
@@ -1065,7 +1131,7 @@ export function TeacherPortalClient({
         {registration && (
           <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-            <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.label}</b> · {registration.left}</>}</span>
+            <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.weekday} <bdi dir="ltr">{registration.md}</bdi></b> · {registration.left}</>}</span>
           </div>
         )}
         <div className={`tp-flt${regCount || absentCount ? ' sub' : ''}`}>

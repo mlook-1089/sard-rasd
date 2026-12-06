@@ -5,7 +5,7 @@ import { and, eq, sql, inArray } from 'drizzle-orm';
 import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
 import { getActiveProgram } from '@/lib/activeProgram';
-import { daysLeftLabel, daysUntil, formatDeadline, isRegistrationClosed, isValidDeadline } from '@/lib/registration';
+import { daysUntil, hijriMonthDay, hijriSlash, isRegistrationClosed, isValidDeadline, weekdayAr, whenLabel } from '@/lib/registration';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,10 +59,16 @@ export default async function TeacherPortal({ params }: PageProps) {
   const registration = deadline && isValidDeadline(deadline)
     ? {
         closed: isRegistrationClosed(deadline),
-        label: formatDeadline(deadline),
-        left: daysLeftLabel(daysUntil(deadline)),
+        label: `${weekdayAr(deadline)} ${hijriMonthDay(deadline)}`,
+        weekday: weekdayAr(deadline),
+        md: hijriMonthDay(deadline),
+        left: whenLabel(daysUntil(deadline)),
         days: daysUntil(deadline)
       }
+    : null;
+  const examIso = program?.examDate || null;
+  const exam = examIso && isValidDeadline(examIso) && daysUntil(examIso) >= 0
+    ? { date: hijriSlash(examIso), left: whenLabel(daysUntil(examIso)) }
     : null;
   const attendanceMap = new Map<number, 'present' | 'absent' | 'unset'>();
   if (program && studs.length > 0) {
@@ -154,6 +160,7 @@ export default async function TeacherPortal({ params }: PageProps) {
         hasActiveProgram={!!program}
         activeProgramName={program?.name || null}
         registration={registration}
+        exam={exam}
       />
     </main>
   );

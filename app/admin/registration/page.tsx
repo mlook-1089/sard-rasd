@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { daysLeftLabel, daysUntil, formatDeadline, isValidDeadline, riyadhToday } from '@/lib/registration';
+import { daysLeftLabel, daysUntil, hijriMonthDay, hijriSlash, isValidDeadline, riyadhToday, weekdayAr, whenLabel } from '@/lib/registration';
 
 type State = 'reg' | 'absent' | 'none';
-type Program = { id: number; name: string; deadline: string | null } | null;
+type Program = { id: number; name: string; deadline: string | null; examDate: string | null } | null;
 type Circle = { id: number; name: string; teacherName: string | null; linkToken: string | null; targeted: boolean };
 type Student = { id: number; name: string; circleId: number; state: State; juzs: number[] };
 type CircleStat = Circle & { all: number; done: number };
@@ -104,6 +104,7 @@ export default function RegistrationPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
   const [dlSel, setDlSel] = useState<string | null>(null);
+  const [dateKind, setDateKind] = useState<'deadline' | 'exam'>('deadline');
   const [calStart, setCalStart] = useState<string>(() => monthStart(riyadhToday()));
   const [calDir, setCalDir] = useState<'next' | 'prev' | ''>('');
 
@@ -153,6 +154,10 @@ export default function RegistrationPage() {
 
   const deadline = program?.deadline && isValidDeadline(program.deadline) ? program.deadline : null;
   const days = deadline ? daysUntil(deadline) : null;
+  const examDate = program?.examDate && isValidDeadline(program.examDate) ? program.examDate : null;
+  const examDays = examDate ? daysUntil(examDate) : null;
+  const curDate = dateKind === 'exam' ? examDate : deadline;
+  const dateTitle = dateKind === 'exam' ? 'موعد الاختبار' : 'نهاية الإدخال';
   const today = riyadhToday();
 
   // Share sheet on phones; copy to clipboard elsewhere.
@@ -172,9 +177,11 @@ export default function RegistrationPage() {
     setSheetOpen(true);
   }
 
-  function openDate() {
-    setDlSel(deadline);
-    setCalStart(monthStart(deadline && deadline > today ? deadline : today));
+  function openDate(kind: 'deadline' | 'exam') {
+    const cur = kind === 'exam' ? examDate : deadline;
+    setDateKind(kind);
+    setDlSel(cur);
+    setCalStart(monthStart(cur && cur > today ? cur : today));
     setCalDir('');
     setDateOpen(true);
   }
@@ -191,11 +198,11 @@ export default function RegistrationPage() {
       const res = await fetch('/api/circles/registration', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ deadline: value })
+        body: JSON.stringify(dateKind === 'exam' ? { examDate: value } : { deadline: value })
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok) {
-        setProgram((p) => (p ? { ...p, deadline: d.deadline ?? null } : p));
+        setProgram((p) => (p ? { ...p, deadline: d.deadline ?? null, examDate: d.examDate ?? null } : p));
         setDateOpen(false);
       }
     } finally {
@@ -226,7 +233,8 @@ export default function RegistrationPage() {
         .rg-fade { animation: rgFade .35s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes rgFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
         .rg-card { padding: 16px; display: grid; gap: 14px; }
-        .rg-dl { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card2); padding: 10px 12px; cursor: pointer; font-family: inherit; text-align: start; transition: border-color .2s, transform .15s; }
+        .rg-dls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .rg-dl { display: flex; flex-direction: column; align-items: flex-start !important; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card2); padding: 10px 12px; cursor: pointer; font-family: inherit; text-align: start; transition: border-color .2s, transform .15s; }
         .rg-dl:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); }
         .rg-dl:active:not(:disabled) { transform: scale(.99); }
         .rg-dl small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 700; }
@@ -320,15 +328,26 @@ export default function RegistrationPage() {
       ) : (
         <div className="rg-fade">
           <section className="u-card rg-card">
-            <button type="button" className="rg-dl" disabled={!program} onClick={openDate} aria-label="نهاية الإدخال">
-              <span>
-                <small>نهاية الإدخال</small>
-                {deadline ? <b>{formatDeadline(deadline)}</b> : <b className="none">غير محدد</b>}
-              </span>
-              {deadline && days != null && (
-                <span className={`rg-left${days < 0 ? ' over' : days <= 2 ? ' soon' : ''}`}>{days < 0 ? 'مقفلة' : daysLeftLabel(days)}</span>
-              )}
-            </button>
+            <div className="rg-dls">
+              <button type="button" className="rg-dl" disabled={!program} onClick={() => openDate('exam')} aria-label="موعد الاختبار">
+                <span>
+                  <small>موعد الاختبار</small>
+                  {examDate ? <b><bdi dir="ltr">{hijriSlash(examDate)}</bdi> هـ</b> : <b className="none">غير محدد</b>}
+                </span>
+                {examDate && examDays != null && (
+                  <span className={`rg-left${examDays < 0 ? ' over' : ''}`}>{examDays < 0 ? 'انتهى' : whenLabel(examDays)}</span>
+                )}
+              </button>
+              <button type="button" className="rg-dl" disabled={!program} onClick={() => openDate('deadline')} aria-label="نهاية الإدخال">
+                <span>
+                  <small>نهاية الإدخال</small>
+                  {deadline ? <b>{weekdayAr(deadline)} <bdi dir="ltr">{hijriMonthDay(deadline)}</bdi></b> : <b className="none">غير محدد</b>}
+                </span>
+                {deadline && days != null && (
+                  <span className={`rg-left${days < 0 ? ' over' : days <= 2 ? ' soon' : ''}`}>{days < 0 ? 'مقفلة' : daysLeftLabel(days)}</span>
+                )}
+              </button>
+            </div>
 
             <div className="rg-total">
               <span className="n">{done}<i>/{total}</i></span>
@@ -397,9 +416,9 @@ export default function RegistrationPage() {
         </div>
       )}
 
-      <Modal open={dateOpen} onClose={() => setDateOpen(false)} label="نهاية الإدخال" width={400}>
+      <Modal open={dateOpen} onClose={() => setDateOpen(false)} label={dateTitle} width={400}>
         <div className="rg-mh" style={{ alignItems: 'center' }}>
-          <h3>نهاية الإدخال</h3>
+          <h3>{dateTitle}</h3>
           <button type="button" className="u-icon-btn" aria-label="إغلاق" onClick={() => setDateOpen(false)}>{CloseIcon}</button>
         </div>
         <div className="cal-h">
@@ -419,7 +438,7 @@ export default function RegistrationPage() {
               key={d}
               type="button"
               disabled={d < today}
-              className={[dlSel === d ? 'on' : dlSel && d >= today && d < dlSel ? 'rng' : '', d === today ? 'today' : ''].join(' ')}
+              className={[dlSel === d ? 'on' : dateKind === 'deadline' && dlSel && d >= today && d < dlSel ? 'rng' : '', d === today ? 'today' : ''].join(' ')}
               onClick={() => setDlSel(d)}
             >
               {hDay(d)}
@@ -428,9 +447,9 @@ export default function RegistrationPage() {
         </div>
         <div className="dlf">
           <span>
-            {deadline && <button type="button" className="rg-a mute" disabled={busy} onClick={() => saveDeadline(null)}>إلغاء الموعد</button>}
+            {curDate && <button type="button" className="rg-a mute" disabled={busy} onClick={() => saveDeadline(null)}>إلغاء الموعد</button>}
           </span>
-          <button type="button" className="u-btn u-btn-p" disabled={busy || !dlSel || dlSel === deadline} onClick={() => saveDeadline(dlSel)} style={{ minHeight: 42, minWidth: 84 }}>
+          <button type="button" className="u-btn u-btn-p" disabled={busy || !dlSel || dlSel === curDate} onClick={() => saveDeadline(dlSel)} style={{ minHeight: 42, minWidth: 84 }}>
             حفظ
           </button>
         </div>

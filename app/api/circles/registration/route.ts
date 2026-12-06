@@ -10,7 +10,8 @@ import { isValidDeadline } from '@/lib/registration';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Sets (or clears, with null) the teacher-registration deadline of the active program.
+// Sets (or clears, with null) the active program's teacher-registration
+// deadline and/or exam date. Only the fields present in the body change.
 export async function PUT(req: Request) {
   noStore();
   const g = await requireRole(['admin']);
@@ -19,13 +20,20 @@ export async function PUT(req: Request) {
   const program = await getActiveProgram();
   if (!program) return NextResponse.json({ error: 'لا يوجد برنامج نشط' }, { status: 409 });
 
-  const b = (await req.json().catch(() => ({}))) as { deadline?: unknown };
-  const deadline = b.deadline === null || b.deadline === '' ? null : b.deadline;
-  if (deadline !== null && !isValidDeadline(deadline)) {
-    return NextResponse.json({ error: 'تاريخ غير صالح' }, { status: 400 });
+  const b = (await req.json().catch(() => ({}))) as { deadline?: unknown; examDate?: unknown };
+  const patch: { registrationDeadline?: string | null; examDate?: string | null } = {};
+  for (const [key, col] of [['deadline', 'registrationDeadline'], ['examDate', 'examDate']] as const) {
+    if (!(key in b)) continue;
+    const v = b[key] === null || b[key] === '' ? null : b[key];
+    if (v !== null && !isValidDeadline(v)) {
+      return NextResponse.json({ error: 'تاريخ غير صالح' }, { status: 400 });
+    }
+    patch[col] = v as string | null;
   }
+  if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'لا شيء للتحديث' }, { status: 400 });
 
-  await db.update(programs).set({ registrationDeadline: deadline as string | null }).where(eq(programs.id, program.id));
+  const [row] = await db.update(programs).set(patch).where(eq(programs.id, program.id))
+    .returning({ deadline: programs.registrationDeadline, examDate: programs.examDate });
   revalidatePath('/admin/circles');
-  return NextResponse.json({ ok: true, deadline });
+  return NextResponse.json({ ok: true, deadline: row?.deadline ?? null, examDate: row?.examDate ?? null });
 }

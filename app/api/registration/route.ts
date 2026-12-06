@@ -57,7 +57,7 @@ export async function GET() {
   return NextResponse.json(
     {
       program: program
-        ? { id: program.id, name: program.name, deadline: program.registrationDeadline ?? null }
+        ? { id: program.id, name: program.name, deadline: program.registrationDeadline ?? null, examDate: program.examDate ?? null }
         : null,
       circles: circleRows,
       students: out

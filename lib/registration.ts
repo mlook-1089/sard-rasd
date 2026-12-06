@@ -54,3 +54,39 @@ export function daysLeftLabel(days: number): string {
   if (days <= 10) return `باقي ${days} أيام`;
   return `باقي ${days} يومًا`;
 }
+
+// ----- Numeric Hijri formats, same as the central exams site -----
+function hijriParts(iso: string) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
+      timeZone: 'Asia/Riyadh', year: 'numeric', month: 'numeric', day: 'numeric'
+    }).formatToParts(d).map((x) => [x.type, x.value])
+  );
+  return { y: parseInt(p.year, 10), m: parseInt(p.month, 10), d: parseInt(p.day, 10) };
+}
+
+/** «1448/6/30» */
+export function hijriSlash(iso: string): string {
+  const p = hijriParts(iso);
+  return `${p.y}/${p.m}/${p.d}`;
+}
+
+/** «6/27» (month/day) */
+export function hijriMonthDay(iso: string): string {
+  const p = hijriParts(iso);
+  return `${p.m}/${p.d}`;
+}
+
+/** «الاثنين» */
+export function weekdayAr(iso: string): string {
+  return new Intl.DateTimeFormat('ar-SA', { timeZone: 'Asia/Riyadh', weekday: 'long' }).format(new Date(`${iso}T12:00:00Z`));
+}
+
+/** «اليوم» · «غدًا» · «بعد يومين» · «بعد ٥ أيام» */
+export function whenLabel(days: number): string {
+  if (days <= 0) return 'اليوم';
+  if (days === 1) return 'غدًا';
+  if (days === 2) return 'بعد يومين';
+  return `بعد ${days}${days <= 10 ? ' أيام' : ' يومًا'}`;
+}
