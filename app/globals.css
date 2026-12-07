@@ -1173,3 +1173,10 @@ input[type="file"] { max-width: 100%; }
 .pg-enter{ animation: pgEnter .32s cubic-bezier(.2,.8,.2,1) backwards; } /* not "both": a lingering transform would trap position:fixed popups inside the page */
 @keyframes pgEnter{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
 @media (prefers-reduced-motion: reduce){ .pg-enter{ animation:none; } }
+
+/* Phones: tapping text must not trigger Chrome's "Touch to Search" / text selection.
+   Typing fields keep normal selection. */
+@media (pointer: coarse){
+  body{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  input, textarea, [contenteditable="true"]{ -webkit-user-select:text; user-select:text; }
+}

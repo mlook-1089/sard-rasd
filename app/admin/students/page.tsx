@@ -89,6 +89,7 @@ export default function StudentsPage() {
   const [committeeFilter, setCommitteeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [levelFilter, setLevelFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
 
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -275,21 +276,39 @@ export default function StudentsPage() {
 
   return (
     <div className="u-page">
-      <div className="u-top">
-        <div><h1>إدارة الطلاب</h1></div>
+      <style>{`
+        .sx-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+        .sx-bar .u-search { flex: 1 1 auto; min-width: 0; margin: 0; }
+        .sx-f { position: relative; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s, color .2s; }
+        .sx-f.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+        .sx-f i { position: absolute; top: 6px; inset-inline-end: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+        .sx-panel { animation: sxIn .22s ease both; }
+        @keyframes sxIn { from { opacity: 0; transform: translateY(-4px); } }
+        .sx-sel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 700; color: var(--ink3); margin: 0 2px 10px; }
+        .sx-sel label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+        .sx-c { padding: 11px 12px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; }
+        .sx-c:last-child { border-bottom: 0; }
+        .sx-c .n { font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sx-c .st { font-size: 11.5px; font-weight: 800; }
+        .sx-c .m { grid-column: 2 / -1; font-size: 12px; color: var(--ink3); font-weight: 600; }
+        .sx-c .a { grid-column: 2 / -1; display: flex; gap: 4px; margin-top: 4px; }
+        .sx-c .a .u-icon-btn { width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important; }
+      `}</style>
+
+      <div className="sx-bar">
+        <div className="u-search">
+          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث بالاسم أو الهوية" />
+        </div>
+        <button type="button" className={`sx-f${showFilters ? ' on' : ''}`} onClick={() => setShowFilters((v) => !v)} aria-label="الفلاتر">
+          <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16l-6 8v5l-4 2v-7L4 5z" /></svg>
+          {(circleFilter || committeeFilter || statusFilter || levelFilter) && !showFilters && <i />}
+        </button>
       </div>
 
-      <div className="u-card">
+      {showFilters && (
+      <div className="u-card sx-panel">
         <div className="u-row" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
-          <div className="u-field" style={{ margin: 0, flex: '1 1 180px' }}>
-            <label>بحث</label>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="بالاسم أو الهوية"
-              className="u-input"
-            />
-          </div>
           <div className="u-field" style={{ margin: 0, flex: '1 1 150px' }}>
             <label>الحلقة</label>
             <select value={circleFilter} onChange={(e) => setCircleFilter(e.target.value)} className="u-input">
@@ -332,22 +351,22 @@ export default function StudentsPage() {
           </div>
         </div>
       </div>
+      )}
 
       {!loading && rows.length > 0 && (
-        <div className="u-card" style={{ padding: 12 }}>
-          <div className="u-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 700, cursor: 'pointer' }}>
+        <div className={selectedRows.length > 0 ? 'u-card' : ''} style={{ padding: selectedRows.length > 0 ? 12 : 0 }}>
+          <div className="sx-sel">
+            <span>{visibleIds.length} طالب</span>
+            <label>
               <input
                 type="checkbox"
                 checked={allVisibleSelected}
                 onChange={toggleAllVisible}
                 disabled={visibleIds.length === 0}
               />
-              تحديد الكل الظاهر ({visibleIds.length})
+              تحديد الكل
             </label>
-            <span className={`u-pill ${selectedRows.length > 0 ? 'brand' : 'mute'}`}>
-              المحدد: {selectedRows.length}
-            </span>
+            {selectedRows.length > 0 && <span style={{ color: 'var(--brand-ink)' }}>المحدد {selectedRows.length}</span>}
             {selectedRows.length > 0 && (
               <>
                 <button
@@ -407,41 +426,30 @@ export default function StudentsPage() {
       ) : filteredAndSorted.length === 0 ? (
         <div className="u-empty">لا توجد نتائج</div>
       ) : isMobile ? (
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div className="u-card" style={{ padding: 0, overflow: 'hidden' }}>
           {filteredAndSorted.map((r) => {
             const pill = STATUS_PILL[r.status] || { label: r.status, variant: 'mute' };
             const hizbCount = Array.isArray(r.hizbs) ? r.hizbs.length : (r.hizbsCount ?? 0);
             const hasPhone = Boolean(r.parentPhone && formatSaudiPhone(r.parentPhone));
+            const stColor = pill.variant === 'ok' ? 'var(--ok)' : pill.variant === 'warn' ? 'var(--warn)' : pill.variant === 'bad' ? 'var(--bad)' : 'var(--ink3)';
             return (
-              <div key={r.id} className="u-card" style={{ margin: 0, padding: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', minWidth: 0 }}>
-                    <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleStudent(r.id)} />
-                    <span className="font-bold" style={{ fontSize: 15 }}>{r.name}</span>
-                  </label>
-                  <span className={`u-pill ${pill.variant}`}>{pill.label}</span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px', fontSize: 13, marginBottom: 12 }}>
-                  <div><span className="u-muted">الهوية: </span><span>{r.nationalId || '—'}</span></div>
-                  <div><span className="u-muted">ولي الأمر: </span><span dir="ltr">{r.parentPhone || '—'}</span></div>
-                  <div><span className="u-muted">المستوى: </span><span>{r.level || '—'}</span></div>
-                  <div><span className="u-muted">الأحزاب: </span><span className="font-semibold">{hizbCount}/60 {r.hizbsLocked ? '🔒' : ''}</span></div>
-                  <div><span className="u-muted">الحلقة: </span><span>{r.circleName || '—'}</span></div>
-                  <div><span className="u-muted">اللجنة: </span><span>{r.committeeName || '—'}</span></div>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+              <div key={r.id} className="sx-c">
+                <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleStudent(r.id)} aria-label={`تحديد ${r.name}`} />
+                <span className="n">{r.name}</span>
+                <span className="st" style={{ color: stColor }}>{pill.label}</span>
+                <span className="m">{[r.circleName, r.level, r.committeeName].filter(Boolean).join(' · ') || '—'} · {hizbCount} حزب{r.hizbsLocked ? ' 🔒' : ''}</span>
+                <div className="a">
                   <button type="button" onClick={() => setEditing(r)} className="u-icon-btn u-icon-btn-info" title="تعديل" aria-label="تعديل">
-                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536M4 20h4L19 9a2.5 2.5 0 00-3.536-3.536L4 16v4z"/></svg>
-                  </button>
-                  <button type="button" onClick={() => setConfirmAction({ kind: 'delete', student: r })} className="u-icon-btn u-icon-btn-bad" title="حذف" aria-label="حذف">
-                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"/></svg>
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536M4 20h4L19 9a2.5 2.5 0 00-3.536-3.536L4 16v4z"/></svg>
                   </button>
                   {hasPhone && (
-                    <a href={buildWhatsAppUrl(r, whatsappTemplate)} target="_blank" rel="noopener noreferrer"
-                      className="u-icon-btn u-icon-btn-whatsapp" title={`واتساب — ${r.parentPhone}`} aria-label="إرسال واتساب">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
+                    <a href={buildWhatsAppUrl(r, whatsappTemplate)} target="_blank" rel="noopener noreferrer" className="u-icon-btn u-icon-btn-whatsapp" title={`واتساب — ${r.parentPhone}`} aria-label="إرسال واتساب">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
                     </a>
                   )}
+                  <button type="button" onClick={() => setConfirmAction({ kind: 'delete', student: r })} className="u-icon-btn u-icon-btn-bad" title="حذف" aria-label="حذف">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"/></svg>
+                  </button>
                 </div>
               </div>
             );
