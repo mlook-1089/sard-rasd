@@ -18,10 +18,10 @@ export default async function ReciterLayout({ children }: { children: React.Reac
   return (
     <AppShell
       title="بوابة المسمع"
-      subtitle="حساب موحّد"
+      subtitle="رصد التسميع"
       role="reciter"
       userName="المسمع"
-      userRoleLabel="حساب موحّد"
+      userRoleLabel="مسمّع"
       nav={nav}
       hideBottomNav
     >

@@ -899,32 +899,9 @@ export default function RecordFlow({
         );
       })()}
 
-      {!!liveCommitteeId && !active && (() => {
-        const pool = students.filter((x) => (x.attendanceStatus ?? 'unset') !== 'absent' && (x.assigned?.length ?? 0) > 0);
-        const doneN = pool.filter((x) => x.remaining.length === 0).length;
-        return (
-          <section className="rc-info">
-            <style>{`
-              .rc-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
-              .rc-info .d { flex: 1; min-width: 0; }
-              .rc-info .d small { display: block; font-size: 11px; opacity: .75; }
-              .rc-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-              .rc-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
-              .rc-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
-              .rc-info .k b i { font-style: normal; opacity: .55; }
-              .rc-info .k b span:first-of-type { opacity: .55; }
-              .rc-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
-              .rc-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
-            `}</style>
-            <div className="d">
-              <small>{reciterName ? `المسمّع: ${reciterName}` : 'رصد التسميع'}</small>
-              <b>{committeeName || 'رصد التسميع'}</b>
-            </div>
-            <div className="k"><b><i>{loaded ? doneN : '–'}</i><span>/</span><span>{loaded ? pool.length : '–'}</span></b></div>
-            <div className="pg" aria-hidden="true"><i style={{ width: `${pool.length ? Math.round((doneN / pool.length) * 100) : 0}%` }} /></div>
-          </section>
-        );
-      })()}
+      {!!liveCommitteeId && !active && !selected && (committeeName || reciterName) && (
+        <div className="rc-who">{[committeeName, reciterName].filter(Boolean).join(' · ')}</div>
+      )}
 
       {committeeIdRequired && !chosenCommittee && (
         <div className="u-card">
@@ -952,6 +929,9 @@ export default function RecordFlow({
           {(!selected || showPicker) && (
           <div className="u-card record-student-picker-card rp">
             <style>{`
+              .rp { animation: rpIn .25s ease backwards; }
+              @keyframes rpIn { from { opacity: 0; transform: translateY(6px); } }
+              .rc-who { font-size: 12.5px; font-weight: 700; color: var(--ink3); margin: -2px 2px 0; }
               .rp-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
               .rp-h h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
               .rp-flt { display: flex; gap: 6px; background: var(--card2); border-radius: 10px; padding: 3px; margin-bottom: 10px; }
@@ -1073,14 +1053,17 @@ export default function RecordFlow({
                   .hz-back { flex-shrink: 0; width: 36px; height: 36px; margin-inline-start: -6px; border: 0; border-radius: 10px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s; }
                   .hz-back:active { background: var(--card2); }
                   .hz-sw { flex-shrink: 0; border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px 2px; }
-                  .hz-g { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 460px; }
-                  .hz-c { aspect-ratio: 1; min-width: 0; border: 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; background: var(--card2); color: var(--ink); transition: transform .12s, background .2s, color .2s; }
-                  .hz-c:active { transform: scale(.92); }
-                  .hz-c b { font-size: 16px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-                  .hz-c small { font-size: 10.5px; font-weight: 800; opacity: .85; font-variant-numeric: tabular-nums; }
-                  .hz-c.ok { background: #1E7A4C; color: #fff; }
-                  .hz-c.bad { background: #B42318; color: #fff; }
-                  .hz-c.on { background: var(--brand); color: #fff; box-shadow: 0 6px 14px -8px var(--brand); }
+                  .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px 8px; }
+                  .hz-jl { font-size: 11px; font-weight: 800; color: var(--ink3); text-align: center; margin-bottom: 4px; }
+                  .hz-pair { display: flex; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+                  .hz-c { flex: 1; min-width: 0; height: 52px; border: 0; border-inline-start: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; background: var(--card); color: var(--ink2); transition: background .22s ease, color .22s ease, transform .12s ease; }
+                  .hz-c:first-child { border-inline-start: 0; }
+                  .hz-c:active { transform: scale(.95); }
+                  .hz-c small { font-size: 10.5px; font-weight: 700; opacity: .8; }
+                  .hz-c b { font-size: 16px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink3); }
+                  .hz-c.ok { background: #e6f4ea; } .hz-c.ok b { color: #15803d; }
+                  .hz-c.bad { background: #fdecec; } .hz-c.bad b { color: #b91c1c; }
+                  .hz-c.on { background: var(--brand); color: #fff; } .hz-c.on b { color: #fff; }
                   .hz-go { height: 52px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; animation: hzIn .25s ease both; }
                   .hz-go:disabled { opacity: .5; }
                 `}</style>
@@ -1111,24 +1094,31 @@ export default function RecordFlow({
                 ) : (
                   <>
                     <div className="hz-g">
-                      {assignedList.map((n) => {
-                        const res = hizbResults[n];
-                        const isChosen = chosenHizb === n;
-                        const cls = res ? (res.passed ? ' ok' : ' bad') : isChosen ? ' on' : '';
-                        return (
-                          <button
-                            key={n}
-                            type="button"
-                            disabled={!res && starting}
-                            className={`hz-c${cls}`}
-                            title={res ? 'اضغط لتعديل الرصد' : undefined}
-                            onClick={() => { if (res) openEditRecordedHizbModal(n, res); else { setChosenHizb(n); setErrorMsg(null); } }}
-                          >
-                            <b>{n}</b>
-                            {res && <small>{res.score}</small>}
-                          </button>
-                        );
-                      })}
+                      {Array.from(new Set(assignedList.map((h) => Math.ceil(h / 2)))).map((j) => (
+                        <div key={j} className="hz-j">
+                          <div className="hz-jl">الجزء {j}</div>
+                          <div className="hz-pair">
+                            {assignedList.filter((h) => Math.ceil(h / 2) === j).map((n) => {
+                              const res = hizbResults[n];
+                              const isChosen = chosenHizb === n;
+                              const cls = res ? (res.passed ? ' ok' : ' bad') : isChosen ? ' on' : '';
+                              return (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  disabled={!res && starting}
+                                  className={`hz-c${cls}`}
+                                  title={res ? 'اضغط لتعديل الرصد' : undefined}
+                                  onClick={() => { if (res) openEditRecordedHizbModal(n, res); else { setChosenHizb(n); setErrorMsg(null); } }}
+                                >
+                                  <small>حزب {n}</small>
+                                  <b>{res ? res.score : isChosen ? '✓' : '—'}</b>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                     {chosenHizb && (
                       <button type="button" className="hz-go" onClick={() => start(chosenHizb)} disabled={!reciterName.trim() || starting}>
@@ -1208,32 +1198,33 @@ export default function RecordFlow({
       {active && selected && (
         <div className={`rx${errorFlash ? ' flash' : ''}`}>
           <style>{`
-            .rx { display: grid; gap: 12px; }
-            .rx-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
+            .rx { display: grid; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
+            @keyframes rxIn { from { opacity: 0; transform: translateY(8px); } }
+            .rx-top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
             .rx-top .who { flex: 1; min-width: 0; }
-            .rx-top .who b { display: block; font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .rx-top .who b { display: block; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
             .rx-top .who small { font-size: 12px; opacity: .75; }
-            .rx-time { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
+            .rx-time { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
             .rx-time.warn { color: #F5D78A; } .rx-time.bad { color: #FF9C9C; }
-            .rx-ib { width: 38px; height: 38px; border-radius: 11px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; cursor: pointer; text-decoration: none; transition: background .2s; flex-shrink: 0; }
+            .rx-ib { width: 34px; height: 34px; border-radius: 11px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; cursor: pointer; text-decoration: none; transition: background .2s; flex-shrink: 0; }
             .rx-ib.on { background: #F5D78A; color: #002B49; }
-            .rx-score { text-align: center; padding: 6px 0 2px; }
-            .rx-score b { display: block; font-size: 84px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; transition: color .3s; }
+            .rx-score { text-align: center; padding: 2px 0 0; }
+            .rx-score b { display: block; font-size: 54px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; transition: color .3s; }
             .rx-score b.pulse { animation: rxPulse .35s ease; }
             @keyframes rxPulse { 40% { transform: scale(1.08); } }
-            .rx-score span { font-size: 14px; font-weight: 800; }
+            .rx-score span { font-size: 13px; font-weight: 800; }
             .rx-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-            .rx-tile { position: relative; height: 168px; border: 0; border-radius: 20px; color: #fff; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .12s, filter .12s; }
+            .rx-tile { position: relative; height: 112px; border: 0; border-radius: 16px; color: #fff; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .12s, filter .12s; }
             .rx-tile:active { transform: scale(.96); filter: brightness(1.08); }
             .rx-tile.err { background: #B42318; } .rx-tile.alt { background: #B54708; }
-            .rx-tile b { font-size: 56px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-            .rx-tile span { font-size: 15px; font-weight: 800; }
-            .rx-tile small { font-size: 11.5px; font-weight: 700; opacity: .75; }
-            .rx-minus { position: absolute; top: 10px; inset-inline-start: 10px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+            .rx-tile b { font-size: 38px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+            .rx-tile span { font-size: 13.5px; font-weight: 800; }
+            .rx-tile small { font-size: 10.5px; font-weight: 700; opacity: .75; }
+            .rx-minus { position: absolute; top: 8px; inset-inline-start: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; line-height: 1; display: grid; place-items: center; cursor: pointer; }
             .rx-minus:disabled { opacity: .3; cursor: default; }
             .rx-undo { justify-self: center; border: 0; background: none; color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; padding: 4px 10px; }
             .rx-undo:disabled { opacity: .35; cursor: default; }
-            .rx-end { height: 54px; border: 0; border-radius: 16px; background: var(--ok); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; transition: transform .12s, opacity .2s; }
+            .rx-end { height: 48px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: transform .12s, opacity .2s; }
             .rx-end:active { transform: scale(.98); }
             .rx-end:disabled { opacity: .6; }
             .rx-cancel { justify-self: center; border: 0; background: none; color: var(--bad); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 2px 10px 8px; opacity: .85; }
