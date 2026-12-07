@@ -215,6 +215,7 @@ async function main() {
   // (a Riyadh calendar date, YYYY-MM-DD) and circles excluded from tracking.
   await sql`ALTER TABLE programs ADD COLUMN IF NOT EXISTS registration_deadline TEXT`;
   await sql`ALTER TABLE programs ADD COLUMN IF NOT EXISTS exam_date TEXT`;
+  await sql`ALTER TABLE programs ADD COLUMN IF NOT EXISTS late_time TEXT`;
   await sql`ALTER TABLE circles ADD COLUMN IF NOT EXISTS registration_targeted BOOLEAN NOT NULL DEFAULT TRUE`;
   // Ajzaa of the student's last central exam. Shown shaded to the teacher as an
   // optional suggestion. Backfilled once from the older is_mandatory rows.

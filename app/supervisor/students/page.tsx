@@ -48,6 +48,7 @@ export default function SupStudentsReport() {
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [fil, setFil] = useState<'all' | 'done' | 'left' | 'none'>('all');
 
   useEffect(() => {
     setLoading(true);
@@ -104,6 +105,9 @@ export default function SupStudentsReport() {
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     const list = students.filter((s) => {
+      if (fil === 'done' && !(s.target > 0 && s.memorized >= s.target)) return false;
+      if (fil === 'left' && !(s.memorized > 0 && s.memorized < s.target)) return false;
+      if (fil === 'none' && s.memorized > 0) return false;
       if (!query) return true;
       return (
         (s.name || '').toLowerCase().includes(query) ||
@@ -121,7 +125,7 @@ export default function SupStudentsReport() {
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [students, q, sortKey, sortDir]);
+  }, [students, q, sortKey, sortDir, fil]);
 
   if (sel) return <StudentDetail student={sel} onBack={() => setSel(null)} />;
 
@@ -216,9 +220,11 @@ export default function SupStudentsReport() {
         .st-desktop-view { display: block; }
         .st-mobile-view { display: none; }
         @media (max-width: 640px) {
-          .st-desktop-view { display: none !important; }
-          .st-mobile-view { display: block !important; }
           .st-rpt-head { padding: 12px 14px; }
+          .st-rpt-table th, .st-rpt-table td { padding: 10px 6px; font-size: 13px; }
+          .st-rpt-table th:first-child, .st-rpt-table td:first-child { padding-inline-start: 12px; }
+          .st-rpt-link { font-size: 13.5px; }
+          .st-pct { font-size: 14px; }
         }
 
         .st-cards-list { display: flex; flex-direction: column; }
@@ -256,17 +262,46 @@ export default function SupStudentsReport() {
         .st-stu-meta { color: var(--ink2); font-size: 12.5px; display: flex; gap: 10px; flex-wrap: wrap; }
         .st-stu-meta .sep { color: var(--ink3); opacity: .5; }
         .st-stu-meta b { color: var(--ink); font-weight: 700; margin-inline-start: 3px; }
+        .sr-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); margin-bottom: 12px; }
+        .sr-info .d { flex: 1; min-width: 0; } .sr-info .d small { display: block; font-size: 11px; opacity: .75; } .sr-info .d b { display: block; font-size: 16px; font-weight: 700; }
+        .sr-info .k { padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); } .sr-info .k b { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .sr-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; } .sr-info .pg i { display: block; height: 100%; background: #4BE08A; border-radius: 5px; }
+        .sr-flt { display: flex; gap: 4px; background: var(--card2); border-radius: 10px; padding: 3px; margin-bottom: 10px; }
+        .sr-flt button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 7px 2px; font-family: inherit; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; transition: background .2s; }
+        .sr-flt button b { font-size: 11px; color: var(--ink3); margin-inline-start: 3px; }
+        .sr-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+        .sr-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center; width: 100%; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; }
+        .sr-row:last-child { border-bottom: 0; }
+        .sr-row .n { font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sr-row .p { font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .sr-row .m { font-size: 12px; color: var(--ink3); font-weight: 600; } .sr-row .m b { color: var(--ink2); font-variant-numeric: tabular-nums; }
+        .sr-row .bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; } .sr-row .bar i { display: block; height: 100%; background: var(--ok); border-radius: 4px; }
       ` }} />
 
-      <div className="u-top">
-        <div><h1>تقارير الطلاب</h1></div>
+      {!loading && students.length > 0 && (() => {
+        const tgt = students.reduce((a, x) => a + x.target, 0);
+        const mem = students.reduce((a, x) => a + x.memorized, 0);
+        const scored = students.filter((x) => x.scoredCount > 0);
+        const avg = scored.length ? Math.round(scored.reduce((a, x) => a + x.avgScore, 0) / scored.length) : 0;
+        const pct = tgt ? Math.round((mem / tgt) * 100) : 0;
+        return (
+          <section className="sr-info">
+            <div className="d"><small>تقرير اللجنة · متوسط الدرجات {avg}%</small><b>سُمّع {mem} من {tgt} حزب</b></div>
+            <div className="k"><b>{pct}%</b></div>
+            <div className="pg"><i style={{ width: `${pct}%` }} /></div>
+          </section>
+        );
+      })()}
+
+      <div className="sr-flt">
+        {([['all', 'الكل', students.length], ['done', 'خلّصوا', students.filter((x) => x.target > 0 && x.memorized >= x.target).length], ['left', 'باقي عليهم', students.filter((x) => x.memorized > 0 && x.memorized < x.target).length], ['none', 'ما بدأوا', students.filter((x) => x.memorized === 0).length]] as const).map(([v, l, n]) => (
+          <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>{l}<b>{n}</b></button>
+        ))}
       </div>
 
-      <div className="u-card" style={{ padding: 12 }}>
-        <div className="u-search" style={{ marginBottom: 0 }}>
-          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث باسم الطالب أو الحلقة..." />
-        </div>
+      <div className="u-search" style={{ marginBottom: 12 }}>
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الطالب أو الحلقة..." />
       </div>
 
       {loading ? (
@@ -278,13 +313,9 @@ export default function SupStudentsReport() {
       ) : (
         <div className="st-rpt-card">
           <div className="st-rpt-head">
-            <div className="st-rpt-title">تقرير اللجنة</div>
-            <div className="st-rpt-count">
-              <svg width="11" height="11" fill="currentColor" viewBox="0 0 24 24"><path d="M12 4l7 10H5z"/></svg>
-              {filtered.length} {filtered.length === 1 ? 'طالب' : 'طلاب'}
-            </div>
+            <div className="st-rpt-title">تقرير الطلاب التفصيلي</div>
+            <div className="st-rpt-count">{filtered.length}</div>
           </div>
-
           <div className="st-rpt-scroll st-desktop-view">
           <table className="st-rpt-table">
             <thead>
@@ -321,26 +352,6 @@ export default function SupStudentsReport() {
           </table>
           </div>
 
-          <div className="st-mobile-view st-cards-list">
-            {filtered.map((s) => {
-              return (
-                <div key={s.id} className="st-stu-card">
-                  <div className="st-stu-head">
-                    <button type="button" onClick={() => setSel(s)} className="st-stu-name">
-                      {s.name}
-                    </button>
-                    <span className="st-stu-pct" style={{ color: pctColor(s.avgScore) }}>{s.avgScore}%</span>
-                  </div>
-                  {s.circleName && <div className="st-stu-sub">{s.circleName}</div>}
-                  <div className="st-stu-meta">
-                    <span>الأحزاب <b>{s.target}</b></span>
-                    <span className="sep">·</span>
-                    <span>المرصود <b>{s.memorized}</b></span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
       )}
     </div>

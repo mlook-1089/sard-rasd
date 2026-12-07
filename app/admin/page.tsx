@@ -7,16 +7,18 @@ import Link from 'next/link';
 export const dynamic = 'force-dynamic';
 
 async function kpis() {
-  const [stCount] = await db.select({ c: count() }).from(students);
-  const [crCount] = await db.select({ c: count() }).from(circles);
-  const [coCount] = await db.select({ c: count() }).from(committees);
-  const [sessDone] = await db.select({ c: count() }).from(sessions)
-    .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE`);
-  const [recitedHizbs] = await db.select({
-    c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
-  }).from(sessions)
-    .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} = TRUE`);
-  const [targetSum] = await db.select({ c: count() }).from(studentHizbs);
+  const [[stCount], [crCount], [coCount], [sessDone], [recitedHizbs], [targetSum]] = await Promise.all([
+    db.select({ c: count() }).from(students),
+    db.select({ c: count() }).from(circles),
+    db.select({ c: count() }).from(committees),
+    db.select({ c: count() }).from(sessions)
+      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE`),
+    db.select({
+      c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
+    }).from(sessions)
+      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} = TRUE`),
+    db.select({ c: count() }).from(studentHizbs)
+  ]);
   const target = targetSum?.c ?? 0;
   const done = recitedHizbs?.c ?? 0;
   const completion = target > 0 ? Math.round((Number(done) / Number(target)) * 100) : 0;
@@ -43,54 +45,50 @@ export default async function AdminHome() {
   const dateStr = `${AR_DAYS[today.getDay()]}، ${today.getDate()} ${AR_MONTHS[today.getMonth()]} ${today.getFullYear()}`;
 
   return (
-    <div className="u-page">
-      {/* Hero */}
-      <div className="u-hero">
-        <div className="l">{dateStr}</div>
-        <div className="big">{greeting()} يا مدير المنصة 🌿</div>
-        <div className="u-bar"><i style={{ width: `${k.completion}%` }} /></div>
-        <div className="meta">
-          <span>الإنجاز العام</span>
-          <span className="u-num">{k.completion}%</span>
-        </div>
-      </div>
+    <div className="u-page ah">
+      <style>{`
+        .ah { display: grid; gap: 12px; }
+        .ah-hero { padding: 13px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); display: grid; gap: 8px; }
+        .ah-hero small { font-size: 11.5px; opacity: .75; }
+        .ah-hero b { font-size: 17px; font-weight: 700; }
+        .ah-hero .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; opacity: .9; }
+        .ah-hero .row strong { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .ah-hero .pg { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .ah-hero .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; }
+        .ah-q { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+        .ah-q a { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 4px; border-inline-start: 1px solid var(--line); text-decoration: none; color: var(--ink2); font-size: 11.5px; font-weight: 700; transition: background .2s; }
+        .ah-q a:first-child { border-inline-start: 0; }
+        .ah-q a:active { background: var(--card2); }
+        .ah-q a span { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-soft) !important; color: var(--brand-ink) !important; }
+        .ah-k { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+        .ah-k div { padding: 7px 4px; text-align: center; border-inline-start: 1px solid var(--line); }
+        .ah-k div:nth-child(3n+1) { border-inline-start: 0; }
+        .ah-k div:nth-child(n+4) { border-top: 1px solid var(--line); }
+        .ah-k b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--ink); }
+        .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
+      `}</style>
 
-      {/* Quick actions */}
-      <div className="u-grid2 md4">
-        <Link href="/admin/students/new" className="u-stat text-center quick-tile" style={{ textDecoration: 'none' }}>
-          <div className="quick-tile-ico" style={{ background: 'var(--brand-soft)', color: 'var(--brand-ink)' }}>
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>
-          </div>
-          <div className="l">إضافة طالب</div>
-        </Link>
-        <Link href="/admin/waiting-committee" className="u-stat text-center quick-tile" style={{ textDecoration: 'none' }}>
-          <div className="quick-tile-ico" style={{ background: 'var(--info-soft)', color: 'var(--info)' }}>
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
-          </div>
-          <div className="l">تعيين لجان</div>
-        </Link>
-        <Link href="/admin/attendance" className="u-stat text-center quick-tile" style={{ textDecoration: 'none' }}>
-          <div className="quick-tile-ico" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-          </div>
-          <div className="l">التحضير</div>
-        </Link>
-        <Link href="/honor" className="u-stat text-center quick-tile" style={{ textDecoration: 'none' }}>
-          <div className="quick-tile-ico" style={{ background: 'var(--gold-soft)', color: 'var(--gold)' }}>
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-          </div>
-          <div className="l">لوحة الشرف</div>
-        </Link>
-      </div>
+      <section className="ah-hero">
+        <small>{dateStr}</small>
+        <b>{greeting()} يا مدير المنصة</b>
+        <div className="row"><span>الإنجاز العام · {Number(k.done)} من {Number(k.target)} حزب</span><strong>{k.completion}%</strong></div>
+        <div className="pg"><i style={{ width: `${k.completion}%` }} /></div>
+      </section>
 
-      {/* 6 KPI cards */}
-      <div className="u-grid2 md4">
-        <div className="u-stat"><div className="l">إجمالي الطلاب</div><div className="v">{k.students}</div></div>
-        <div className="u-stat"><div className="l">الحلقات</div><div className="v">{k.circles}</div></div>
-        <div className="u-stat"><div className="l">اللجان</div><div className="v">{k.committees}</div></div>
-        <div className="u-stat"><div className="l">الأحزاب المقروءة</div><div className="v">{Number(k.done)}</div></div>
-        <div className="u-stat"><div className="l">الأوجه المقروءة</div><div className="v">{Number(k.done) * 20}</div></div>
-        <div className="u-stat"><div className="l">نسبة الإنجاز</div><div className="v" style={{ color: 'var(--ok)' }}>{k.completion}%</div></div>
+      <nav className="ah-q">
+        <Link href="/admin/students/new"><span style={{ background: 'var(--brand-soft)', color: 'var(--brand-ink)' }}><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg></span>إضافة طالب</Link>
+        <Link href="/admin/waiting-committee"><span style={{ background: 'var(--info-soft)', color: 'var(--info)' }}><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg></span>تعيين لجان</Link>
+        <Link href="/admin/attendance"><span style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg></span>التحضير</Link>
+        <Link href="/honor"><span style={{ background: 'var(--gold-soft)', color: 'var(--gold)' }}><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg></span>لوحة الشرف</Link>
+      </nav>
+
+      <div className="ah-k">
+        <div><b>{k.students}</b><span>الطلاب</span></div>
+        <div><b>{k.circles}</b><span>الحلقات</span></div>
+        <div><b>{k.committees}</b><span>اللجان</span></div>
+        <div><b style={{ color: 'var(--ok)' }}>{Number(k.done)}</b><span>الأحزاب المقروءة</span></div>
+        <div><b style={{ color: 'var(--ok)' }}>{Number(k.done) * 20}</b><span>الأوجه المقروءة</span></div>
+        <div><b style={{ color: 'var(--brand-ink)' }}>{Number(k.sessions)}</b><span>جلسات التسميع</span></div>
       </div>
 
       <LiveSessionsPanel scope="all" allowCancel />

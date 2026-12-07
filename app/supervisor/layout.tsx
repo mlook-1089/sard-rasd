@@ -5,7 +5,6 @@ import { committees, supervisors } from '@/lib/schema';
 import { eq } from 'drizzle-orm';
 import AppShell from '@/components/AppShell';
 import { icons } from '@/components/icons';
-import ActiveProgramBanner from '@/components/ActiveProgramBanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,9 +42,7 @@ export default async function SupervisorLayout({ children }: { children: React.R
       userName={supervisorName}
       userRoleLabel={committeeName || 'مشرف لجنة'}
       nav={nav}
-      hideBottomNav
     >
-      <ActiveProgramBanner />
       {children}
     </AppShell>
   );

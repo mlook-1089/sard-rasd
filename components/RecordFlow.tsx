@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import SelectMenu from '@/components/SelectMenu';
 import Link from 'next/link';
 
 type AttendanceStatus = 'present' | 'absent' | 'unset';
@@ -89,18 +90,23 @@ export default function RecordFlow({
   committeeId,
   defaultReciterName,
   committeeIdRequired = false,
-  committeesForReciter = []
+  committeesForReciter = [],
+  committeeName
 }: {
+  committeeName?: string;
   committeeId?: number;
   defaultReciterName?: string;
   committeeIdRequired?: boolean;
   committeesForReciter?: { id: number; name: string }[];
 }) {
   const [students, setStudents] = useState<Student[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [resShown, setResShown] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [chosenCommittee, setChosenCommittee] = useState<number | undefined>(committeeId);
   const [reciterName, setReciterName] = useState(defaultReciterName || '');
   const [q, setQ] = useState('');
-  const [attendanceFilter, setAttendanceFilter] = useState<'all' | 'present' | 'non_absent'>('all');
+  const [attendanceFilter, setAttendanceFilter] = useState<'all' | 'present'>('all');
   const [selected, setSelected] = useState<Student | null>(null);
   const [chosenHizb, setChosenHizb] = useState<number | null>(null);
   const [active, setActive] = useState<ActiveSession | null>(null);
@@ -165,6 +171,7 @@ export default function RecordFlow({
       const d = await r.json();
       const list: Student[] = d.students || [];
       setStudents(list);
+      setLoaded(true);
       return list;
     } catch {
       return [];
@@ -383,13 +390,25 @@ export default function RecordFlow({
       .catch(() => {});
   }, [selected]);
 
-  const filtered = students.filter((s) => {
-    if (q && !s.name.includes(q)) return false;
-    const att = s.attendanceStatus ?? 'unset';
-    if (attendanceFilter === 'present') return att === 'present';
-    if (attendanceFilter === 'non_absent') return att !== 'absent';
-    return true;
-  });
+  // «باقي عليهم» = still has hizbs to recite and not absent; «خلّصوا» = nothing left.
+  const isLeft = (s: Student) => (s.attendanceStatus ?? 'unset') !== 'absent' && s.remaining.length > 0;
+  const isDone = (s: Student) => (s.assigned?.length ?? 0) > 0 && s.remaining.length === 0;
+  const rankOf = (s: Student) => (s.activeSession ? 0 : isLeft(s) ? 1 : isDone(s) ? 2 : 3);
+  // Order is fixed from the first load; finished students move down after a page refresh.
+  const orderRef = useRef<Map<number, number> | null>(null);
+  if (!orderRef.current && students.length > 0) {
+    const sorted = [...students].sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, 'ar'));
+    orderRef.current = new Map(sorted.map((x, i) => [x.id, i]));
+  }
+  const posOf = (s: Student) => orderRef.current?.get(s.id) ?? 1e6;
+  const filtered = students
+    .filter((s) => {
+      if (q && !s.name.includes(q.trim())) return false;
+      const att = s.attendanceStatus ?? 'unset';
+      if (attendanceFilter === 'present') return att === 'present';
+      return true;
+    })
+    .sort((a, b) => posOf(a) - posOf(b) || a.name.localeCompare(b.name, 'ar'));
 
   // Compute active elapsed timer seconds (accounting for pauses)
   const nowMs = isPaused && pausedAt ? pausedAt : Date.now();
@@ -422,10 +441,10 @@ export default function RecordFlow({
       setActionHistory((prev) => [...prev, kind]);
       setPulse(true);
       setTimeout(() => setPulse(false), 360);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(kind === 'err' ? 60 : 25); } catch {}
+      }
       if (kind === 'err') {
-        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          try { navigator.vibrate(60); } catch {}
-        }
         setErrorFlash(true);
         setTimeout(() => setErrorFlash(false), 380);
       }
@@ -759,13 +778,27 @@ export default function RecordFlow({
         });
         return;
       }
-      setErrorMsg(`الطالب (${s.name}) في جلسة تسميع جارية حالياً (الحزب ${s.activeSession.hizbNumber} مع المسمع: ${s.activeSession.reciterName}). لا يمكن فتح جلستين لنفس الطالب في نفس الوقت.`);
+      // Being recited elsewhere: open the card to view only (no new session).
+      setErrorMsg(null);
+      setSelected(s);
+      setChosenHizb(null);
+      setShowPicker(false);
+      try { if (!window.history.state?.rfStudent) window.history.pushState({ ...(window.history.state || {}), rfStudent: true }, ''); } catch {}
       return;
     }
       setErrorMsg(null);
       setSelected(s);
       setChosenHizb(null);
       setShowPicker(false);
+      // Let the phone's back gesture return to the student list.
+      try { if (!window.history.state?.rfStudent) window.history.pushState({ ...(window.history.state || {}), rfStudent: true }, ''); } catch {}
+  }
+
+  function backToList() {
+    try { if (window.history.state?.rfStudent) { window.history.back(); return; } } catch {}
+    setSelected(null);
+    setChosenHizb(null);
+    setSavedResult(null);
   }
 
   function handleNextHizbSameStudent() {
@@ -810,16 +843,24 @@ export default function RecordFlow({
     }, 60);
   }
 
+  useEffect(() => {
+    if (savedResult && !active) { const t = requestAnimationFrame(() => setResShown(true)); return () => cancelAnimationFrame(t); }
+    setResShown(false);
+  }, [savedResult, active]);
+  function closeResult() { setResShown(false); setTimeout(() => setSavedResult(null), 240); }
+
+  useEffect(() => {
+    const onPop = () => { if (!active) { setSelected(null); setChosenHizb(null); setSavedResult(null); setEditingRecordedHizb(null); } };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [active]);
+
   const total = 100;
   const score = Math.max(0, total - errors * 2 - alerts * 1);
   const failing = score < 60;
   const scoreColor = score >= 70 ? 'var(--ok)' : score >= 60 ? 'var(--warn)' : 'var(--bad)';
   const scoreStatusText = score >= 70 ? 'ناجح' : score >= 60 ? 'ناجح (على الحافة)' : 'راسب';
 
-  const timerPillClass = seconds >= 600 ? 'u-pill bad' : seconds >= 300 ? 'u-pill warn' : 'u-pill ok';
-  const timerPillStyle: React.CSSProperties = seconds >= 600
-    ? { fontSize: 16, padding: '8px 14px', background: '#fee2e2', color: '#7f1d1d', border: '1.5px solid #ef4444', fontWeight: 800 }
-    : { fontSize: 16, padding: '8px 14px' };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -837,33 +878,41 @@ export default function RecordFlow({
         </div>
       )}
 
-      {savedResult && !active && (
-        <div className="u-note ok" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 800 }}>
-              ✓ {savedResult.text} — {savedResult.studentName} (الحزب {savedResult.hizbNumber})
-            </span>
-            {savedResult.notes && (
-              <span style={{ fontSize: 12, opacity: 0.9 }}>ملاحظة: {savedResult.notes}</span>
-            )}
+      {savedResult && !active && (() => {
+        const more = (selected?.remaining?.length ?? 0) > 0 && selected?.id === savedResult.studentId;
+        return (
+          <div className={`rs-ov${resShown ? ' in' : ''}`} role="dialog" aria-modal="true" aria-label="نتيجة الحزب" onClick={closeResult}>
+            <style>{`
+              .rs-ov { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .24s ease; }
+              .rs-ov.in { opacity: 1; }
+              .rs-box { width: 100%; max-width: 380px; background: var(--card); border-radius: 20px; padding: 20px 18px 16px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); text-align: center; transform: translateY(18px) scale(.97); opacity: 0; transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+              .rs-ov.in .rs-box { transform: none; opacity: 1; }
+              .rs-n { font-size: 14px; font-weight: 700; color: var(--ink2); }
+              .rs-s { font-size: 56px; font-weight: 900; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+              .rs-t { font-size: 14px; font-weight: 800; }
+              .rs-a { display: grid; gap: 8px; margin-top: 18px; }
+              .rs-a .u-btn { min-height: 48px; font-size: 15px; }
+              @media (max-width: 640px) {
+                .rs-ov { align-items: flex-end; padding: 0; }
+                .rs-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); transform: translateY(100%); opacity: 1; }
+              }
+              @media (prefers-reduced-motion: reduce) { .rs-ov, .rs-box { transition: none; } }
+            `}</style>
+            <div className="rs-box" onClick={(e) => e.stopPropagation()}>
+              <div className="rs-n">{savedResult.studentName} · الحزب {savedResult.hizbNumber}</div>
+              <div className="rs-s" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.score}</div>
+              <div className="rs-t" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.passed ? 'ناجح' : 'راسب'}</div>
+              <div className="rs-a">
+                {more && <button type="button" onClick={handleNextHizbSameStudent} className="u-btn u-btn-p">الحزب التالي</button>}
+                <button type="button" onClick={handleNextStudent} className={`u-btn ${more ? 'u-btn-g' : 'u-btn-p'}`}>الطالب التالي</button>
+              </div>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <button
-              type="button"
-              onClick={handleNextHizbSameStudent}
-              className="u-btn u-btn-ok sm"
-            >
-              تسميع حزب تالٍ لنفس الطالب
-            </button>
-            <button
-              type="button"
-              onClick={handleNextStudent}
-              className="u-btn u-btn-p sm"
-            >
-              الطالب التالي ←
-            </button>
-          </div>
-        </div>
+        );
+      })()}
+
+      {!!liveCommitteeId && !active && !selected && (committeeName || reciterName) && (
+        <div className="rc-who">{[committeeName, reciterName].filter(Boolean).join(' · ')}</div>
       )}
 
       {committeeIdRequired && !chosenCommittee && (
@@ -871,17 +920,13 @@ export default function RecordFlow({
           <div className="u-card-h"><h3>١) اختر اللجنة</h3></div>
           <div className="u-field">
             <label>اللجنة</label>
-            <select
+            <SelectMenu
+              value=""
               disabled={!!active}
-              onChange={(e) => {
-                if (active) return;
-                setChosenCommittee(Number(e.target.value));
-              }}
-              className="u-input"
-            >
-              <option value="">—</option>
-              {committeesForReciter.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+              onChange={(v) => { if (!active) setChosenCommittee(Number(v)); }}
+              placeholder="اختر اللجنة"
+              options={committeesForReciter.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
           </div>
           <div className="u-field" style={{ marginBottom: 0 }}>
             <label>اسمك كمسمع</label>
@@ -892,92 +937,44 @@ export default function RecordFlow({
 
       {!!liveCommitteeId && !active && (
         <>
-          {selected && (() => {
-            const assignedList = (Array.isArray(selected.assigned) && selected.assigned.length > 0
-              ? selected.assigned
-              : selected.remaining || []
-            ).slice().sort((a, b) => a - b);
-            const hizbResults = selected.hizbResults || {};
-            const passedCount = assignedList.filter((h) => hizbResults[h]?.passed === true).length;
-            const failedCount = assignedList.filter((h) => hizbResults[h] && hizbResults[h].passed === false).length;
-            const gradedCount = passedCount + failedCount;
-            const circleOrLevel = selected.circleName || selected.level || 'بدون حلقة';
-            return (
-              <div
-                className="record-student-summary"
-                style={{
-                  background: '#ffffff',
-                  border: '1.5px solid #cbd5e1',
-                  borderRadius: 14,
-                  padding: '10px 14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)'
-                }}
-              >
-                <div className="record-student-summary-info" style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 16, fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
-                    {selected.name}
-                  </div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b', marginTop: 2 }}>
-                    {circleOrLevel} · {assignedList.length} أحزاب · <span dir="ltr">{assignedList.length}/{gradedCount}</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="record-student-switch"
-                  onClick={() => setShowPicker((v) => !v)}
-                  style={{
-                    background: '#07476e',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: 10,
-                    padding: '7px 13px',
-                    fontSize: 12.5,
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    flexShrink: 0,
-                    minHeight: 34
-                  }}
-                >
-                  {showPicker ? 'إخفاء القائمة' : 'تبديل الطالب'}
-                </button>
-              </div>
-            );
-          })()}
 
           {(!selected || showPicker) && (
-          <div className="u-card record-student-picker-card">
-            <div className="u-card-h" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <h3>١) اختر الطالب</h3>
-              <div className="record-student-filters" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => setAttendanceFilter('all')}
-                  className={`u-chip ${attendanceFilter === 'all' ? 'on' : ''}`}
-                  style={{ padding: '5px 10px', fontSize: 11.5 }}
-                >
-                  الكل ({students.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAttendanceFilter('present')}
-                  className={`u-chip ${attendanceFilter === 'present' ? 'on' : ''}`}
-                  style={{ padding: '5px 10px', fontSize: 11.5 }}
-                >
-                  الحاضرون فقط ({students.filter((s) => s.attendanceStatus === 'present').length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAttendanceFilter('non_absent')}
-                  className={`u-chip ${attendanceFilter === 'non_absent' ? 'on' : ''}`}
-                  style={{ padding: '5px 10px', fontSize: 11.5 }}
-                >
-                  غير الغائبين ({students.filter((s) => s.attendanceStatus !== 'absent').length})
-                </button>
-              </div>
+          <div className="u-card record-student-picker-card rp">
+            <style>{`
+              .rp { animation: rpIn .25s ease backwards; }
+              .sl { display: grid; gap: 6px; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+              .sl-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-family: inherit; text-align: start; cursor: pointer; transition: border-color .2s, background .2s, transform .12s; }
+              .sl-row:active { transform: scale(.99); }
+              .sl-row.on { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 18%, transparent); }
+              .sl-row.done { background: color-mix(in srgb, var(--ok) 7%, var(--card)); border-color: color-mix(in srgb, var(--ok) 25%, var(--line)); }
+              .sl-row.off { opacity: .55; cursor: not-allowed; }
+              .sl-row .rg { position: relative; width: 38px; height: 38px; flex-shrink: 0; }
+              .sl-row .rg svg { width: 38px; height: 38px; max-width: none; max-height: none; }
+              .sl-row .rg b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; font-weight: 900; color: var(--ink2); font-variant-numeric: tabular-nums; }
+              .sl-row.done .rg b { color: var(--ok); font-size: 13px; }
+              .sl-row .tx { min-width: 0; display: grid; gap: 1px; }
+              .sl-row .nm { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+              .sl-row .nm i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; } .sl-row .nm i.p { background: var(--ok); } .sl-row .nm i.a { background: var(--bad); }
+              .sl-row .sb { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
+              .sl-row .lv { font-size: 11.5px; font-weight: 800; color: var(--bad); } .sl-row .lv.mine { color: var(--warn); }
+              .sl-row .ct { font-size: 13px; font-weight: 800; color: var(--ink2); font-variant-numeric: tabular-nums; }
+              @keyframes rpIn { from { opacity: 0; transform: translateY(6px); } }
+              .rc-who { font-size: 12.5px; font-weight: 700; color: var(--ink3); margin: -2px 2px 0; }
+              .rp-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+              .rp-h h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
+              .rp-flt { display: flex; gap: 6px; background: var(--card2); border-radius: 10px; padding: 3px; margin-bottom: 10px; }
+              .rp-flt button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 8px 4px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+              .rp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; margin-inline-start: 3px; }
+              .rp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+              .rp .u-search { margin-bottom: 8px; }
+            `}</style>
+            <div className="rp-h">
+              <h3>اختر الطالب</h3>
+            </div>
+            <div className="rp-flt" role="tablist">
+              {([['all', 'الكل', students.length], ['present', 'الحاضرون', students.filter((s) => s.attendanceStatus === 'present').length]] as const).map(([v, l, n]) => (
+                <button key={v} type="button" aria-pressed={attendanceFilter === v} onClick={() => setAttendanceFilter(v)}>{l}<b>{n}</b></button>
+              ))}
             </div>
 
             <div className="u-search">
@@ -985,67 +982,50 @@ export default function RecordFlow({
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث عن طالب..." />
             </div>
 
-            {filtered.length === 0 ? (
-              <div className="u-empty">لا يوجد طلاب مطابقين للبحث أو الفلتر</div>
+            {!loaded ? (
+              <div className="rp-sk" aria-busy="true">
+                <style>{`
+                  .rp-sk { display: grid; gap: 8px; }
+                  .rp-sk i { display: block; height: 66px; border-radius: 14px; background: linear-gradient(90deg, var(--card2) 0%, var(--line) 50%, var(--card2) 100%); background-size: 200% 100%; animation: rpSk 1.2s ease-in-out infinite; }
+                  @keyframes rpSk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+                `}</style>
+                <i /><i /><i /><i />
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="u-empty">لا يوجد طلاب</div>
             ) : (
-              <div className="record-student-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
+              <div className="sl">
                 {filtered.map((s) => {
                   const on = selected?.id === s.id;
                   const att = s.attendanceStatus ?? 'unset';
                   const isAbsent = att === 'absent';
-                  const inOtherSession = Boolean(s.activeSession && !isMyActiveSession(s.activeSession));
                   const inMySession = Boolean(s.activeSession && isMyActiveSession(s.activeSession));
-                  const blocked = isAbsent || inOtherSession;
+                  const total = s.assigned?.length ?? 0;
+                  const left = s.remaining.length;
+                  const pct = total ? Math.round(((total - left) / total) * 100) : 0;
+                  const done = total > 0 && left === 0;
+                  const R = 15, C = 2 * Math.PI * R;
                   return (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => handleSelectStudent(s)}
-                      aria-disabled={blocked}
-                      className="u-btn record-student-option"
-                      style={{
-                        height: 'auto',
-                        padding: '12px 14px',
-                        justifyContent: 'flex-start',
-                        textAlign: 'start',
-                        flexDirection: 'column',
-                        alignItems: 'stretch',
-                        gap: 6,
-                        opacity: blocked ? 0.65 : 1,
-                        cursor: blocked ? 'not-allowed' : 'pointer',
-                        background: on ? 'var(--brand-soft)' : 'var(--card2)',
-                        color: on ? 'var(--brand-ink)' : 'var(--ink)',
-                        border: on ? '2px solid var(--brand)' : blocked ? '1.5px dashed var(--bad)' : inMySession ? '2px solid var(--warn)' : '2px solid transparent'
-                      }}
+                      aria-disabled={isAbsent}
+                      className={`sl-row${on ? ' on' : ''}${done ? ' done' : ''}${isAbsent ? ' off' : ''}`}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
-                        <span style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
-                        {att === 'present' && (
-                          <span className="u-pill ok" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>حاضر</span>
-                        )}
-                        {att === 'unset' && (
-                          <span className="u-pill mute" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>غير محدد</span>
-                        )}
-                        {att === 'absent' && (
-                          <span className="u-pill bad" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>غائب</span>
-                        )}
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--ink3)', fontWeight: 600 }}>
-                        {s.circleName || s.level || '—'} · متبقي: {s.remaining.length}
-                      </span>
-                      {s.activeSession && (
-                        <span
-                          className={`u-pill ${inMySession ? 'warn' : 'bad'}`}
-                          style={{ fontSize: 10.5, padding: '3px 8px', alignSelf: 'flex-start' }}
-                        >
-                          {inMySession
-                            ? `▶ استئناف جلستك (حزب ${s.activeSession.hizbNumber})`
-                            : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--bad)' }} />
-                                يسمّع الآن: حزب {s.activeSession.hizbNumber} ({s.activeSession.reciterName})
-                              </span>}
+                      <span className="tx">
+                        <span className="nm">
+                          {att !== 'unset' && <i className={att === 'present' ? 'p' : 'a'} title={att === 'present' ? 'حاضر' : 'غائب'} />}
+                          {s.name}
                         </span>
-                      )}
+                        <span className="sb">{s.circleName || s.level || '—'}{isAbsent ? ' · غائب' : ''}</span>
+                        {s.activeSession && (
+                          <span className={`lv${inMySession ? ' mine' : ''}`}>
+                            {inMySession ? `▶ استئناف جلستك · حزب ${s.activeSession.hizbNumber}` : `يسمّع الآن · حزب ${s.activeSession.hizbNumber} · ${s.activeSession.reciterName}`}
+                          </span>
+                        )}
+                      </span>
+                      <span className="ct" dir="ltr">{total}/{left}</span>
                     </button>
                   );
                 })}
@@ -1062,459 +1042,167 @@ export default function RecordFlow({
             const hizbResults = selected.hizbResults || {};
             const passedCount = assignedList.filter((h) => hizbResults[h]?.passed === true).length;
             const failedCount = assignedList.filter((h) => hizbResults[h] && hizbResults[h].passed === false).length;
-            const gradedCount = passedCount + failedCount;
-            const totalPossible = assignedList.length * 100;
-            const earnedSum = assignedList.reduce((acc, h) => acc + (hizbResults[h]?.score ?? 0), 0);
-            const rawPct = totalPossible > 0 ? Math.round((earnedSum / totalPossible) * 1000) / 10 : 0;
-            const pctText = rawPct % 1 === 0 ? rawPct.toFixed(0) : rawPct.toFixed(1);
-            const pctColor = rawPct >= 70 ? '#15803d' : rawPct >= 60 ? '#d97706' : '#b91c1c';
-            const circleOrLevel = selected.circleName || selected.level || 'بدون حلقة';
-
+            const circleOrLevel = selected.circleName || 'بدون حلقة';
+            const earned = assignedList.reduce((acc, h) => acc + (hizbResults[h]?.score ?? 0), 0);
+            const pctNum = assignedList.length ? Math.round((earned / (assignedList.length * 100)) * 1000) / 10 : 0;
             return (
-              <div
-                ref={hizbCardRef}
-                style={{
-                  borderRadius: 18,
-                  border: '1.5px solid #cbd5e1',
-                  overflow: 'hidden',
-                  background: '#ffffff',
-                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
-                }}
-              >
-                {/* Top Summary Banner */}
-                <div
-                  style={{
-                    background: 'linear-gradient(180deg, #e4eff8 0%, #f4f9fd 65%, #ffffff 100%)',
-                    borderInlineStart: '4px solid #60a5fa',
-                    padding: '12px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 10
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: '#07476e', marginBottom: 2 }}>
-                      {circleOrLevel}
-                    </div>
-                    <div style={{ fontSize: 18, fontWeight: 900, color: '#0f172a', lineHeight: 1.2 }}>
-                      {selected.name}
-                    </div>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#64748b', marginTop: 3 }}>
-                      {assignedList.length} أحزاب · <span dir="ltr">{assignedList.length}/{gradedCount}</span>
-                    </div>
+              <div ref={hizbCardRef} className="hz">
+                <style>{`
+                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 0 12px; overflow: hidden; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) backwards; }
+                  @keyframes hzIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+                  .hz-h { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 30px 12px 10px; background: var(--brand); color: #fff; }
+                  .hz-pct { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; flex-shrink: 0; line-height: 1; }
+                  .hz > *:not(.hz-h) { margin-inline: 12px; }
+                  .hz-h b { display: block; font-size: 15px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                  .hz-h small { display: block; font-size: 11.5px; font-weight: 600; color: rgba(255,255,255,.72); }
+                  .hz-h .st { font-size: 12px; font-weight: 800; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; }
+                  .hz-back { flex-shrink: 0; width: 36px; height: 36px; margin-inline-start: -6px; border: 0; border-radius: 10px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s; }
+                  .hz-back:active { background: var(--card2); }
+                  .hz-sw { position: absolute; top: 7px; inset-inline-end: 10px; height: 22px; padding: 0 8px; border-radius: 7px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: rgba(255,255,255,.85); font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
+                  .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+                  .hz-j { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
+                  .hz-jl { background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
+                  .hz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; }
+                  .hz-c { min-width: 0; height: 56px; padding: 3px 2px; border-radius: 8px; border: 1.5px dashed #cbd5e1; background: #f8fafc; display: grid; grid-template-rows: 13px 18px 12px; align-content: center; justify-items: center; gap: 1px; font-family: inherit; cursor: pointer; color: #334155; transition: background .22s ease, border-color .22s ease, transform .12s ease; }
+                  .hz-c:active { transform: scale(.95); }
+                  .hz-c small { font-size: 10px; font-weight: 800; }
+                  .hz-c b { font-size: 15px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; color: #94a3b8; }
+                  .hz-c em { font-style: normal; display: flex; gap: 5px; font-size: 9.5px; line-height: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+                  .hz-c em .e { color: #b91c1c; } .hz-c em .a { color: #d97706; }
+                  .hz-c.ok { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .hz-c.ok b { color: #15803d; }
+                  .hz-c.bad { background: #fdecec; border: 1.5px solid #f5c2c7; } .hz-c.bad b { color: #b91c1c; }
+                  .hz-c.on { background: #e0f2fe; border: 2px solid #07476e; color: #07476e; } .hz-c.on b { color: #07476e; }
+                  .hz-busy { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--bad); }
+                  .hz-busy i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: hzBlink 1.2s ease-in-out infinite; }
+                  @keyframes hzBlink { 50% { opacity: .3; } }
+                  .hz-lg { display: flex; gap: 12px; justify-content: center; font-size: 11px; font-weight: 700; color: var(--ink3); }
+                  .hz-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; }
+                  .hz-go { height: 52px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; animation: hzIn .25s ease both; }
+                  .hz-go:disabled { opacity: .5; }
+                `}</style>
+                <div className="hz-h">
+                  <button type="button" className="hz-sw" onClick={backToList}>⇄ تبديل</button>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <b>{selected.name}</b>
+                    <small>{circleOrLevel} · {assignedList.length} حزب · تم {passedCount + failedCount}</small>
                   </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <span
-                        style={{
-                          background: '#d1fae5',
-                          color: '#15803d',
-                          borderRadius: 999,
-                          padding: '2px 10px',
-                          fontSize: 11.5,
-                          fontWeight: 800,
-                          textAlign: 'center',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        ناجح {passedCount}
-                      </span>
-                      <span
-                        style={{
-                          background: '#fee2e2',
-                          color: '#b91c1c',
-                          borderRadius: 999,
-                          padding: '2px 10px',
-                          fontSize: 11.5,
-                          fontWeight: 800,
-                          textAlign: 'center',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        راسب {failedCount}
-                      </span>
-                    </div>
-
-                    <div
-                      dir="ltr"
-                      style={{
-                        fontSize: 26,
-                        fontWeight: 900,
-                        color: pctColor,
-                        lineHeight: 1,
-                        letterSpacing: '-0.5px'
-                      }}
-                    >
-                      {pctText}%
-                    </div>
-                  </div>
+                  <span className="hz-pct" dir="ltr" style={{ color: pctNum >= 70 ? '#8EE3B5' : pctNum >= 60 ? '#F5D78A' : pctNum > 0 ? '#FFB4B4' : 'rgba(255,255,255,.55)' }}>{pctNum % 1 === 0 ? pctNum.toFixed(0) : pctNum.toFixed(1)}%</span>
                 </div>
 
-                {/* Dark Navy Section Bar */}
-                <div
-                  style={{
-                    background: '#063954',
-                    color: '#ffffff',
-                    padding: '9px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10
-                  }}
-                >
-                  <span style={{ fontSize: 14, fontWeight: 800 }}>الأحزاب المحددة</span>
-                </div>
+                {!defaultReciterName && (
+                  <div className="u-field" style={{ marginBottom: 0 }}>
+                    <label>اسمك كمسمع</label>
+                    <input value={reciterName} onChange={(e) => setReciterName(e.target.value)} placeholder="أبو عبدالله" className="u-input" />
+                  </div>
+                )}
 
-                {/* Hizb Cards Grid */}
-                <div style={{ padding: '12px 14px', background: '#ffffff' }}>
-                  {!defaultReciterName && (
-                    <div className="u-field" style={{ marginBottom: 12 }}>
-                      <label>اسمك كمسمع</label>
-                      <input
-                        value={reciterName}
-                        onChange={(e) => setReciterName(e.target.value)}
-                        placeholder="أبو عبدالله"
-                        className="u-input"
-                      />
-                    </div>
-                  )}
-
-                  {selected.attendanceStatus === 'absent' ? (
-                    <div className="u-note bad" style={{ marginBottom: 0 }}>
-                      لا يمكن تسميع طالب مسجل غائباً في التحضير
-                    </div>
-                  ) : assignedList.length === 0 ? (
-                    <div className="u-empty">
-                      لم تُحدد أحزاب لهذا الطالب بعد من قِبل المدير أو معلم الحلقة.
-                    </div>
-                  ) : (
-                    <>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fill, minmax(94px, 1fr))',
-                          gap: 8
-                        }}
-                      >
-                        {assignedList.map((n) => {
-                          const res = hizbResults[n];
-                          const isPassed = Boolean(res && res.passed);
-                          const isFailed = Boolean(res && !res.passed);
-                          const isChosen = chosenHizb === n;
-                          const errLabel = res
-                            ? `${res.errors}خ${res.alerts > 0 ? ` · ${res.alerts}ت` : ''}`
-                            : 'رصد';
-
-                          if (isPassed && res) {
-                            return (
-                              <button
-                                key={n}
-                                type="button"
-                                onClick={() => openEditRecordedHizbModal(n, res)}
-                                title="اضغط لتعديل رصد هذا الحزب"
-                                style={{
-                                  background: '#e6f4ea',
-                                  border: '1.5px solid #a7f3d0',
-                                  borderRadius: 11,
-                                  padding: '8px 10px',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'flex-start',
-                                  justifyContent: 'space-between',
-                                  minHeight: 72,
-                                  cursor: 'pointer',
-                                  textAlign: 'start'
-                                }}
-                              >
-                                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b' }}>
-                                  الحزب {n}
-                                </span>
-                                <span
-                                  className="u-num"
-                                  style={{
-                                    fontSize: 20,
-                                    fontWeight: 900,
-                                    color: '#15803d',
-                                    lineHeight: 1.15,
-                                    margin: '2px 0'
-                                  }}
+                {selected.attendanceStatus === 'absent' ? (
+                  <div className="u-note bad" style={{ marginBottom: 0 }}>لا يمكن تسميع طالب مسجل غائباً في التحضير</div>
+                ) : assignedList.length === 0 ? (
+                  <div className="u-empty">لم تُحدد أحزاب لهذا الطالب بعد.</div>
+                ) : (
+                  <>
+                    <div className="hz-g">
+                      {Array.from(new Set(assignedList.map((h) => Math.ceil(h / 2)))).map((j) => (
+                        <div key={j} className="hz-j">
+                          <div className="hz-jl">الجزء {j}</div>
+                          <div className="hz-pair">
+                            {assignedList.filter((h) => Math.ceil(h / 2) === j).map((n) => {
+                              const res = hizbResults[n];
+                              const isChosen = chosenHizb === n;
+                              const cls = res ? (res.passed ? ' ok' : ' bad') : isChosen ? ' on' : '';
+                              return (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  disabled={!res && starting}
+                                  className={`hz-c${cls}`}
+                                  title={res ? 'اضغط لتعديل الرصد' : undefined}
+                                  onClick={() => { if (res) openEditRecordedHizbModal(n, res); else { setChosenHizb(n); setErrorMsg(null); } }}
                                 >
-                                  {res.score}
-                                </span>
-                                <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>
-                                  {errLabel}
-                                </span>
-                              </button>
-                            );
-                          }
-
-                          if (isFailed && res) {
-                            return (
-                              <button
-                                key={n}
-                                type="button"
-                                onClick={() => openEditRecordedHizbModal(n, res)}
-                                title="اضغط لتعديل رصد هذا الحزب"
-                                style={{
-                                  background: '#fdecec',
-                                  border: '1.5px solid #f5c2c7',
-                                  borderRadius: 11,
-                                  padding: '8px 10px',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'flex-start',
-                                  justifyContent: 'space-between',
-                                  minHeight: 72,
-                                  cursor: 'pointer',
-                                  textAlign: 'start'
-                                }}
-                              >
-                                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b' }}>
-                                  الحزب {n}
-                                </span>
-                                <span
-                                  className="u-num"
-                                  style={{
-                                    fontSize: 20,
-                                    fontWeight: 900,
-                                    color: '#b91c1c',
-                                    lineHeight: 1.15,
-                                    margin: '2px 0'
-                                  }}
-                                >
-                                  {res.score}
-                                </span>
-                                <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>
-                                  {errLabel}
-                                </span>
-                              </button>
-                            );
-                          }
-
-                          return (
-                            <button
-                              key={n}
-                              type="button"
-                              disabled={starting}
-                              onClick={() => {
-                                setChosenHizb(n);
-                                setErrorMsg(null);
-                              }}
-                              style={{
-                                background: isChosen ? '#e0f2fe' : '#f8fafc',
-                                border: isChosen ? '2px solid #07476e' : '1.5px dashed #cbd5e1',
-                                boxShadow: isChosen ? '0 0 0 2px rgba(7, 71, 110, 0.14)' : 'none',
-                                borderRadius: 11,
-                                padding: '8px 10px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'flex-start',
-                                justifyContent: 'space-between',
-                                minHeight: 72,
-                                cursor: 'pointer',
-                                textAlign: 'start'
-                              }}
-                            >
-                              <span style={{ fontSize: 12.5, fontWeight: 800, color: isChosen ? '#07476e' : '#334155' }}>
-                                الحزب {n}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: 18,
-                                  fontWeight: 700,
-                                  color: isChosen ? '#07476e' : '#64748b',
-                                  lineHeight: 1.15,
-                                  margin: '2px 0'
-                                }}
-                              >
-                                —
-                              </span>
-                              <span style={{ fontSize: 11, fontWeight: 700, color: isChosen ? '#07476e' : '#64748b' }}>
-                                {isChosen ? 'محدّد ✓' : 'رصد'}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {chosenHizb && (
-                        <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #e2e8f0' }}>
-                          <button
-                            type="button"
-                            onClick={() => start(chosenHizb)}
-                            disabled={!chosenHizb || !reciterName.trim() || starting}
-                            className="u-btn u-btn-p lg w"
-                          >
-                            <span>{starting ? 'جاري البدء...' : `بدء التسميع — الحزب ${chosenHizb}`}</span>
-                          </button>
+                                  <small>حزب {n}</small>
+                                  <b>{res ? res.score : '—'}</b>
+                                  <em>{res && res.errors > 0 && <span className="e">{res.errors}</span>}{res && res.alerts > 0 && <span className="a">{res.alerts}</span>}</em>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                      )}
-                    </>
-                  )}
-                </div>
+                      ))}
+                    </div>
+                    {Object.keys(hizbResults).length > 0 && (
+                      <div className="hz-lg"><span><i style={{ background: '#b91c1c' }} />أخطاء</span><span><i style={{ background: '#d97706' }} />تنبيهات</span></div>
+                    )}
+                    {selected.activeSession && !isMyActiveSession(selected.activeSession) && (
+                      <div className="hz-busy"><i />يسمّع الآن عند {selected.activeSession.reciterName} · الحزب {selected.activeSession.hizbNumber}</div>
+                    )}
+                    {chosenHizb && !(selected.activeSession && !isMyActiveSession(selected.activeSession)) && (
+                      <button type="button" className="hz-go" onClick={() => start(chosenHizb)} disabled={!reciterName.trim() || starting}>
+                        {starting ? 'جاري البدء…' : `ابدأ تسميع الحزب ${chosenHizb}`}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             );
           })()}
 
           {editingRecordedHizb && selected && (() => {
-            const previewScore = Math.max(0, 100 - editingRecordedHizb.errors * 2 - editingRecordedHizb.alerts * 1);
+            const e = editingRecordedHizb;
+            const previewScore = Math.max(0, 100 - e.errors * 2 - e.alerts * 1);
             const previewPassed = previewScore >= 60;
+            const set = (k: 'errors' | 'alerts', d: number) => setEditingRecordedHizb((p) => p ? { ...p, [k]: Math.max(0, p[k] + d) } : p);
             return (
-              <div
-                onClick={(e) => {
-                  if (e.target === e.currentTarget && !savingRecordedEdit) setEditingRecordedHizb(null);
-                }}
-                style={{
-                  position: 'fixed',
-                  inset: 0,
-                  zIndex: 75,
-                  display: 'grid',
-                  placeItems: 'center',
-                  padding: 16,
-                  background: 'var(--overlay)'
-                }}
-              >
-                <div
-                  className="u-card"
-                  role="dialog"
-                  aria-modal="true"
-                  style={{ margin: 0, width: '100%', maxWidth: 440 }}
-                >
-                  <div className="u-card-h" style={{ marginBottom: 12 }}>
-                    <h3>تعديل رصد الحزب {editingRecordedHizb.hizbNumber} — {selected.name}</h3>
-                    <button
-                      type="button"
-                      onClick={() => setEditingRecordedHizb(null)}
-                      disabled={savingRecordedEdit}
-                      className="u-icon-btn"
-                      aria-label="إغلاق"
-                    >
+              <div className="ed-ov" role="dialog" aria-modal="true" aria-label="تعديل الرصد" onClick={() => !savingRecordedEdit && setEditingRecordedHizb(null)}>
+                <style>{`
+                  .ed-ov { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); animation: edFade .22s ease both; }
+                  @keyframes edFade { from { opacity: 0; } to { opacity: 1; } }
+                  .ed-box { width: 100%; max-width: 400px; background: var(--card); border-radius: 20px; padding: 18px; display: grid; gap: 14px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
+                  @keyframes edUp { from { transform: translateY(18px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+                  .ed-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+                  .ed-h b { font-size: 16px; font-weight: 800; color: var(--ink); }
+                  .ed-h small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; }
+                  .ed-s { text-align: center; }
+                  .ed-s b { display: block; font-size: 56px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+                  .ed-s span { font-size: 13.5px; font-weight: 800; }
+                  .ed-t { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+                  .ed-c { border-radius: 16px; color: #fff; padding: 10px; display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; text-align: center; }
+                  .ed-c.err { background: #B42318; } .ed-c.alt { background: #B54708; }
+                  .ed-c b { font-size: 34px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+                  .ed-c small { grid-column: 1 / -1; font-size: 12.5px; font-weight: 800; margin-top: 4px; }
+                  .ed-c button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; cursor: pointer; }
+                  .ed-c button:disabled { opacity: .3; }
+                  .ed-a { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+                  .ed-a .u-btn { min-height: 48px; font-size: 15px; }
+                  @media (max-width: 640px) {
+                    .ed-ov { align-items: flex-end; padding: 0; }
+                    .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); animation-name: edSheet; }
+                    @keyframes edSheet { from { transform: translateY(100%); } to { transform: none; } }
+                  }
+                `}</style>
+                <div className="ed-box" onClick={(ev) => ev.stopPropagation()}>
+                  <div className="ed-h">
+                    <div><b>تعديل الحزب {e.hizbNumber}</b><small>{selected.name}</small></div>
+                    <button type="button" className="u-icon-btn" aria-label="إغلاق" disabled={savingRecordedEdit} onClick={() => setEditingRecordedHizb(null)}>
                       <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
                   </div>
-
-                  <div
-                    style={{
-                      background: previewPassed ? '#e6f4ea' : '#fdecec',
-                      border: `1.5px solid ${previewPassed ? '#a7f3d0' : '#f5c2c7'}`,
-                      borderRadius: 14,
-                      padding: '12px 16px',
-                      marginBottom: 14,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: '#64748b' }}>الدرجة بعد التعديل</div>
-                      <div style={{ fontSize: 13.5, fontWeight: 800, color: previewPassed ? '#15803d' : '#b91c1c' }}>
-                        {previewPassed ? 'ناجح' : 'راسب'}
-                      </div>
-                    </div>
-                    <div
-                      className="u-num"
-                      style={{
-                        fontSize: 32,
-                        fontWeight: 900,
-                        color: previewPassed ? '#15803d' : '#b91c1c'
-                      }}
-                    >
-                      {previewScore}
-                    </div>
+                  <div className="ed-s" style={{ color: previewPassed ? 'var(--ok)' : 'var(--bad)' }}>
+                    <b>{previewScore}</b><span>{previewPassed ? 'ناجح' : 'راسب'}</span>
                   </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
-                    <div className="u-field" style={{ marginBottom: 0 }}>
-                      <label htmlFor="edit-hizb-errors">عدد الأخطاء (−2)</label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, errors: prev.errors + 1 } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          +
-                        </button>
-                        <input
-                          id="edit-hizb-errors"
-                          type="number"
-                          min={0}
-                          value={editingRecordedHizb.errors}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                            setEditingRecordedHizb((prev) => prev ? { ...prev, errors: val } : prev);
-                          }}
-                          className="u-input"
-                          style={{ textAlign: 'center', fontWeight: 800, fontSize: 16 }}
-                        />
-                        <button
-                          type="button"
-                          disabled={editingRecordedHizb.errors <= 0}
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, errors: Math.max(0, prev.errors - 1) } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          −
-                        </button>
+                  <div className="ed-t">
+                    {([['errors', 'err', 'الأخطاء'], ['alerts', 'alt', 'التنبيهات']] as const).map(([k, c, l]) => (
+                      <div key={k} className={`ed-c ${c}`}>
+                        <button type="button" onClick={() => set(k, +1)} aria-label={`زيادة ${l}`}>+</button>
+                        <b>{e[k]}</b>
+                        <button type="button" disabled={e[k] <= 0} onClick={() => set(k, -1)} aria-label={`إنقاص ${l}`}>−</button>
+                        <small>{l}</small>
                       </div>
-                    </div>
-
-                    <div className="u-field" style={{ marginBottom: 0 }}>
-                      <label htmlFor="edit-hizb-alerts">عدد التنبيهات (−1)</label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, alerts: prev.alerts + 1 } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          +
-                        </button>
-                        <input
-                          id="edit-hizb-alerts"
-                          type="number"
-                          min={0}
-                          value={editingRecordedHizb.alerts}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                            setEditingRecordedHizb((prev) => prev ? { ...prev, alerts: val } : prev);
-                          }}
-                          className="u-input"
-                          style={{ textAlign: 'center', fontWeight: 800, fontSize: 16 }}
-                        />
-                        <button
-                          type="button"
-                          disabled={editingRecordedHizb.alerts <= 0}
-                          onClick={() => setEditingRecordedHizb((prev) => prev ? { ...prev, alerts: Math.max(0, prev.alerts - 1) } : prev)}
-                          className="u-btn u-btn-g"
-                          style={{ width: 42, minWidth: 42, height: 42, padding: 0, fontSize: 20, fontWeight: 800 }}
-                        >
-                          −
-                        </button>
-                      </div>
-                    </div>
+                    ))}
                   </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => setEditingRecordedHizb(null)}
-                      disabled={savingRecordedEdit}
-                      className="u-btn u-btn-g"
-                    >
-                      إلغاء
-                    </button>
-                    <button
-                      type="button"
-                      onClick={saveEditedRecordedHizb}
-                      disabled={savingRecordedEdit}
-                      className="u-btn u-btn-p"
-                    >
-                      {savingRecordedEdit ? 'جاري الحفظ...' : 'حفظ التعديل'}
-                    </button>
+                  <div className="ed-a">
+                    <button type="button" className="u-btn u-btn-p" onClick={saveEditedRecordedHizb} disabled={savingRecordedEdit}>{savingRecordedEdit ? 'جاري الحفظ…' : 'حفظ التعديل'}</button>
+                    <button type="button" className="u-btn u-btn-g" onClick={() => setEditingRecordedHizb(null)} disabled={savingRecordedEdit}>إلغاء</button>
                   </div>
                 </div>
               </div>
@@ -1524,120 +1212,102 @@ export default function RecordFlow({
       )}
 
       {active && selected && (
-        <>
-          <div
-            className="u-card"
-            style={{
-              transition: 'background-color 0.25s, border-color 0.25s',
-              background: errorFlash ? '#fee2e2' : undefined,
-              borderColor: errorFlash ? '#ef4444' : undefined
+        <div className={`rx${errorFlash ? ' flash' : ''}`}>
+          <style>{`
+            .rx { display: flex; flex-direction: column; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
+            .rx-tools { display: flex; gap: 8px; }
+            .rx-tools > * { flex: 1; height: 38px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); font-family: inherit; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; transition: background .2s, color .2s; }
+            .rx-tools > .on { background: #F5D78A; border-color: #F5D78A; color: #5c4400; }
+            .rx-score { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0; }
+            @keyframes rxIn { from { opacity: 0; transform: translateY(8px); } }
+            .rx-top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; color: #fff; background: var(--brand); }
+            .rx-top .who { flex: 1; min-width: 0; }
+            .rx-top .who b { display: block; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .rx-top .who small { font-size: 12px; opacity: .75; }
+            .rx-time { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
+            .rx-time.warn { color: #F5D78A; } .rx-time.bad { color: #FF9C9C; }
+            .rx-ib { height: 32px; padding: 0 9px; border-radius: 10px; border: 0; background: rgba(255,255,255,.14); color: #fff; font-family: inherit; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; text-decoration: none; transition: background .2s; flex-shrink: 0; }
+            .rx-ib.on { background: #F5D78A; color: #002B49; }
+            .rx-score { text-align: center; }
+            .rx-score b { display: block; font-size: 54px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; transition: color .3s; }
+            .rx-score b.pulse { animation: rxPulse .35s ease; }
+            @keyframes rxPulse { 40% { transform: scale(1.08); } }
+            .rx-score span { font-size: 13px; font-weight: 800; }
+            .rx-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+            .rx-tile { position: relative; height: 112px; border: 0; border-radius: 16px; color: #fff; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .12s, filter .12s; }
+            .rx-tile:active { transform: scale(.96); filter: brightness(1.08); }
+            .rx-tile.err { background: #B42318; } .rx-tile.alt { background: #B54708; }
+            .rx-tile b { font-size: 38px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+            .rx-tile span { font-size: 13.5px; font-weight: 800; }
+            .rx-tile small { font-size: 10.5px; font-weight: 700; opacity: .75; }
+            .rx-minus { position: absolute; top: 8px; inset-inline-start: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+            .rx-minus:disabled { opacity: .3; cursor: default; }
+            .rx-undo { align-self: center; border: 0; background: none; color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; padding: 4px 10px; }
+            .rx-undo:disabled { opacity: .35; cursor: default; }
+            .rx-end { height: 48px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: transform .12s, opacity .2s; }
+            .rx-end:active { transform: scale(.98); }
+            .rx-end:disabled { opacity: .6; }
+            .rx-end.ask { background: #0F5132; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent); }
+            .rx-cancel { align-self: center; border: 0; background: none; color: var(--ink3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0 8px; }
+            .rx.flash .rx-score b { color: var(--bad) !important; }
+          `}</style>
+
+          <div className="rx-top">
+            <div className="who">
+              <b>{selected.name}</b>
+              <small>الحزب {active.hizbNumber}{isPaused ? ' · متوقف' : ''}</small>
+            </div>
+            <span className={`rx-time${seconds >= 600 ? ' bad' : seconds >= 300 ? ' warn' : ''}`}>
+              {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+            </span>
+          </div>
+
+          <div className="rx-tools">
+            <button type="button" onClick={togglePause} className={isPaused ? 'on' : ''}>
+              {isPaused
+                ? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                : <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
+              {isPaused ? 'استئناف التسميع' : 'إيقاف مؤقت'}
+            </button>
+            {(
+              <Link href={committeeIdRequired ? '/reciter/mushaf-preview?view=session' : '/supervisor/mushaf-preview?view=session'}>
+                <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
+                فتح المصحف
+              </Link>
+            )}
+          </div>
+
+          <div className="rx-score">
+            <b className={pulse ? 'pulse' : ''} style={{ color: scoreColor }}>{score}</b>
+            <span style={{ color: scoreColor }}>{failing ? 'راسب' : 'ناجح'}</span>
+          </div>
+
+          <div className="rx-tiles">
+            {([['err', 'الأخطاء', errors, '−2'], ['alt', 'التنبيهات', alerts, '−1']] as const).map(([k, label, val, d]) => (
+              <div key={k} role="button" tabIndex={0} className={`rx-tile ${k}`} onClick={() => bumpCounter(k, +1)} aria-label={`إضافة ${label}`}>
+                <button type="button" className="rx-minus" disabled={val <= 0} onClick={(e) => { e.stopPropagation(); if (val > 0) bumpCounter(k, -1); }} aria-label={`إنقاص ${label}`}>−</button>
+                <b>{val}</b>
+                <span>{label}</span>
+                <small>{d} لكل واحد</small>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={`rx-end${confirmEnd ? ' ask' : ''}`}
+            disabled={savingEnd || savingCancel}
+            onClick={() => {
+              if (!confirmEnd) { setConfirmEnd(true); setTimeout(() => setConfirmEnd(false), 3500); return; }
+              setConfirmEnd(false); end();
             }}
           >
-            <div className="u-row u-between" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ minWidth: 0 }}>
-                <div className="u-name" style={{ fontSize: 18 }}>{selected.name}</div>
-                <div className="u-muted">الحزب {active.hizbNumber}</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {committeeIdRequired && (
-                  <Link
-                    href="/reciter/mushaf-preview?view=session"
-                    className="u-btn u-btn-s sm"
-                    style={{ height: 36, padding: '0 12px', fontSize: 12.5, textDecoration: 'none' }}
-                  >
-                    استعراض المصحف
-                  </Link>
-                )}
-                <button
-                  type="button"
-                  onClick={togglePause}
-                  className={`u-btn sm ${isPaused ? 'u-btn-p' : 'u-btn-g'}`}
-                  style={{ height: 36, padding: '0 12px', fontSize: 12.5 }}
-                >
-                  {isPaused ? '▶ استئناف' : '⏸ إيقاف مؤقت'}
-                </button>
-                <span className={timerPillClass} style={timerPillStyle}>
-                  <span className="u-num">
-                    {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
-                  </span>
-                  {isPaused && <span style={{ fontSize: 11, marginInlineStart: 4 }}>(متوقف)</span>}
-                </span>
-              </div>
-            </div>
-
-            <div className="th-rec-hizb-lbl">الحزب {active.hizbNumber}</div>
-            <div
-              className={`th-rec-score-big ${pulse ? 'pulse' : ''}`}
-              style={{ color: scoreColor }}
-            >
-              {score}
-            </div>
-            <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: scoreColor, marginTop: 4 }}>
-              {scoreStatusText}
-            </div>
-            <div className="u-muted" style={{ textAlign: 'center', fontSize: 12, fontWeight: 600, marginTop: 6 }}>
-              المعادلة: 100 − (2 × خطأ) − (1 × تنبيه) · درجة الاجتياز: 60
-            </div>
-          </div>
-
-          <div className="u-card">
-            <div className="u-card-h" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <h3>٤) الأخطاء والتنبيهات</h3>
-              <button
-                type="button"
-                onClick={undoLastAction}
-                disabled={actionHistory.length === 0 || savingEnd || savingCancel}
-                className="u-btn u-btn-g sm"
-                style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
-              >
-                ↩ تراجع {actionHistory.length > 0 ? `(${actionHistory[actionHistory.length - 1] === 'err' ? 'خطأ' : 'تنبيه'})` : ''}
-              </button>
-            </div>
-
-            <div className="th-rec-counters">
-              <ThCounter
-                kind="mistake"
-                label="الأخطاء"
-                value={errors}
-                onDec={() => bumpCounter('err', -1)}
-                onInc={() => bumpCounter('err', +1)}
-                deduct="−2 لكل خطأ"
-              />
-              <ThCounter
-                kind="warning"
-                label="التنبيهات"
-                value={alerts}
-                onDec={() => bumpCounter('alt', -1)}
-                onInc={() => bumpCounter('alt', +1)}
-                deduct="−1 لكل تنبيه"
-              />
-            </div>
-
-            <div className="u-muted" style={{ marginTop: 10, fontSize: 11.5, textAlign: 'center' }}>
-              اختصارات لوحة المفاتيح: <kbd>Space</kbd> أو <kbd>E</kbd> = +1 خطأ · <kbd>A</kbd> = +1 تنبيه · <kbd>Ctrl+Z</kbd> = تراجع · <kbd>Ctrl+Enter</kbd> = إنهاء وحفظ
-            </div>
-
-            <div className="u-row" style={{ gap: 8, marginTop: 12 }}>
-              <button
-                type="button"
-                onClick={end}
-                disabled={savingEnd || savingCancel}
-                className="u-btn u-btn-ok lg"
-                style={{ flex: 1 }}
-              >
-                {savingEnd ? 'جاري الحفظ...' : 'إنهاء وحفظ'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmCancelOpen(true)}
-                disabled={savingEnd || savingCancel}
-                className="u-btn u-btn-bad lg"
-              >
-                {savingCancel ? 'جاري الحفظ...' : 'إلغاء الجلسة'}
-              </button>
-            </div>
-          </div>
-        </>
+            {savingEnd ? 'جاري الحفظ…' : confirmEnd ? `تأكيد الحفظ · ${score}` : 'إنهاء وحفظ'}
+          </button>
+          <button type="button" className="rx-cancel" onClick={() => setConfirmCancelOpen(true)} disabled={savingEnd || savingCancel}>
+            {savingCancel ? 'جاري الإلغاء…' : 'إلغاء الجلسة'}
+          </button>
+        </div>
       )}
 
       {confirmCancelOpen && active && (
@@ -1698,97 +1368,6 @@ export default function RecordFlow({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function ThCounter({ kind, label, value, onDec, onInc, deduct }: {
-  kind: 'mistake' | 'warning';
-  label: string;
-  value: number;
-  onDec: () => void;
-  onInc: () => void;
-  deduct: string;
-}) {
-  return (
-    <div
-      className={`th-cnt ${kind}`}
-      onClick={onInc}
-      style={{
-        position: 'relative',
-        padding: '10px 8px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        minHeight: 108
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onInc(); }}
-          aria-label={`إضافة ${label}`}
-          className="shrink-0"
-          style={{
-            flexShrink: 0,
-            width: 44,
-            height: 44,
-            minWidth: 44,
-            minHeight: 44,
-            borderRadius: '50%',
-            border: '1.5px solid rgba(255,255,255,0.45)',
-            background: 'rgba(255,255,255,0.2)',
-            color: '#fff',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 900,
-            fontSize: 22,
-            lineHeight: 1,
-            cursor: 'pointer'
-          }}
-        >
-          +
-        </button>
-
-        <span className="th-cnt-num" style={{ flex: 1, textAlign: 'center' }}>{value}</span>
-
-        <button
-          type="button"
-          disabled={value <= 0}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (value > 0) onDec();
-          }}
-          aria-label={`إنقاص ${label}`}
-          className="shrink-0"
-          style={{
-            flexShrink: 0,
-            width: 44,
-            height: 44,
-            minWidth: 44,
-            minHeight: 44,
-            borderRadius: '50%',
-            border: '1.5px solid rgba(255,255,255,0.35)',
-            background: 'rgba(0,0,0,0.28)',
-            color: '#fff',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 900,
-            fontSize: 22,
-            lineHeight: 1,
-            cursor: value <= 0 ? 'not-allowed' : 'pointer',
-            opacity: value <= 0 ? 0.38 : 1
-          }}
-        >
-          −
-        </button>
-      </div>
-
-      <div style={{ textAlign: 'center', marginTop: 2 }}>
-        <div className="th-cnt-label">{label}</div>
-        <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.82 }}>{deduct}</div>
-      </div>
     </div>
   );
 }

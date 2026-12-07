@@ -1062,7 +1062,7 @@ export function TeacherPortalClient({
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
       <style>{`
-        .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
+        .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: var(--brand); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         .tp-info .d { flex: 1; min-width: 0; }
         .tp-info .d small { display: block; font-size: 11px; opacity: .75; }

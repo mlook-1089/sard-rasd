@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import SelectMenu from '@/components/SelectMenu';
 
 export default function ReciterSetup() {
   const router = useRouter();
@@ -83,16 +84,12 @@ export default function ReciterSetup() {
           </div>
           <div className="u-field">
             <label>اللجنة</label>
-            <select
-              value={committeeId}
-              onChange={(e) => setCommitteeId(e.target.value)}
-              className="u-input"
-            >
-              <option value="">—</option>
-              {committees.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+            <SelectMenu
+              value={String(committeeId || '')}
+              onChange={setCommitteeId}
+              placeholder="اختر اللجنة"
+              options={committees.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
           </div>
         </div>
         <button

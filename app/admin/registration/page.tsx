@@ -333,7 +333,7 @@ export default function RegistrationPage() {
         @keyframes rgFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
         .rg-a { background: none; border: 0; color: var(--brand-ink); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 4px 0; white-space: nowrap; }
         .rg-a.mute { color: var(--ink3); }
-        .rg-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
+        .rg-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: var(--brand); }
         .rg-info .d { flex: 1; min-width: 0; border: 0; background: none; color: inherit; padding: 0; text-align: start; font-family: inherit; cursor: pointer; }
         .rg-info .d small { display: block; font-size: 11px; opacity: .75; }
         .rg-info .d b { display: block; font-size: 17px; font-weight: 700; }

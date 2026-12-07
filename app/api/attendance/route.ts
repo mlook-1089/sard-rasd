@@ -32,7 +32,7 @@ export async function GET(req: Request) {
   if (committeeId) where.push(eq(attendance.committeeId, committeeId));
 
   const rows = await db
-    .select({ studentId: attendance.studentId, status: attendance.status })
+    .select({ studentId: attendance.studentId, status: attendance.status, at: attendance.updatedAt })
     .from(attendance)
     .where(and(...where));
 

@@ -11,5 +11,5 @@ export async function GET() {
 
   const program = await getActiveProgram();
   if (!program) return NextResponse.json(null);
-  return NextResponse.json({ id: program.id, name: program.name });
+  return NextResponse.json({ id: program.id, name: program.name, lateTime: program.lateTime ?? null });
 }

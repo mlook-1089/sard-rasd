@@ -8,6 +8,7 @@ export default function ReciterRecord() {
   const [committees, setCommittees] = useState<any[]>([]);
   const [committeeId, setCommitteeId] = useState<number | undefined>();
   const [reciterName, setReciterName] = useState('');
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     fetch('/api/committees').then((r) => r.json()).then((d) => setCommittees(d.rows || []));
@@ -26,8 +27,11 @@ export default function ReciterRecord() {
         }
       }
     } catch {}
+    setChecked(true);
   }, []);
 
+  // Wait until the saved setup is read, so the «choose a committee» card never flashes.
+  if (!checked) return <div className="u-page" />;
   if (!committeeId || !reciterName) {
     return (
       <div className="u-page" style={{ maxWidth: 480, marginInline: 'auto' }}>
@@ -39,18 +43,10 @@ export default function ReciterRecord() {
     );
   }
 
-  const curCommitteeName = committees.find((c) => c.id === committeeId)?.name || '—';
-
   return (
     <div className="u-page">
-      <div className="u-top">
-        <div>
-          <div className="u-sub">{curCommitteeName} · {reciterName}</div>
-          <h1>رصد التسميع</h1>
-        </div>
-      </div>
-
       <RecordFlow
+        committeeName={committees.find((c) => c.id === committeeId)?.name}
         committeeId={committeeId}
         defaultReciterName={reciterName}
         committeeIdRequired={true}
