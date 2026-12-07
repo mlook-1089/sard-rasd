@@ -60,6 +60,8 @@ export const programs = pgTable('programs', {
   registrationDeadline: text('registration_deadline'),
   // Date of the recitation exam itself (YYYY-MM-DD), shown to teachers.
   examDate: text('exam_date'),
+  // Attendance marked after this time (HH:MM, Riyadh) counts as late.
+  lateTime: text('late_time'),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
   activeIdx: index('programs_active_idx').on(t.isActive)

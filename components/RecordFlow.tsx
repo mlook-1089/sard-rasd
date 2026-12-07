@@ -394,6 +394,13 @@ export default function RecordFlow({
   const isLeft = (s: Student) => (s.attendanceStatus ?? 'unset') !== 'absent' && s.remaining.length > 0;
   const isDone = (s: Student) => (s.assigned?.length ?? 0) > 0 && s.remaining.length === 0;
   const rankOf = (s: Student) => (s.activeSession ? 0 : isLeft(s) ? 1 : isDone(s) ? 2 : 3);
+  // Order is fixed from the first load; finished students move down after a page refresh.
+  const orderRef = useRef<Map<number, number> | null>(null);
+  if (!orderRef.current && students.length > 0) {
+    const sorted = [...students].sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, 'ar'));
+    orderRef.current = new Map(sorted.map((x, i) => [x.id, i]));
+  }
+  const posOf = (s: Student) => orderRef.current?.get(s.id) ?? 1e6;
   const filtered = students
     .filter((s) => {
       if (q && !s.name.includes(q.trim())) return false;
@@ -401,7 +408,7 @@ export default function RecordFlow({
       if (attendanceFilter === 'present') return att === 'present';
       return true;
     })
-    .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, 'ar'));
+    .sort((a, b) => posOf(a) - posOf(b) || a.name.localeCompare(b.name, 'ar'));
 
   // Compute active elapsed timer seconds (accounting for pauses)
   const nowMs = isPaused && pausedAt ? pausedAt : Date.now();
@@ -936,6 +943,15 @@ export default function RecordFlow({
             <style>{`
               .rp { animation: rpIn .25s ease backwards; }
               .rp .record-student-option.u-btn { min-height: 0 !important; padding: 10px 12px !important; border-radius: 12px; }
+              .rs-card { display: grid; gap: 3px; width: 100%; }
+              .rs-card .l1, .rs-card .l2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+              .rs-card .nm { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+              .rs-card .pc { font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+              .rs-card .l2 { font-size: 11.5px; color: var(--ink3); font-weight: 600; }
+              .rs-card .ct { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+              .rs-card .ct b { font-size: 12.5px; font-weight: 800; color: var(--ink2); font-variant-numeric: tabular-nums; }
+              .rs-card .ct i { font-style: normal; font-size: 11px; font-weight: 800; }
+              .rs-card .ct i.ok { color: var(--ok); } .rs-card .ct i.bad { color: var(--bad); }
               @keyframes rpIn { from { opacity: 0; transform: translateY(6px); } }
               .rc-who { font-size: 12.5px; font-weight: 700; color: var(--ink3); margin: -2px 2px 0; }
               .rp-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
@@ -997,26 +1013,33 @@ export default function RecordFlow({
                         gap: 6,
                         opacity: blocked ? 0.65 : 1,
                         cursor: blocked ? 'not-allowed' : 'pointer',
-                        background: on ? 'var(--brand-soft)' : 'var(--card2)',
+                        background: on ? 'var(--brand-soft)' : ((s.assigned?.length ?? 0) > 0 && s.remaining.length === 0) ? 'color-mix(in srgb, var(--ok) 9%, var(--card))' : 'var(--card2)',
                         color: on ? 'var(--brand-ink)' : 'var(--ink)',
                         border: on ? '2px solid var(--brand)' : blocked ? '1.5px dashed var(--bad)' : inMySession ? '2px solid var(--warn)' : '2px solid transparent'
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
-                        <span style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
-                        {att === 'present' && (
-                          <span className="u-pill ok" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>حاضر</span>
-                        )}
-                        {att === 'unset' && (
-                          <span className="u-pill mute" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>غير محدد</span>
-                        )}
-                        {att === 'absent' && (
-                          <span className="u-pill bad" style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}>غائب</span>
-                        )}
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--ink3)', fontWeight: 600 }}>
-                        {s.circleName || s.level || '—'} · متبقي: {s.remaining.length}
-                      </span>
+                      {(() => {
+                        const total = s.assigned?.length ?? 0;
+                        const left = s.remaining.length;
+                        const pct = total ? Math.round(((total - left) / total) * 100) : 0;
+                        const done = total > 0 && left === 0;
+                        return (
+                          <div className="rs-card">
+                            <div className="l1">
+                              <span className="nm">{s.name}</span>
+                              <span className="pc" style={{ color: done ? 'var(--ok)' : pct > 0 ? 'var(--brand-ink)' : 'var(--ink3)' }}>{done ? '✓ خلّص' : `${pct}%`}</span>
+                            </div>
+                            <div className="l2">
+                              <span>{[s.circleName, s.level].filter(Boolean).join(' · ') || '—'}</span>
+                              <span className="ct" title="عدد أحزابه / الباقي منها">
+                                {att === 'present' && <i className="ok">حاضر</i>}
+                                {att === 'absent' && <i className="bad">غائب</i>}
+                                <b dir="ltr">{total}/{left}</b>
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
                       {s.activeSession && (
                         <span
                           className={`u-pill ${inMySession ? 'warn' : 'bad'}`}
@@ -1050,25 +1073,26 @@ export default function RecordFlow({
             return (
               <div ref={hizbCardRef} className="hz">
                 <style>{`
-                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) backwards; }
+                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 0 12px; overflow: hidden; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) backwards; }
                   @keyframes hzIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-                  .hz-h { display: flex; align-items: flex-start; gap: 6px; }
-                  .hz-h b { display: block; font-size: 17px; font-weight: 800; color: var(--ink); }
-                  .hz-h small { display: block; font-size: 12px; font-weight: 600; color: var(--ink3); margin-top: 2px; }
-                  .hz-h .st { font-size: 12.5px; font-weight: 800; margin-top: 4px; display: flex; gap: 10px; }
+                  .hz-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--brand); color: #fff; }
+                  .hz > *:not(.hz-h) { margin-inline: 12px; }
+                  .hz-h b { display: block; font-size: 15px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                  .hz-h small { display: block; font-size: 11.5px; font-weight: 600; color: rgba(255,255,255,.72); }
+                  .hz-h .st { font-size: 12px; font-weight: 800; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; }
                   .hz-back { flex-shrink: 0; width: 36px; height: 36px; margin-inline-start: -6px; border: 0; border-radius: 10px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s; }
                   .hz-back:active { background: var(--card2); }
-                  .hz-sw { flex-shrink: 0; border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px 2px; }
+                  .hz-sw { flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
                   .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
                   .hz-j { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
                   .hz-jl { background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
                   .hz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; }
-                  .hz-c { min-width: 0; min-height: 54px; padding: 4px 2px; border-radius: 8px; border: 1.5px dashed #cbd5e1; background: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; color: #334155; transition: background .22s ease, border-color .22s ease, transform .12s ease; }
+                  .hz-c { min-width: 0; height: 56px; padding: 3px 2px; border-radius: 8px; border: 1.5px dashed #cbd5e1; background: #f8fafc; display: grid; grid-template-rows: 13px 18px 12px; align-content: center; justify-items: center; gap: 1px; font-family: inherit; cursor: pointer; color: #334155; transition: background .22s ease, border-color .22s ease, transform .12s ease; }
                   .hz-c:active { transform: scale(.95); }
                   .hz-c small { font-size: 10px; font-weight: 800; }
                   .hz-c b { font-size: 15px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; color: #94a3b8; }
-                  .hz-c em { font-style: normal; display: flex; gap: 6px; font-size: 10.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
-                  .hz-c em .e { color: #b91c1c; } .hz-c em .a { color: #c2410c; }
+                  .hz-c em { font-style: normal; display: flex; gap: 5px; font-size: 9.5px; line-height: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+                  .hz-c em .e { color: #b91c1c; } .hz-c em .a { color: #d97706; }
                   .hz-c.ok { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .hz-c.ok b { color: #15803d; }
                   .hz-c.bad { background: #fdecec; border: 1.5px solid #f5c2c7; } .hz-c.bad b { color: #b91c1c; }
                   .hz-c.on { background: #e0f2fe; border: 2px solid #07476e; color: #07476e; } .hz-c.on b { color: #07476e; }
@@ -1081,16 +1105,14 @@ export default function RecordFlow({
                   .hz-go:disabled { opacity: .5; }
                 `}</style>
                 <div className="hz-h">
-                  <button type="button" className="hz-back" onClick={backToList} aria-label="رجوع لقائمة الطلاب">
-                    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 6l6 6-6 6" /></svg>
-                  </button>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <b>{selected.name}</b>
                     <small>{circleOrLevel}</small>
-                    {(passedCount > 0 || failedCount > 0) && (
-                      <div className="st"><span style={{ color: 'var(--ok)' }}>ناجح {passedCount}</span><span style={{ color: 'var(--bad)' }}>راسب {failedCount}</span></div>
-                    )}
                   </div>
+                  {(passedCount > 0 || failedCount > 0) && (
+                    <div className="st"><span style={{ color: '#8EE3B5' }}>ناجح {passedCount}</span><span style={{ color: '#FFB4B4' }}>راسب {failedCount}</span></div>
+                  )}
+                  <button type="button" className="hz-sw" onClick={backToList}>تبديل</button>
                 </div>
 
                 {!defaultReciterName && (
@@ -1126,9 +1148,7 @@ export default function RecordFlow({
                                 >
                                   <small>حزب {n}</small>
                                   <b>{res ? res.score : '—'}</b>
-                                  {res && (res.errors > 0 || res.alerts > 0) && (
-                                    <em>{res.errors > 0 && <span className="e">{res.errors}</span>}{res.alerts > 0 && <span className="a">{res.alerts}</span>}</em>
-                                  )}
+                                  <em>{res && res.errors > 0 && <span className="e">{res.errors}</span>}{res && res.alerts > 0 && <span className="a">{res.alerts}</span>}</em>
                                 </button>
                               );
                             })}
@@ -1137,7 +1157,7 @@ export default function RecordFlow({
                       ))}
                     </div>
                     {Object.keys(hizbResults).length > 0 && (
-                      <div className="hz-lg"><span><i style={{ background: '#b91c1c' }} />أخطاء</span><span><i style={{ background: '#c2410c' }} />تنبيهات</span></div>
+                      <div className="hz-lg"><span><i style={{ background: '#b91c1c' }} />أخطاء</span><span><i style={{ background: '#d97706' }} />تنبيهات</span></div>
                     )}
                     {selected.activeSession && !isMyActiveSession(selected.activeSession) && (
                       <div className="hz-busy"><i />يسمّع الآن عند {selected.activeSession.reciterName} · الحزب {selected.activeSession.hizbNumber}</div>
@@ -1220,7 +1240,11 @@ export default function RecordFlow({
       {active && selected && (
         <div className={`rx${errorFlash ? ' flash' : ''}`}>
           <style>{`
-            .rx { display: grid; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
+            .rx { display: flex; flex-direction: column; gap: 10px; min-height: calc(100dvh - 128px); animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
+            .rx-tools { display: flex; gap: 8px; }
+            .rx-tools > * { flex: 1; height: 38px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); font-family: inherit; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; transition: background .2s, color .2s; }
+            .rx-tools > .on { background: #F5D78A; border-color: #F5D78A; color: #5c4400; }
+            .rx-score { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
             @keyframes rxIn { from { opacity: 0; transform: translateY(8px); } }
             .rx-top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; color: #fff; background: var(--brand); }
             .rx-top .who { flex: 1; min-width: 0; }
@@ -1230,7 +1254,7 @@ export default function RecordFlow({
             .rx-time.warn { color: #F5D78A; } .rx-time.bad { color: #FF9C9C; }
             .rx-ib { height: 32px; padding: 0 9px; border-radius: 10px; border: 0; background: rgba(255,255,255,.14); color: #fff; font-family: inherit; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; text-decoration: none; transition: background .2s; flex-shrink: 0; }
             .rx-ib.on { background: #F5D78A; color: #002B49; }
-            .rx-score { text-align: center; padding: 2px 0 0; }
+            .rx-score { text-align: center; }
             .rx-score b { display: block; font-size: 54px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; transition: color .3s; }
             .rx-score b.pulse { animation: rxPulse .35s ease; }
             @keyframes rxPulse { 40% { transform: scale(1.08); } }
@@ -1244,13 +1268,13 @@ export default function RecordFlow({
             .rx-tile small { font-size: 10.5px; font-weight: 700; opacity: .75; }
             .rx-minus { position: absolute; top: 8px; inset-inline-start: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; line-height: 1; display: grid; place-items: center; cursor: pointer; }
             .rx-minus:disabled { opacity: .3; cursor: default; }
-            .rx-undo { justify-self: center; border: 0; background: none; color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; padding: 4px 10px; }
+            .rx-undo { align-self: center; border: 0; background: none; color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; padding: 4px 10px; }
             .rx-undo:disabled { opacity: .35; cursor: default; }
             .rx-end { height: 48px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: transform .12s, opacity .2s; }
             .rx-end:active { transform: scale(.98); }
             .rx-end:disabled { opacity: .6; }
             .rx-end.ask { background: #0F5132; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent); }
-            .rx-cancel { justify-self: center; border: 0; background: none; color: var(--ink3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0 8px; }
+            .rx-cancel { align-self: center; border: 0; background: none; color: var(--ink3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0 8px; }
             .rx.flash .rx-score b { color: var(--bad) !important; }
           `}</style>
 
@@ -1262,16 +1286,19 @@ export default function RecordFlow({
             <span className={`rx-time${seconds >= 600 ? ' bad' : seconds >= 300 ? ' warn' : ''}`}>
               {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
             </span>
-            <button type="button" onClick={togglePause} className={`rx-ib${isPaused ? ' on' : ''}`}>
+          </div>
+
+          <div className="rx-tools">
+            <button type="button" onClick={togglePause} className={isPaused ? 'on' : ''}>
               {isPaused
-                ? <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-                : <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
-              <span>{isPaused ? 'استئناف' : 'إيقاف'}</span>
+                ? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                : <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
+              {isPaused ? 'استئناف التسميع' : 'إيقاف مؤقت'}
             </button>
             {committeeIdRequired && (
-              <Link href="/reciter/mushaf-preview?view=session" className="rx-ib">
-                <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
-                <span>المصحف</span>
+              <Link href="/reciter/mushaf-preview?view=session">
+                <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
+                فتح المصحف
               </Link>
             )}
           </div>

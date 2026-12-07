@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 type Status = 'present' | 'absent' | 'unset';
 type Student = { id: number; name: string; committeeId: number | null; circleName?: string | null };
@@ -8,7 +8,7 @@ export default function SupAttendance() {
   const [students, setStudents] = useState<Student[]>([]);
   const [statuses, setStatuses] = useState<Record<number, Status>>({});
   const [savedPing, setSavedPing] = useState<Record<number, number>>({});
-  const [program, setProgram] = useState<{ id: number; name: string } | null>(null);
+  const [program, setProgram] = useState<{ id: number; name: string; lateTime?: string | null } | null>(null);
   const [programLoaded, setProgramLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export default function SupAttendance() {
   const filteredStudents = useMemo(() => {
     const query = q.trim().toLowerCase();
     const list = query ? students.filter((s) => (s.name || '').toLowerCase().includes(query)) : students;
-    const rank = (st: Status) => (st === 'unset' ? 0 : st === 'present' ? 1 : 2);
+    const rank = (st: Status) => (st === 'present' ? 0 : st === 'unset' ? 1 : 2);
     return [...list].sort((a, b) => {
       const sa = statuses[a.id] || 'unset', sb = statuses[b.id] || 'unset';
       if (rank(sa) !== rank(sb)) return rank(sa) - rank(sb);
@@ -59,6 +59,23 @@ export default function SupAttendance() {
     const ids = students.filter((s) => statuses[s.id] === 'present').sort((a, b) => (times[a.id] || 0) - (times[b.id] || 0)).map((s) => s.id);
     return new Map(ids.map((id, i) => [id, i + 1]));
   }, [students, statuses, times]);
+  const riyadhHM = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hour12: false });
+  const isLate = (ms?: number) => !!(ms && program?.lateTime && riyadhHM(ms) > program.lateTime);
+  // Smooth reordering: animate rows from their old position to the new one (FLIP).
+  const rowRefs = useRef(new Map<number, HTMLDivElement>());
+  const lastTops = useRef(new Map<number, number>());
+  useLayoutEffect(() => {
+    const now = new Map<number, number>();
+    rowRefs.current.forEach((el, id) => {
+      const top = el.getBoundingClientRect().top;
+      now.set(id, top);
+      const prev = lastTops.current.get(id);
+      if (prev != null && Math.abs(prev - top) > 2) {
+        el.animate([{ transform: `translateY(${prev - top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      }
+    });
+    lastTops.current = now;
+  });
   const hhmm = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/s?[ap]m/i, '') : '');
 
   const stats = useMemo(() => {
@@ -170,6 +187,10 @@ export default function SupAttendance() {
         .at-box p b { color: var(--ink); }
         .at-acts { display: flex; gap: 8px; } .at-acts .u-btn { flex: 1; min-height: 44px; }
         .at-row .n small { color: var(--ok); font-variant-numeric: tabular-nums; }
+        .at-row .n small.late { color: #B45309; }
+        .at-no { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: #fff; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .at-no.late { background: #B45309; }
+        .at-seg button.l { background: #B45309; color: #fff; }
         .at-seg { display: flex; gap: 4px; flex-shrink: 0; }
         .at-seg button { height: 36px; min-width: 52px; padding: 0 10px; border-radius: 10px; border: 0; background: var(--card2); color: var(--ink2); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; transition: background .2s, color .2s; }
         .at-seg button.p { background: var(--ok); color: #fff; }
@@ -215,14 +236,15 @@ export default function SupAttendance() {
               setStatus(s.id, want);
             };
             return (
-              <div key={s.id} className="at-row">
+              <div key={s.id} className="at-row" ref={(el) => { if (el) rowRefs.current.set(s.id, el); else rowRefs.current.delete(s.id); }}>
+                {st === 'present' && <span className={`at-no${isLate(times[s.id]) ? ' late' : ''}`}>{arrival.get(s.id)}</span>}
                 <div className="n">
                   {s.name}
-                  {st === 'present' && <small>#{arrival.get(s.id)} · {hhmm(times[s.id])}</small>}
+                  {st === 'present' && <small className={isLate(times[s.id]) ? 'late' : ''}>{isLate(times[s.id]) ? 'متأخر · ' : ''}{hhmm(times[s.id])}</small>}
                   {st === 'absent' && <small style={{ color: 'var(--bad)' }}>غائب · {hhmm(times[s.id])}</small>}
                 </div>
                 <div className="at-seg">
-                  <button type="button" disabled={isSaving} onClick={() => tap('present')} className={st === 'present' ? 'p' : ''}>حاضر</button>
+                  <button type="button" disabled={isSaving} onClick={() => tap('present')} className={st === 'present' ? (isLate(times[s.id]) ? 'l' : 'p') : ''}>حاضر</button>
                   <button type="button" disabled={isSaving} onClick={() => tap('absent')} className={st === 'absent' ? 'a' : ''}>غائب</button>
                 </div>
               </div>
