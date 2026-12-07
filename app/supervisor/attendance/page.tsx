@@ -15,6 +15,9 @@ export default function SupAttendance() {
   const [q, setQ] = useState('');
   const [bulkSaving, setBulkSaving] = useState<Status | null>(null);
   const [savingIds, setSavingIds] = useState<Record<number, boolean>>({});
+  // When each student was marked (for arrival order and the time label).
+  const [times, setTimes] = useState<Record<number, number>>({});
+  const [ask, setAsk] = useState<{ id: number; name: string; status: Status } | null>(null);
 
   async function load() {
     setLoading(true);
@@ -27,8 +30,10 @@ export default function SupAttendance() {
       const active = (stRes.rows || []).filter((s: any) => s.status === 'active');
       setStudents(active);
       const map: Record<number, Status> = {};
-      (atRes.rows || []).forEach((r: any) => { map[r.studentId] = r.status; });
+      const tm: Record<number, number> = {};
+      (atRes.rows || []).forEach((r: any) => { map[r.studentId] = r.status; if (r.at) tm[r.studentId] = Date.parse(r.at); });
       setStatuses(map);
+      setTimes(tm);
       setProgram(pRes && pRes.id ? pRes : null);
     } catch {
       // handle network failure gracefully
@@ -41,9 +46,20 @@ export default function SupAttendance() {
 
   const filteredStudents = useMemo(() => {
     const query = q.trim().toLowerCase();
-    if (!query) return students;
-    return students.filter((s) => (s.name || '').toLowerCase().includes(query));
-  }, [students, q]);
+    const list = query ? students.filter((s) => (s.name || '').toLowerCase().includes(query)) : students;
+    const rank = (st: Status) => (st === 'unset' ? 0 : st === 'present' ? 1 : 2);
+    return [...list].sort((a, b) => {
+      const sa = statuses[a.id] || 'unset', sb = statuses[b.id] || 'unset';
+      if (rank(sa) !== rank(sb)) return rank(sa) - rank(sb);
+      if (sa === 'present') return (times[a.id] || 0) - (times[b.id] || 0);
+      return (a.name || '').localeCompare(b.name || '', 'ar');
+    });
+  }, [students, q, statuses, times]);
+  const arrival = useMemo(() => {
+    const ids = students.filter((s) => statuses[s.id] === 'present').sort((a, b) => (times[a.id] || 0) - (times[b.id] || 0)).map((s) => s.id);
+    return new Map(ids.map((id, i) => [id, i + 1]));
+  }, [students, statuses, times]);
+  const hhmm = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/s?[ap]m/i, '') : '');
 
   const stats = useMemo(() => {
     let present = 0;
@@ -61,6 +77,7 @@ export default function SupAttendance() {
   async function setStatus(studentId: number, status: Status): Promise<boolean> {
     const prev = statuses[studentId] || 'unset';
     setStatuses((p) => ({ ...p, [studentId]: status }));
+    setTimes((p) => ({ ...p, [studentId]: Date.now() }));
     setSavingIds((p) => ({ ...p, [studentId]: true }));
     try {
       const res = await fetch('/api/attendance', {
@@ -145,6 +162,14 @@ export default function SupAttendance() {
         .at-row .n { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--ink); }
         .at-row .n small { display: block; font-size: 11.5px; color: var(--ok); font-weight: 700; animation: atOk .3s ease; }
         @keyframes atOk { from { opacity: 0; } to { opacity: 1; } }
+        .at-ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(0,20,35,.45); animation: atF .2s ease both; }
+        @keyframes atF { from { opacity: 0; } }
+        .at-box { width: 100%; max-width: 320px; background: var(--card); border-radius: 18px; padding: 18px; text-align: center; animation: atU .28s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes atU { from { transform: translateY(12px) scale(.97); opacity: 0; } }
+        .at-box p { margin: 2px 0 16px; font-size: 15px; font-weight: 700; color: var(--ink2); line-height: 1.7; }
+        .at-box p b { color: var(--ink); }
+        .at-acts { display: flex; gap: 8px; } .at-acts .u-btn { flex: 1; min-height: 44px; }
+        .at-row .n small { color: var(--ok); font-variant-numeric: tabular-nums; }
         .at-seg { display: flex; gap: 4px; flex-shrink: 0; }
         .at-seg button { height: 36px; min-width: 52px; padding: 0 10px; border-radius: 10px; border: 0; background: var(--card2); color: var(--ink2); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; transition: background .2s, color .2s; }
         .at-seg button.p { background: var(--ok); color: #fff; }
@@ -184,17 +209,36 @@ export default function SupAttendance() {
         <div className="u-card" style={{ padding: '4px 14px' }}>
           {filteredStudents.map((s) => {
             const st: Status = statuses[s.id] || 'unset';
-            const isSaving = !!savingIds[s.id] || bulkSaving !== null;
+            const isSaving = bulkSaving !== null;
+            const tap = (want: Status) => {
+              if (st === want) { setAsk({ id: s.id, name: s.name, status: want }); return; }
+              setStatus(s.id, want);
+            };
             return (
               <div key={s.id} className="at-row">
-                <div className="n">{s.name}{savedPing[s.id] && <small>✓ حُفظ</small>}</div>
+                <div className="n">
+                  {s.name}
+                  {st === 'present' && <small>#{arrival.get(s.id)} · {hhmm(times[s.id])}</small>}
+                  {st === 'absent' && <small style={{ color: 'var(--bad)' }}>غائب · {hhmm(times[s.id])}</small>}
+                </div>
                 <div className="at-seg">
-                  <button type="button" disabled={isSaving} onClick={() => setStatus(s.id, st === 'present' ? 'unset' : 'present')} className={st === 'present' ? 'p' : ''}>حاضر</button>
-                  <button type="button" disabled={isSaving} onClick={() => setStatus(s.id, st === 'absent' ? 'unset' : 'absent')} className={st === 'absent' ? 'a' : ''}>غائب</button>
+                  <button type="button" disabled={isSaving} onClick={() => tap('present')} className={st === 'present' ? 'p' : ''}>حاضر</button>
+                  <button type="button" disabled={isSaving} onClick={() => tap('absent')} className={st === 'absent' ? 'a' : ''}>غائب</button>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+      {ask && (
+        <div className="at-ov" role="dialog" aria-modal="true" onClick={() => setAsk(null)}>
+          <div className="at-box" onClick={(e) => e.stopPropagation()}>
+            <p>إلغاء {ask.status === 'present' ? 'تحضير' : 'تغييب'}<br /><b>{ask.name}</b>؟</p>
+            <div className="at-acts">
+              <button type="button" className="u-btn u-btn-p" onClick={() => { setStatus(ask.id, 'unset'); setAsk(null); }}>تأكيد</button>
+              <button type="button" className="u-btn u-btn-g" onClick={() => setAsk(null)}>تراجع</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { db } from '@/lib/db';
 import { committees, students, sessions, studentHizbs } from '@/lib/schema';
 import { and, count, eq, isNotNull, isNull, gte, inArray } from 'drizzle-orm';
@@ -90,11 +89,6 @@ export default async function SupervisorHome() {
         <div><b style={{ color: 'var(--ok)' }}>{Number(todaySess?.c ?? 0)}</b><span>جلسات اليوم</span></div>
         <div><b style={{ color: 'var(--bad)' }}>{Number(openSess?.c ?? 0)}</b><span>مفتوحة الآن</span></div>
       </div>
-
-      <Link href="/supervisor/record" className="sv-go">
-        <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM19 11a7 7 0 01-14 0M12 18v3" /></svg>
-        ابدأ الرصد
-      </Link>
 
       <LiveSessionsPanel scope="mine" allowCancel />
     </div>
