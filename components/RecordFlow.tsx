@@ -1061,7 +1061,7 @@ export default function RecordFlow({
                   .hz-sw { flex-shrink: 0; border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px 2px; }
                   .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
                   .hz-j { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
-                  .hz-jl { background: #063954; color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
+                  .hz-jl { background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
                   .hz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; }
                   .hz-c { min-width: 0; min-height: 54px; padding: 4px 2px; border-radius: 8px; border: 1.5px dashed #cbd5e1; background: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; color: #334155; transition: background .22s ease, border-color .22s ease, transform .12s ease; }
                   .hz-c:active { transform: scale(.95); }
@@ -1222,7 +1222,7 @@ export default function RecordFlow({
           <style>{`
             .rx { display: grid; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
             @keyframes rxIn { from { opacity: 0; transform: translateY(8px); } }
-            .rx-top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
+            .rx-top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; color: #fff; background: var(--brand); }
             .rx-top .who { flex: 1; min-width: 0; }
             .rx-top .who b { display: block; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
             .rx-top .who small { font-size: 12px; opacity: .75; }

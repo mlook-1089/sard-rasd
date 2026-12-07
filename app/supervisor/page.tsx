@@ -56,7 +56,7 @@ export default async function SupervisorHome() {
     <div className="u-page sv">
       <style>{`
         .sv { display: grid; gap: 12px; }
-        .sv-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); }
+        .sv-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); }
         .sv-info .d { flex: 1; min-width: 0; }
         .sv-info .d small { display: block; font-size: 11px; opacity: .75; }
         .sv-info .d b { display: block; font-size: 17px; font-weight: 700; }
@@ -67,10 +67,10 @@ export default async function SupervisorHome() {
         .sv-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .sv-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; }
         .sv-k { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-        .sv-k div { padding: 10px 6px; text-align: center; border-inline-start: 1px solid var(--line); }
+        .sv-k div { padding: 7px 4px; text-align: center; border-inline-start: 1px solid var(--line); }
         .sv-k div:first-child { border-inline-start: 0; }
-        .sv-k b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; }
-        .sv-k span { font-size: 12px; color: var(--ink2); font-weight: 700; }
+        .sv-k b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; }
+        .sv-k span { font-size: 10.5px; color: var(--ink2); font-weight: 700; }
         .sv-go { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 16px; background: var(--brand); color: #fff; font-size: 16px; font-weight: 800; text-decoration: none; transition: transform .12s; }
         .sv-go:active { transform: scale(.98); }
       `}</style>

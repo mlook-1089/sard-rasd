@@ -48,23 +48,24 @@ export default async function AdminHome() {
     <div className="u-page ah">
       <style>{`
         .ah { display: grid; gap: 12px; }
-        .ah-hero { padding: 13px 14px 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); display: grid; gap: 8px; }
+        .ah-hero { padding: 13px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); display: grid; gap: 8px; }
         .ah-hero small { font-size: 11.5px; opacity: .75; }
         .ah-hero b { font-size: 17px; font-weight: 700; }
         .ah-hero .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; opacity: .9; }
         .ah-hero .row strong { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
         .ah-hero .pg { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .ah-hero .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; }
-        .ah-q { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-        .ah-q a { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); text-decoration: none; color: var(--ink2); font-size: 12px; font-weight: 700; transition: transform .12s, border-color .2s; }
-        .ah-q a:active { transform: scale(.96); }
-        .ah-q a span { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; }
+        .ah-q { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+        .ah-q a { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 4px; border-inline-start: 1px solid var(--line); text-decoration: none; color: var(--ink2); font-size: 11.5px; font-weight: 700; transition: background .2s; }
+        .ah-q a:first-child { border-inline-start: 0; }
+        .ah-q a:active { background: var(--card2); }
+        .ah-q a span { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-soft) !important; color: var(--brand-ink) !important; }
         .ah-k { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-        .ah-k div { padding: 10px 6px; text-align: center; border-inline-start: 1px solid var(--line); }
+        .ah-k div { padding: 7px 4px; text-align: center; border-inline-start: 1px solid var(--line); }
         .ah-k div:nth-child(3n+1) { border-inline-start: 0; }
         .ah-k div:nth-child(n+4) { border-top: 1px solid var(--line); }
-        .ah-k b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--ink); }
-        .ah-k span { font-size: 11.5px; color: var(--ink3); font-weight: 700; }
+        .ah-k b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--ink); }
+        .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
       `}</style>
 
       <section className="ah-hero">

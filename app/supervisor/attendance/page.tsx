@@ -142,7 +142,7 @@ export default function SupAttendance() {
       )}
 
       <style>{`
-        .at-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #014A70, #002B49); margin-bottom: 12px; }
+        .at-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); margin-bottom: 12px; }
         .at-info .d { flex: 1; min-width: 0; }
         .at-info .d small { display: block; font-size: 11px; opacity: .75; }
         .at-info .d b { display: block; font-size: 17px; font-weight: 700; }

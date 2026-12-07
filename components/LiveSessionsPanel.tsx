@@ -116,40 +116,50 @@ export default function LiveSessionsPanel({
   }, [confirmRow, cancelling]);
 
   return (
-    <div className="u-card ls">
-      <style>{`
-        .ls-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-        .ls-h b { font-size: 15px; font-weight: 800; color: var(--ink); }
-        .ls-h i { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); animation: lsBlink 1.4s ease-in-out infinite; }
-        .ls-h span { margin-inline-start: auto; font-size: 12px; font-weight: 800; color: var(--ink3); font-variant-numeric: tabular-nums; }
-        @keyframes lsBlink { 50% { opacity: .3; } }
-        .ls-r { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 2px 10px; padding: 10px 2px; border-top: 1px solid var(--line); animation: lsIn .25s ease backwards; }
-        @keyframes lsIn { from { opacity: 0; } }
-        .ls-r .n { font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .ls-r .m { grid-column: 1; font-size: 12px; font-weight: 600; color: var(--ink3); }
-        .ls-r .t { grid-row: 1 / 3; grid-column: 2; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
-        .ls-r .x { grid-row: 1 / 3; grid-column: 3; border: 0; background: none; color: var(--ink3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 6px 2px; }
-      `}</style>
-      <div className="ls-h"><i /><b>الجلسات المباشرة</b>{rows.length > 0 && <span>{rows.length}</span>}</div>
+    <div className="u-card">
+      <div className="u-card-h">
+        <h3 style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--bad)', boxShadow: '0 0 0 3px rgba(192,68,60,.18)' }} />
+          الجلسات المباشرة الآن
+        </h3>
+        <span className="u-muted">تحديث كل 5 ثوانٍ</span>
+      </div>
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
       ) : rows.length === 0 ? (
-        <div className="u-empty" style={{ padding: '14px 0' }}>لا توجد جلسات الآن</div>
+        <div className="u-empty">لا توجد جلسات نشطة الآن</div>
       ) : (
-        rows.map((r) => {
-          const seconds = Math.max(0, Math.floor((Date.now() - new Date(r.startedAt).getTime()) / 1000));
-          void tick;
-          return (
-            <div key={r.id} className="ls-r">
-              <span className="n">{r.studentName}</span>
-              <span className="t" style={{ color: seconds >= 600 ? 'var(--bad)' : seconds >= 300 ? 'var(--warn)' : 'var(--ink)' }}>{fmt(seconds)}</span>
-              {allowCancel && (
-                <button type="button" className="x" onClick={() => { setCancelError(null); setConfirmRow(r); }}>إلغاء</button>
-              )}
-              <span className="m">الحزب {r.hizbNumber} · {r.reciterName}{r.committeeName ? ` · ${r.committeeName}` : ''}</span>
-            </div>
-          );
-        })
+        <div className="u-list">
+          {rows.map((r) => {
+            const seconds = Math.max(0, Math.floor((Date.now() - new Date(r.startedAt).getTime()) / 1000));
+            void tick;
+            return (
+              <div key={r.id} className="u-item">
+                <div className="u-avatar">{r.studentName[0] || '?'}</div>
+                <div className="u-grow">
+                  <div className="u-name">{r.studentName}</div>
+                  <div className="u-muted">
+                    الحزب {r.hizbNumber} · {r.reciterName}
+                    {r.committeeName ? ` · ${r.committeeName}` : ''}
+                  </div>
+                </div>
+                <span className={pillClass(seconds)} style={pillStyle(seconds)}>
+                  <span className="u-num">{fmt(seconds)}</span>
+                </span>
+                {allowCancel && (
+                  <button
+                    type="button"
+                    onClick={() => { setCancelError(null); setConfirmRow(r); }}
+                    className="u-btn u-btn-bad sm"
+                    style={{ height: 32, padding: '0 10px', fontSize: 12, marginInlineStart: 8 }}
+                  >
+                    إلغاء
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {confirmRow && (() => {
