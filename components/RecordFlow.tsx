@@ -102,10 +102,11 @@ export default function RecordFlow({
   const [students, setStudents] = useState<Student[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [resShown, setResShown] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [chosenCommittee, setChosenCommittee] = useState<number | undefined>(committeeId);
   const [reciterName, setReciterName] = useState(defaultReciterName || '');
   const [q, setQ] = useState('');
-  const [attendanceFilter, setAttendanceFilter] = useState<'all' | 'present' | 'non_absent'>('all');
+  const [attendanceFilter, setAttendanceFilter] = useState<'all' | 'present'>('all');
   const [selected, setSelected] = useState<Student | null>(null);
   const [chosenHizb, setChosenHizb] = useState<number | null>(null);
   const [active, setActive] = useState<ActiveSession | null>(null);
@@ -398,7 +399,6 @@ export default function RecordFlow({
       if (q && !s.name.includes(q.trim())) return false;
       const att = s.attendanceStatus ?? 'unset';
       if (attendanceFilter === 'present') return att === 'present';
-      if (attendanceFilter === 'non_absent') return att !== 'absent';
       return true;
     })
     .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, 'ar'));
@@ -771,7 +771,12 @@ export default function RecordFlow({
         });
         return;
       }
-      setErrorMsg(`الطالب (${s.name}) في جلسة تسميع جارية حالياً (الحزب ${s.activeSession.hizbNumber} مع المسمع: ${s.activeSession.reciterName}). لا يمكن فتح جلستين لنفس الطالب في نفس الوقت.`);
+      // Being recited elsewhere: open the card to view only (no new session).
+      setErrorMsg(null);
+      setSelected(s);
+      setChosenHizb(null);
+      setShowPicker(false);
+      try { if (!window.history.state?.rfStudent) window.history.pushState({ ...(window.history.state || {}), rfStudent: true }, ''); } catch {}
       return;
     }
       setErrorMsg(null);
@@ -930,6 +935,7 @@ export default function RecordFlow({
           <div className="u-card record-student-picker-card rp">
             <style>{`
               .rp { animation: rpIn .25s ease backwards; }
+              .rp .record-student-option.u-btn { min-height: 0 !important; padding: 10px 12px !important; border-radius: 12px; }
               @keyframes rpIn { from { opacity: 0; transform: translateY(6px); } }
               .rc-who { font-size: 12.5px; font-weight: 700; color: var(--ink3); margin: -2px 2px 0; }
               .rp-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
@@ -944,7 +950,7 @@ export default function RecordFlow({
               <h3>اختر الطالب</h3>
             </div>
             <div className="rp-flt" role="tablist">
-              {([['all', 'الكل', students.length], ['present', 'الحاضرون فقط', students.filter((s) => s.attendanceStatus === 'present').length], ['non_absent', 'غير الغائبين', students.filter((s) => s.attendanceStatus !== 'absent').length]] as const).map(([v, l, n]) => (
+              {([['all', 'الكل', students.length], ['present', 'الحاضرون', students.filter((s) => s.attendanceStatus === 'present').length]] as const).map(([v, l, n]) => (
                 <button key={v} type="button" aria-pressed={attendanceFilter === v} onClick={() => setAttendanceFilter(v)}>{l}<b>{n}</b></button>
               ))}
             </div>
@@ -973,7 +979,7 @@ export default function RecordFlow({
                   const isAbsent = att === 'absent';
                   const inOtherSession = Boolean(s.activeSession && !isMyActiveSession(s.activeSession));
                   const inMySession = Boolean(s.activeSession && isMyActiveSession(s.activeSession));
-                  const blocked = isAbsent || inOtherSession;
+                  const blocked = isAbsent;
                   return (
                     <button
                       key={s.id}
@@ -1053,17 +1059,24 @@ export default function RecordFlow({
                   .hz-back { flex-shrink: 0; width: 36px; height: 36px; margin-inline-start: -6px; border: 0; border-radius: 10px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s; }
                   .hz-back:active { background: var(--card2); }
                   .hz-sw { flex-shrink: 0; border: 0; background: none; color: var(--brand-ink); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px 2px; }
-                  .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px 8px; }
-                  .hz-jl { font-size: 11px; font-weight: 800; color: var(--ink3); text-align: center; margin-bottom: 4px; }
-                  .hz-pair { display: flex; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
-                  .hz-c { flex: 1; min-width: 0; height: 52px; border: 0; border-inline-start: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; background: var(--card); color: var(--ink2); transition: background .22s ease, color .22s ease, transform .12s ease; }
-                  .hz-c:first-child { border-inline-start: 0; }
+                  .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+                  .hz-j { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
+                  .hz-jl { background: #063954; color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
+                  .hz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; }
+                  .hz-c { min-width: 0; min-height: 54px; padding: 4px 2px; border-radius: 8px; border: 1.5px dashed #cbd5e1; background: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; cursor: pointer; color: #334155; transition: background .22s ease, border-color .22s ease, transform .12s ease; }
                   .hz-c:active { transform: scale(.95); }
-                  .hz-c small { font-size: 10.5px; font-weight: 700; opacity: .8; }
-                  .hz-c b { font-size: 16px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink3); }
-                  .hz-c.ok { background: #e6f4ea; } .hz-c.ok b { color: #15803d; }
-                  .hz-c.bad { background: #fdecec; } .hz-c.bad b { color: #b91c1c; }
-                  .hz-c.on { background: var(--brand); color: #fff; } .hz-c.on b { color: #fff; }
+                  .hz-c small { font-size: 10px; font-weight: 800; }
+                  .hz-c b { font-size: 15px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; color: #94a3b8; }
+                  .hz-c em { font-style: normal; display: flex; gap: 6px; font-size: 10.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+                  .hz-c em .e { color: #b91c1c; } .hz-c em .a { color: #c2410c; }
+                  .hz-c.ok { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .hz-c.ok b { color: #15803d; }
+                  .hz-c.bad { background: #fdecec; border: 1.5px solid #f5c2c7; } .hz-c.bad b { color: #b91c1c; }
+                  .hz-c.on { background: #e0f2fe; border: 2px solid #07476e; color: #07476e; } .hz-c.on b { color: #07476e; }
+                  .hz-busy { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--bad); }
+                  .hz-busy i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: hzBlink 1.2s ease-in-out infinite; }
+                  @keyframes hzBlink { 50% { opacity: .3; } }
+                  .hz-lg { display: flex; gap: 12px; justify-content: center; font-size: 11px; font-weight: 700; color: var(--ink3); }
+                  .hz-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; }
                   .hz-go { height: 52px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; animation: hzIn .25s ease both; }
                   .hz-go:disabled { opacity: .5; }
                 `}</style>
@@ -1112,7 +1125,10 @@ export default function RecordFlow({
                                   onClick={() => { if (res) openEditRecordedHizbModal(n, res); else { setChosenHizb(n); setErrorMsg(null); } }}
                                 >
                                   <small>حزب {n}</small>
-                                  <b>{res ? res.score : isChosen ? '✓' : '—'}</b>
+                                  <b>{res ? res.score : '—'}</b>
+                                  {res && (res.errors > 0 || res.alerts > 0) && (
+                                    <em>{res.errors > 0 && <span className="e">{res.errors}</span>}{res.alerts > 0 && <span className="a">{res.alerts}</span>}</em>
+                                  )}
                                 </button>
                               );
                             })}
@@ -1120,7 +1136,13 @@ export default function RecordFlow({
                         </div>
                       ))}
                     </div>
-                    {chosenHizb && (
+                    {Object.keys(hizbResults).length > 0 && (
+                      <div className="hz-lg"><span><i style={{ background: '#b91c1c' }} />أخطاء</span><span><i style={{ background: '#c2410c' }} />تنبيهات</span></div>
+                    )}
+                    {selected.activeSession && !isMyActiveSession(selected.activeSession) && (
+                      <div className="hz-busy"><i />يسمّع الآن عند {selected.activeSession.reciterName} · الحزب {selected.activeSession.hizbNumber}</div>
+                    )}
+                    {chosenHizb && !(selected.activeSession && !isMyActiveSession(selected.activeSession)) && (
                       <button type="button" className="hz-go" onClick={() => start(chosenHizb)} disabled={!reciterName.trim() || starting}>
                         {starting ? 'جاري البدء…' : `ابدأ تسميع الحزب ${chosenHizb}`}
                       </button>
@@ -1206,7 +1228,7 @@ export default function RecordFlow({
             .rx-top .who small { font-size: 12px; opacity: .75; }
             .rx-time { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
             .rx-time.warn { color: #F5D78A; } .rx-time.bad { color: #FF9C9C; }
-            .rx-ib { width: 34px; height: 34px; border-radius: 11px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; cursor: pointer; text-decoration: none; transition: background .2s; flex-shrink: 0; }
+            .rx-ib { height: 32px; padding: 0 9px; border-radius: 10px; border: 0; background: rgba(255,255,255,.14); color: #fff; font-family: inherit; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; text-decoration: none; transition: background .2s; flex-shrink: 0; }
             .rx-ib.on { background: #F5D78A; color: #002B49; }
             .rx-score { text-align: center; padding: 2px 0 0; }
             .rx-score b { display: block; font-size: 54px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; transition: color .3s; }
@@ -1227,7 +1249,8 @@ export default function RecordFlow({
             .rx-end { height: 48px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: transform .12s, opacity .2s; }
             .rx-end:active { transform: scale(.98); }
             .rx-end:disabled { opacity: .6; }
-            .rx-cancel { justify-self: center; border: 0; background: none; color: var(--bad); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 2px 10px 8px; opacity: .85; }
+            .rx-end.ask { background: #0F5132; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent); }
+            .rx-cancel { justify-self: center; border: 0; background: none; color: var(--ink3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0 8px; }
             .rx.flash .rx-score b { color: var(--bad) !important; }
           `}</style>
 
@@ -1239,14 +1262,16 @@ export default function RecordFlow({
             <span className={`rx-time${seconds >= 600 ? ' bad' : seconds >= 300 ? ' warn' : ''}`}>
               {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
             </span>
-            <button type="button" onClick={togglePause} className={`rx-ib${isPaused ? ' on' : ''}`} aria-label={isPaused ? 'استئناف' : 'إيقاف مؤقت'}>
+            <button type="button" onClick={togglePause} className={`rx-ib${isPaused ? ' on' : ''}`}>
               {isPaused
-                ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-                : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
+                ? <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                : <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
+              <span>{isPaused ? 'استئناف' : 'إيقاف'}</span>
             </button>
             {committeeIdRequired && (
-              <Link href="/reciter/mushaf-preview?view=session" className="rx-ib" aria-label="استعراض المصحف">
-                <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
+              <Link href="/reciter/mushaf-preview?view=session" className="rx-ib">
+                <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
+                <span>المصحف</span>
               </Link>
             )}
           </div>
@@ -1267,12 +1292,16 @@ export default function RecordFlow({
             ))}
           </div>
 
-          <button type="button" className="rx-undo" onClick={undoLastAction} disabled={actionHistory.length === 0 || savingEnd || savingCancel}>
-            ↩ تراجع{actionHistory.length > 0 ? ` عن آخر ${actionHistory[actionHistory.length - 1] === 'err' ? 'خطأ' : 'تنبيه'}` : ''}
-          </button>
-
-          <button type="button" className="rx-end" onClick={end} disabled={savingEnd || savingCancel}>
-            {savingEnd ? 'جاري الحفظ…' : 'إنهاء وحفظ'}
+          <button
+            type="button"
+            className={`rx-end${confirmEnd ? ' ask' : ''}`}
+            disabled={savingEnd || savingCancel}
+            onClick={() => {
+              if (!confirmEnd) { setConfirmEnd(true); setTimeout(() => setConfirmEnd(false), 3500); return; }
+              setConfirmEnd(false); end();
+            }}
+          >
+            {savingEnd ? 'جاري الحفظ…' : confirmEnd ? `تأكيد الحفظ · ${score}` : 'إنهاء وحفظ'}
           </button>
           <button type="button" className="rx-cancel" onClick={() => setConfirmCancelOpen(true)} disabled={savingEnd || savingCancel}>
             {savingCancel ? 'جاري الإلغاء…' : 'إلغاء الجلسة'}
