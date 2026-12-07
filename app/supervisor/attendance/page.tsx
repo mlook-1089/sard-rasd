@@ -18,6 +18,9 @@ export default function SupAttendance() {
   // When each student was marked (for arrival order and the time label).
   const [times, setTimes] = useState<Record<number, number>>({});
   const [ask, setAsk] = useState<{ id: number; name: string; status: Status } | null>(null);
+  // The list reorders a beat after a tap, so the row first lights up, then glides to its place.
+  const [orderStatuses, setOrderStatuses] = useState<Record<number, Status>>({});
+  useEffect(() => { const t = setTimeout(() => setOrderStatuses(statuses), 420); return () => clearTimeout(t); }, [statuses]);
 
   async function load() {
     setLoading(true);
@@ -33,6 +36,7 @@ export default function SupAttendance() {
       const tm: Record<number, number> = {};
       (atRes.rows || []).forEach((r: any) => { map[r.studentId] = r.status; if (r.at) tm[r.studentId] = Date.parse(r.at); });
       setStatuses(map);
+      setOrderStatuses(map);
       setTimes(tm);
       setProgram(pRes && pRes.id ? pRes : null);
     } catch {
@@ -49,12 +53,12 @@ export default function SupAttendance() {
     const list = query ? students.filter((s) => (s.name || '').toLowerCase().includes(query)) : students;
     const rank = (st: Status) => (st === 'present' ? 0 : st === 'unset' ? 1 : 2);
     return [...list].sort((a, b) => {
-      const sa = statuses[a.id] || 'unset', sb = statuses[b.id] || 'unset';
+      const sa = orderStatuses[a.id] || 'unset', sb = orderStatuses[b.id] || 'unset';
       if (rank(sa) !== rank(sb)) return rank(sa) - rank(sb);
       if (sa === 'present') return (times[a.id] || 0) - (times[b.id] || 0);
       return (a.name || '').localeCompare(b.name || '', 'ar');
     });
-  }, [students, q, statuses, times]);
+  }, [students, q, orderStatuses, times]);
   const arrival = useMemo(() => {
     const ids = students.filter((s) => statuses[s.id] === 'present').sort((a, b) => (times[a.id] || 0) - (times[b.id] || 0)).map((s) => s.id);
     return new Map(ids.map((id, i) => [id, i + 1]));
@@ -67,11 +71,11 @@ export default function SupAttendance() {
   useLayoutEffect(() => {
     const now = new Map<number, number>();
     rowRefs.current.forEach((el, id) => {
-      const top = el.getBoundingClientRect().top;
+      const top = el.offsetTop;
       now.set(id, top);
       const prev = lastTops.current.get(id);
       if (prev != null && Math.abs(prev - top) > 2) {
-        el.animate([{ transform: `translateY(${prev - top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        el.animate([{ transform: `translateY(${prev - top}px)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.22,1,.36,1)' });
       }
     });
     lastTops.current = now;
@@ -174,7 +178,7 @@ export default function SupAttendance() {
         .at-bar .u-search { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; }
         .at-bar button { flex-shrink: 0; height: 42px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--ok); color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
         .at-bar button:disabled { opacity: .5; }
-        .at-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+        .at-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); background: var(--card); position: relative; will-change: transform; }
         .at-row:last-child { border-bottom: 0; }
         .at-row .n { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--ink); }
         .at-row .n small { display: block; font-size: 11.5px; color: var(--ok); font-weight: 700; animation: atOk .3s ease; }

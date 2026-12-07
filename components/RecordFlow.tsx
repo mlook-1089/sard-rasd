@@ -942,16 +942,22 @@ export default function RecordFlow({
           <div className="u-card record-student-picker-card rp">
             <style>{`
               .rp { animation: rpIn .25s ease backwards; }
-              .rp .record-student-option.u-btn { min-height: 0 !important; padding: 10px 12px !important; border-radius: 12px; }
-              .rs-card { display: grid; gap: 3px; width: 100%; }
-              .rs-card .l1, .rs-card .l2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-              .rs-card .nm { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-              .rs-card .pc { font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; flex-shrink: 0; }
-              .rs-card .l2 { font-size: 11.5px; color: var(--ink3); font-weight: 600; }
-              .rs-card .ct { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
-              .rs-card .ct b { font-size: 12.5px; font-weight: 800; color: var(--ink2); font-variant-numeric: tabular-nums; }
-              .rs-card .ct i { font-style: normal; font-size: 11px; font-weight: 800; }
-              .rs-card .ct i.ok { color: var(--ok); } .rs-card .ct i.bad { color: var(--bad); }
+              .sl { display: grid; gap: 6px; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+              .sl-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-family: inherit; text-align: start; cursor: pointer; transition: border-color .2s, background .2s, transform .12s; }
+              .sl-row:active { transform: scale(.99); }
+              .sl-row.on { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 18%, transparent); }
+              .sl-row.done { background: color-mix(in srgb, var(--ok) 7%, var(--card)); border-color: color-mix(in srgb, var(--ok) 25%, var(--line)); }
+              .sl-row.off { opacity: .55; cursor: not-allowed; }
+              .sl-row .rg { position: relative; width: 38px; height: 38px; flex-shrink: 0; }
+              .sl-row .rg svg { width: 38px; height: 38px; max-width: none; max-height: none; }
+              .sl-row .rg b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; font-weight: 900; color: var(--ink2); font-variant-numeric: tabular-nums; }
+              .sl-row.done .rg b { color: var(--ok); font-size: 13px; }
+              .sl-row .tx { min-width: 0; display: grid; gap: 1px; }
+              .sl-row .nm { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+              .sl-row .nm i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; } .sl-row .nm i.p { background: var(--ok); } .sl-row .nm i.a { background: var(--bad); }
+              .sl-row .sb { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
+              .sl-row .lv { font-size: 11.5px; font-weight: 800; color: var(--bad); } .sl-row .lv.mine { color: var(--warn); }
+              .sl-row .ct { font-size: 13px; font-weight: 800; color: var(--ink2); font-variant-numeric: tabular-nums; }
               @keyframes rpIn { from { opacity: 0; transform: translateY(6px); } }
               .rc-who { font-size: 12.5px; font-weight: 700; color: var(--ink3); margin: -2px 2px 0; }
               .rp-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
@@ -988,71 +994,45 @@ export default function RecordFlow({
             ) : filtered.length === 0 ? (
               <div className="u-empty">لا يوجد طلاب</div>
             ) : (
-              <div className="record-student-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
+              <div className="sl">
                 {filtered.map((s) => {
                   const on = selected?.id === s.id;
                   const att = s.attendanceStatus ?? 'unset';
                   const isAbsent = att === 'absent';
-                  const inOtherSession = Boolean(s.activeSession && !isMyActiveSession(s.activeSession));
                   const inMySession = Boolean(s.activeSession && isMyActiveSession(s.activeSession));
-                  const blocked = isAbsent;
+                  const total = s.assigned?.length ?? 0;
+                  const left = s.remaining.length;
+                  const pct = total ? Math.round(((total - left) / total) * 100) : 0;
+                  const done = total > 0 && left === 0;
+                  const R = 15, C = 2 * Math.PI * R;
                   return (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => handleSelectStudent(s)}
-                      aria-disabled={blocked}
-                      className="u-btn record-student-option"
-                      style={{
-                        height: 'auto',
-                        padding: '12px 14px',
-                        justifyContent: 'flex-start',
-                        textAlign: 'start',
-                        flexDirection: 'column',
-                        alignItems: 'stretch',
-                        gap: 6,
-                        opacity: blocked ? 0.65 : 1,
-                        cursor: blocked ? 'not-allowed' : 'pointer',
-                        background: on ? 'var(--brand-soft)' : ((s.assigned?.length ?? 0) > 0 && s.remaining.length === 0) ? 'color-mix(in srgb, var(--ok) 9%, var(--card))' : 'var(--card2)',
-                        color: on ? 'var(--brand-ink)' : 'var(--ink)',
-                        border: on ? '2px solid var(--brand)' : blocked ? '1.5px dashed var(--bad)' : inMySession ? '2px solid var(--warn)' : '2px solid transparent'
-                      }}
+                      aria-disabled={isAbsent}
+                      className={`sl-row${on ? ' on' : ''}${done ? ' done' : ''}${isAbsent ? ' off' : ''}`}
                     >
-                      {(() => {
-                        const total = s.assigned?.length ?? 0;
-                        const left = s.remaining.length;
-                        const pct = total ? Math.round(((total - left) / total) * 100) : 0;
-                        const done = total > 0 && left === 0;
-                        return (
-                          <div className="rs-card">
-                            <div className="l1">
-                              <span className="nm">{s.name}</span>
-                              <span className="pc" style={{ color: done ? 'var(--ok)' : pct > 0 ? 'var(--brand-ink)' : 'var(--ink3)' }}>{done ? '✓ خلّص' : `${pct}%`}</span>
-                            </div>
-                            <div className="l2">
-                              <span>{[s.circleName, s.level].filter(Boolean).join(' · ') || '—'}</span>
-                              <span className="ct" title="عدد أحزابه / الباقي منها">
-                                {att === 'present' && <i className="ok">حاضر</i>}
-                                {att === 'absent' && <i className="bad">غائب</i>}
-                                <b dir="ltr">{total}/{left}</b>
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })()}
-                      {s.activeSession && (
-                        <span
-                          className={`u-pill ${inMySession ? 'warn' : 'bad'}`}
-                          style={{ fontSize: 10.5, padding: '3px 8px', alignSelf: 'flex-start' }}
-                        >
-                          {inMySession
-                            ? `▶ استئناف جلستك (حزب ${s.activeSession.hizbNumber})`
-                            : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--bad)' }} />
-                                يسمّع الآن: حزب {s.activeSession.hizbNumber} ({s.activeSession.reciterName})
-                              </span>}
+                      <span className="rg" aria-hidden="true">
+                        <svg width="38" height="38" viewBox="0 0 38 38">
+                          <circle cx="19" cy="19" r={R} fill="none" stroke="var(--line)" strokeWidth="3.5" />
+                          <circle cx="19" cy="19" r={R} fill="none" stroke={done ? 'var(--ok)' : 'var(--brand)'} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} transform="rotate(-90 19 19)" />
+                        </svg>
+                        <b>{done ? '✓' : `${pct}%`}</b>
+                      </span>
+                      <span className="tx">
+                        <span className="nm">
+                          {att !== 'unset' && <i className={att === 'present' ? 'p' : 'a'} title={att === 'present' ? 'حاضر' : 'غائب'} />}
+                          {s.name}
                         </span>
-                      )}
+                        <span className="sb">{s.circleName || s.level || '—'}{isAbsent ? ' · غائب' : ''}</span>
+                        {s.activeSession && (
+                          <span className={`lv${inMySession ? ' mine' : ''}`}>
+                            {inMySession ? `▶ استئناف جلستك · حزب ${s.activeSession.hizbNumber}` : `يسمّع الآن · حزب ${s.activeSession.hizbNumber} · ${s.activeSession.reciterName}`}
+                          </span>
+                        )}
+                      </span>
+                      <span className="ct" dir="ltr">{total}/{left}</span>
                     </button>
                   );
                 })}
@@ -1069,20 +1049,23 @@ export default function RecordFlow({
             const hizbResults = selected.hizbResults || {};
             const passedCount = assignedList.filter((h) => hizbResults[h]?.passed === true).length;
             const failedCount = assignedList.filter((h) => hizbResults[h] && hizbResults[h].passed === false).length;
-            const circleOrLevel = [selected.circleName, selected.level].filter(Boolean).join(' · ') || 'بدون حلقة';
+            const circleOrLevel = selected.circleName || 'بدون حلقة';
+            const earned = assignedList.reduce((acc, h) => acc + (hizbResults[h]?.score ?? 0), 0);
+            const pctNum = assignedList.length ? Math.round((earned / (assignedList.length * 100)) * 1000) / 10 : 0;
             return (
               <div ref={hizbCardRef} className="hz">
                 <style>{`
                   .hz { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 0 12px; overflow: hidden; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) backwards; }
                   @keyframes hzIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-                  .hz-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--brand); color: #fff; }
+                  .hz-h { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 30px 12px 10px; background: var(--brand); color: #fff; }
+                  .hz-pct { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; flex-shrink: 0; line-height: 1; }
                   .hz > *:not(.hz-h) { margin-inline: 12px; }
                   .hz-h b { display: block; font-size: 15px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                   .hz-h small { display: block; font-size: 11.5px; font-weight: 600; color: rgba(255,255,255,.72); }
                   .hz-h .st { font-size: 12px; font-weight: 800; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; }
                   .hz-back { flex-shrink: 0; width: 36px; height: 36px; margin-inline-start: -6px; border: 0; border-radius: 10px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s; }
                   .hz-back:active { background: var(--card2); }
-                  .hz-sw { flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+                  .hz-sw { position: absolute; top: 7px; inset-inline-end: 10px; height: 22px; padding: 0 8px; border-radius: 7px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: rgba(255,255,255,.85); font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
                   .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
                   .hz-j { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
                   .hz-jl { background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
@@ -1105,14 +1088,12 @@ export default function RecordFlow({
                   .hz-go:disabled { opacity: .5; }
                 `}</style>
                 <div className="hz-h">
+                  <button type="button" className="hz-sw" onClick={backToList}>⇄ تبديل</button>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <b>{selected.name}</b>
-                    <small>{circleOrLevel}</small>
+                    <small>{circleOrLevel} · {assignedList.length} حزب · تم {passedCount + failedCount}</small>
                   </div>
-                  {(passedCount > 0 || failedCount > 0) && (
-                    <div className="st"><span style={{ color: '#8EE3B5' }}>ناجح {passedCount}</span><span style={{ color: '#FFB4B4' }}>راسب {failedCount}</span></div>
-                  )}
-                  <button type="button" className="hz-sw" onClick={backToList}>تبديل</button>
+                  <span className="hz-pct" dir="ltr" style={{ color: pctNum >= 70 ? '#8EE3B5' : pctNum >= 60 ? '#F5D78A' : pctNum > 0 ? '#FFB4B4' : 'rgba(255,255,255,.55)' }}>{pctNum % 1 === 0 ? pctNum.toFixed(0) : pctNum.toFixed(1)}%</span>
                 </div>
 
                 {!defaultReciterName && (
@@ -1240,11 +1221,11 @@ export default function RecordFlow({
       {active && selected && (
         <div className={`rx${errorFlash ? ' flash' : ''}`}>
           <style>{`
-            .rx { display: flex; flex-direction: column; gap: 10px; min-height: calc(100dvh - 128px); animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
+            .rx { display: flex; flex-direction: column; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
             .rx-tools { display: flex; gap: 8px; }
             .rx-tools > * { flex: 1; height: 38px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); font-family: inherit; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; transition: background .2s, color .2s; }
             .rx-tools > .on { background: #F5D78A; border-color: #F5D78A; color: #5c4400; }
-            .rx-score { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+            .rx-score { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0; }
             @keyframes rxIn { from { opacity: 0; transform: translateY(8px); } }
             .rx-top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; color: #fff; background: var(--brand); }
             .rx-top .who { flex: 1; min-width: 0; }
@@ -1295,8 +1276,8 @@ export default function RecordFlow({
                 : <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
               {isPaused ? 'استئناف التسميع' : 'إيقاف مؤقت'}
             </button>
-            {committeeIdRequired && (
-              <Link href="/reciter/mushaf-preview?view=session">
+            {(
+              <Link href={committeeIdRequired ? '/reciter/mushaf-preview?view=session' : '/supervisor/mushaf-preview?view=session'}>
                 <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
                 فتح المصحف
               </Link>

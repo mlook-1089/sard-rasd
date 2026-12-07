@@ -119,10 +119,10 @@ export default function LiveSessionsPanel({
     <div className="u-card">
       <div className="u-card-h">
         <h3 style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--bad)', boxShadow: '0 0 0 3px rgba(192,68,60,.18)' }} />
+          <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: 'var(--bad)' }} />
           الجلسات المباشرة الآن
         </h3>
-        <span className="u-muted">تحديث كل 5 ثوانٍ</span>
+        {rows.length > 0 && <span className="u-muted" style={{ fontWeight: 800 }}>{rows.length}</span>}
       </div>
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
@@ -135,7 +135,7 @@ export default function LiveSessionsPanel({
             void tick;
             return (
               <div key={r.id} className="u-item">
-                <div className="u-avatar">{r.studentName[0] || '?'}</div>
+
                 <div className="u-grow">
                   <div className="u-name">{r.studentName}</div>
                   <div className="u-muted">
@@ -143,15 +143,14 @@ export default function LiveSessionsPanel({
                     {r.committeeName ? ` · ${r.committeeName}` : ''}
                   </div>
                 </div>
-                <span className={pillClass(seconds)} style={pillStyle(seconds)}>
-                  <span className="u-num">{fmt(seconds)}</span>
+                <span className="u-num" style={{ fontSize: 16, fontWeight: 800, direction: 'ltr', color: seconds >= 600 ? 'var(--bad)' : seconds >= 300 ? 'var(--warn)' : 'var(--ink)' }}>
+                  {fmt(seconds)}
                 </span>
                 {allowCancel && (
                   <button
                     type="button"
                     onClick={() => { setCancelError(null); setConfirmRow(r); }}
-                    className="u-btn u-btn-bad sm"
-                    style={{ height: 32, padding: '0 10px', fontSize: 12, marginInlineStart: 8 }}
+                    style={{ border: 0, background: 'none', color: 'var(--ink3)', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: '6px 2px', marginInlineStart: 6 }}
                   >
                     إلغاء
                   </button>

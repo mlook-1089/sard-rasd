@@ -79,7 +79,8 @@ export default function MushafPreviewPage() {
   const pathname = usePathname() || '';
   const router = useRouter();
   const searchParams = useSearchParams();
-  const isReciterPreview = pathname.startsWith('/reciter/');
+  const isReciterPreview = pathname.startsWith('/reciter/') || pathname.startsWith('/supervisor/');
+  const recordPath = pathname.startsWith('/supervisor/') ? '/supervisor/record' : '/reciter/record';
   const isSessionViewer = isReciterPreview && searchParams.get('view') === 'session';
   const [hizb, setHizb] = useState(1);
   const [pages, setPages] = useState<Page[]>([]);
@@ -932,7 +933,7 @@ export default function MushafPreviewPage() {
             ) : (
               <>
                 <div className="u-note warn">ابدأ جلسة التسميع العادية أولاً، ثم افتح المصحف من زر «استعراض المصحف».</div>
-                <button className="u-btn u-btn-p" onClick={() => router.push('/reciter/record')}>العودة إلى رصد التسميع</button>
+                <button className="u-btn u-btn-p" onClick={() => router.push(recordPath)}>العودة إلى رصد التسميع</button>
               </>
             )}
           </div>
@@ -1167,7 +1168,7 @@ export default function MushafPreviewPage() {
           )}
           {viewerMode && (
             <div className="mus-session-end">
-              <button type="button" onClick={() => router.push('/reciter/record')}>العودة للرصد</button>
+              <button type="button" onClick={() => router.push(recordPath)}>العودة للرصد</button>
             </div>
           )}
         </div>

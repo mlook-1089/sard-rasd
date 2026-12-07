@@ -220,9 +220,11 @@ export default function SupStudentsReport() {
         .st-desktop-view { display: block; }
         .st-mobile-view { display: none; }
         @media (max-width: 640px) {
-          .st-desktop-view { display: none !important; }
-          .st-mobile-view { display: block !important; }
           .st-rpt-head { padding: 12px 14px; }
+          .st-rpt-table th, .st-rpt-table td { padding: 10px 6px; font-size: 13px; }
+          .st-rpt-table th:first-child, .st-rpt-table td:first-child { padding-inline-start: 12px; }
+          .st-rpt-link { font-size: 13.5px; }
+          .st-pct { font-size: 14px; }
         }
 
         .st-cards-list { display: flex; flex-direction: column; }
@@ -310,6 +312,10 @@ export default function SupStudentsReport() {
         <div className="u-empty">لا توجد نتائج مطابقة للبحث</div>
       ) : (
         <div className="st-rpt-card">
+          <div className="st-rpt-head">
+            <div className="st-rpt-title">تقرير الطلاب التفصيلي</div>
+            <div className="st-rpt-count">{filtered.length}</div>
+          </div>
           <div className="st-rpt-scroll st-desktop-view">
           <table className="st-rpt-table">
             <thead>
@@ -346,16 +352,6 @@ export default function SupStudentsReport() {
           </table>
           </div>
 
-          <div className="st-mobile-view">
-            {filtered.map((s) => (
-              <button key={s.id} type="button" className="sr-row" onClick={() => setSel(s)}>
-                <span className="n">{s.name}</span>
-                <span className="p" style={{ color: s.scoredCount ? pctColor(s.avgScore) : 'var(--ink3)' }}>{s.scoredCount ? `${s.avgScore}%` : '—'}</span>
-                <span className="m">{s.circleName || '—'} · سمّع <b>{s.memorized}/{s.target}</b></span>
-                <span className="bar"><i style={{ width: `${s.target ? Math.min(100, Math.round((s.memorized / s.target) * 100)) : 0}%` }} /></span>
-              </button>
-            ))}
-          </div>
         </div>
       )}
     </div>
