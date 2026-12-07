@@ -943,7 +943,7 @@ export default function RecordFlow({
             <style>{`
               .rp { animation: rpIn .25s ease backwards; }
               .sl { display: grid; gap: 6px; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
-              .sl-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-family: inherit; text-align: start; cursor: pointer; transition: border-color .2s, background .2s, transform .12s; }
+              .sl-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-family: inherit; text-align: start; cursor: pointer; transition: border-color .2s, background .2s, transform .12s; }
               .sl-row:active { transform: scale(.99); }
               .sl-row.on { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 18%, transparent); }
               .sl-row.done { background: color-mix(in srgb, var(--ok) 7%, var(--card)); border-color: color-mix(in srgb, var(--ok) 25%, var(--line)); }
@@ -1013,13 +1013,6 @@ export default function RecordFlow({
                       aria-disabled={isAbsent}
                       className={`sl-row${on ? ' on' : ''}${done ? ' done' : ''}${isAbsent ? ' off' : ''}`}
                     >
-                      <span className="rg" aria-hidden="true">
-                        <svg width="38" height="38" viewBox="0 0 38 38">
-                          <circle cx="19" cy="19" r={R} fill="none" stroke="var(--line)" strokeWidth="3.5" />
-                          <circle cx="19" cy="19" r={R} fill="none" stroke={done ? 'var(--ok)' : 'var(--brand)'} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} transform="rotate(-90 19 19)" />
-                        </svg>
-                        <b>{done ? '✓' : `${pct}%`}</b>
-                      </span>
                       <span className="tx">
                         <span className="nm">
                           {att !== 'unset' && <i className={att === 'present' ? 'p' : 'a'} title={att === 'present' ? 'حاضر' : 'غائب'} />}
