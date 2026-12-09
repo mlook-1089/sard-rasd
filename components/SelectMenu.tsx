@@ -43,7 +43,7 @@ export default function SelectMenu({
 
   return (
     <div className="sm" ref={ref}>
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .sm { position: relative; }
         .sm-b { width: 100%; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); color: var(--ink); font-family: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; text-align: start; transition: border-color .2s, box-shadow .2s; }
         .sm-b.ph { color: var(--ink3); font-weight: 500; }
@@ -58,7 +58,7 @@ export default function SelectMenu({
         .sm-o.on { color: var(--brand-ink); font-weight: 800; background: color-mix(in srgb, var(--brand) 7%, transparent); }
         .sm-o.on::after { content: '✓'; font-size: 12px; }
         @media (prefers-reduced-motion: reduce) { .sm-m { animation: none; } }
-      `}</style>
+      ` }} />
       <button type="button" disabled={disabled} className={`sm-b${current ? '' : ' ph'}${open ? ' open' : ''}`} onClick={toggle} aria-haspopup="listbox" aria-expanded={open}>
         <span>{current ? current.label : placeholder}</span>
         <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" /></svg>

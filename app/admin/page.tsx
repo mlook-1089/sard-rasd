@@ -1,8 +1,11 @@
 import { db } from '@/lib/db';
-import { students, circles, committees, sessions, studentHizbs } from '@/lib/schema';
-import { count, sql } from 'drizzle-orm';
+import { students, circles, committees, sessions, studentHizbs, attendance, supervisors } from '@/lib/schema';
+import { committeeShort } from '@/lib/committeeLabel';
+import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { getActiveProgramId } from '@/lib/activeProgram';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import Link from 'next/link';
+import CommitteeReportButton from '@/components/CommitteeReportButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +31,53 @@ async function kpis() {
   };
 }
 
+// إحصائيات كل لجنة: الحاضرون، من أتمّ، والأحزاب المسمّعة ونسبتها والباقي
+async function committeeStats() {
+  const programId = await getActiveProgramId();
+  const [coms, sts, hz, passed, present, sups] = await Promise.all([
+    db.select({ id: committees.id, name: committees.name }).from(committees).orderBy(asc(committees.id)),
+    db.select({ id: students.id, cid: students.committeeId }).from(students),
+    db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs),
+    db.select({ sid: sessions.studentId, h: sessions.hizbNumber }).from(sessions)
+      .where(and(eq(sessions.passed, true), eq(sessions.cancelled, false))),
+    programId
+      ? db.select({ sid: attendance.studentId }).from(attendance)
+          .where(and(eq(attendance.programId, programId), eq(attendance.status, 'present')))
+      : Promise.resolve([] as { sid: number }[]),
+    db.select({ cid: supervisors.committeeId, dn: supervisors.displayName, un: supervisors.username }).from(supervisors).orderBy(asc(supervisors.id))
+  ]);
+  const supOf = new Map<number, string>();
+  for (const x of sups) if (x.cid != null && !supOf.has(x.cid)) supOf.set(x.cid, (x.dn || '').trim());
+  const comOf = new Map<number, number | null>(sts.map((x) => [x.id, x.cid]));
+  const need = new Map<number, Set<number>>();
+  for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
+  const got = new Map<number, Set<number>>();
+  for (const r of passed) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
+  const presentSet = new Set(present.map((r) => r.sid));
+  const rows = coms.map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || '', students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const st of sts) {
+    const row = st.cid != null ? byId.get(st.cid) : undefined;
+    if (!row) continue;
+    row.students++;
+    if (presentSet.has(st.id)) row.present++;
+    const set = need.get(st.id);
+    if (set && set.size > 0) {
+      const g = got.get(st.id) || new Set<number>();
+      const hit = Array.from(set).filter((h) => g.has(h)).length;
+      row.withHizbs++;
+      row.assigned += set.size;
+      row.passed += hit;
+      if (hit >= set.size) row.done++;
+    }
+  }
+  const out = rows.filter((r) => r.students > 0);
+  const maxLeft = Math.max(0, ...out.map((r) => r.assigned - r.passed));
+  return out.map((r) => ({ ...r, pct: r.assigned > 0 ? Math.round((r.passed / r.assigned) * 100) : 0, left: r.assigned - r.passed, neediest: maxLeft > 0 && r.assigned - r.passed === maxLeft }));
+}
+
+const pctOf = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
+
 function greeting() {
   const h = new Date().getHours();
   if (h >= 5 && h < 12) return 'صباح الخير';
@@ -40,13 +90,13 @@ const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 
 export default async function AdminHome() {
-  const k = await kpis();
+  const [k, cs] = await Promise.all([kpis(), committeeStats()]);
   const today = new Date();
   const dateStr = `${AR_DAYS[today.getDay()]}، ${today.getDate()} ${AR_MONTHS[today.getMonth()]} ${today.getFullYear()}`;
 
   return (
     <div className="u-page ah">
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .ah { display: grid; gap: 12px; }
         .ah-hero { padding: 13px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); display: grid; gap: 8px; }
         .ah-hero small { font-size: 11.5px; opacity: .75; }
@@ -66,7 +116,21 @@ export default async function AdminHome() {
         .ah-k div:nth-child(n+4) { border-top: 1px solid var(--line); }
         .ah-k b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--ink); }
         .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
-      `}</style>
+        .ah-c { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+        .ah-c table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+        .ah-c th { padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
+        .ah-c td { padding: 7px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+        .ah-c th:first-child, .ah-c td:first-child { text-align: start; padding-inline-start: 14px; }
+        .ah-c tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--brand) 3%, var(--card)); }
+        .ah-c tfoot td { background: color-mix(in srgb, var(--brand) 7%, var(--card)); border-top: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line)); }
+        .ah-c tbody tr { position: relative; cursor: pointer; }
+        .ah-c .ah-cl { color: inherit; border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+        .ah-c .ah-cl::after { content: ""; position: absolute; inset: 0; }
+        .ah-c tbody tr:active td { background: color-mix(in srgb, var(--brand) 9%, var(--card)); }
+        .ah-c .ah-cl i { display: block; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--ink3); line-height: 1.2; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+        .ah-c td small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
+        .ah-c td .p { display: inline-block; vertical-align: 2px; margin-right: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; line-height: 1.5; color: #fff; direction: ltr; }
+      ` }} />
 
       <section className="ah-hero">
         <small>{dateStr}</small>
@@ -90,6 +154,39 @@ export default async function AdminHome() {
         <div><b style={{ color: 'var(--ok)' }}>{Number(k.done) * 20}</b><span>الأوجه المقروءة</span></div>
         <div><b style={{ color: 'var(--brand-ink)' }}>{Number(k.sessions)}</b><span>جلسات التسميع</span></div>
       </div>
+
+      {cs.length > 0 && (
+        <section className="ah-c">
+          <table>
+            <thead>
+              <tr><th>اللجنة</th><th>الحاضرون</th><th>أتمّوا</th><th>الأحزاب</th></tr>
+            </thead>
+            <tbody>
+              {cs.map((c) => (
+                <tr key={c.id}>
+                  <td><CommitteeReportButton id={c.id} name={c.name} label={c.short} sub={c.sup} /></td>
+                  <td><bdi dir="rtl">{c.present}<small>{"‏"}/{c.students}</small></bdi><span className="p" style={{ background: 'var(--brand)' }}>{pctOf(c.present, c.students)}%</span></td>
+                  <td><bdi dir="rtl">{c.done}<small>{"‏"}/{c.withHizbs}</small></bdi><span className="p" style={{ background: '#1F7A4D' }}>{pctOf(c.done, c.withHizbs)}%</span></td>
+                  <td><bdi dir="rtl">{c.passed}<small>{"‏"}/{c.assigned}</small></bdi><span className="p" style={{ background: '#8A6A12' }}>{c.pct}%</span></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              {(() => {
+                const t = cs.reduce((a, c) => ({ present: a.present + c.present, students: a.students + c.students, done: a.done + c.done, withHizbs: a.withHizbs + c.withHizbs, passed: a.passed + c.passed, assigned: a.assigned + c.assigned }), { present: 0, students: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 });
+                return (
+                  <tr>
+                    <td>الإجمالي</td>
+                    <td><bdi dir="rtl">{t.present}<small>{"‏"}/{t.students}</small></bdi><span className="p" style={{ background: 'var(--brand)' }}>{pctOf(t.present, t.students)}%</span></td>
+                    <td><bdi dir="rtl">{t.done}<small>{"‏"}/{t.withHizbs}</small></bdi><span className="p" style={{ background: '#1F7A4D' }}>{pctOf(t.done, t.withHizbs)}%</span></td>
+                    <td><bdi dir="rtl">{t.passed}<small>{"‏"}/{t.assigned}</small></bdi><span className="p" style={{ background: '#8A6A12' }}>{pctOf(t.passed, t.assigned)}%</span></td>
+                  </tr>
+                );
+              })()}
+            </tfoot>
+          </table>
+        </section>
+      )}
 
       <LiveSessionsPanel scope="all" allowCancel />
     </div>

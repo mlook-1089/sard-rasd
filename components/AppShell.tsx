@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { icons } from './icons';
 import BrandLogo from './BrandLogo';
+import { canViewTransition, withViewTransition } from '@/lib/viewTransition';
 
 export type NavSection = { href: string; label: string; icon?: React.ReactNode };
 export type NavItem = { href: string; label: string; icon: React.ReactNode; mobile?: boolean; sections?: NavSection[] };
@@ -131,6 +132,41 @@ export default function AppShell({
   const isActive = (href: string) => href === activeHref;
   const isSectionActive = (href: string) => href === activeSectionHref;
   const mobileItems = nav.filter((n) => n.mobile);
+
+  // الضغط على التبويب الحالي يرجّع لرئيسيته (يعيد تحميل الصفحة من أولها)،
+  // إلا شاشة الرصد حتى لا تضيع جلسة جارية.
+  const [resetKey, setResetKey] = useState(0);
+  function goTab(href: string) {
+    if (isActive(href)) {
+      // شاشة الرصد تقرر بنفسها: ترجع لقائمة الطلاب إلا وقت جلسة جارية.
+      if (/\/record(\/|$)/.test(href)) { window.dispatchEvent(new Event('sard:tab-home')); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (pathname !== href) navigate(href);
+      else withViewTransition(() => setResetKey((k) => k + 1));
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    navigate(href);
+  }
+
+  // التنقل بانتقال متداخل: لقطة الصفحة القديمة تذوب فوق الجديدة لين تجهز.
+  const navDone = useRef<(() => void) | null>(null);
+  function navigate(href: string) {
+    if (!canViewTransition()) { router.push(href); return; }
+    const t = (document as any).startViewTransition(() => new Promise<void>((resolve) => {
+      navDone.current = resolve;
+      router.push(href);
+      setTimeout(resolve, 1500); // احتياط لو تأخرت الصفحة
+    }));
+    t?.ready?.catch?.(() => {});
+    t?.finished?.catch?.(() => {});
+  }
+  useEffect(() => {
+    const done = navDone.current;
+    if (!done) return;
+    navDone.current = null;
+    window.scrollTo(0, 0);
+    done();
+  }, [pathname]);
 
   // Close mobile drawer when route changes
   useEffect(() => {
@@ -299,7 +335,7 @@ export default function AppShell({
               })}
             </nav>
           )}
-          {children}
+          <Fragment key={resetKey}>{children}</Fragment>
         </main>
 
         {/* Mobile bottom nav */}
@@ -308,7 +344,7 @@ export default function AppShell({
             {mobileItems.map((n) => {
               const active = isActive(n.href);
               return (
-                <button key={n.href} className={active ? 'on' : ''} onClick={() => router.push(n.href)}>
+                <button key={n.href} className={active ? 'on' : ''} onClick={() => goTab(n.href)} aria-current={active ? 'page' : undefined}>
                   <span className="ic">{n.icon}</span>
                   <span>{n.label}</span>
                 </button>
@@ -354,7 +390,7 @@ export default function AppShell({
                   key={n.href}
                   className={active ? 'on' : ''}
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => { setSheetOpen(false); router.push(n.href); }}
+                  onClick={() => { setSheetOpen(false); navigate(n.href); }}
                 >
                   <span className="ic">{n.icon}</span>
                   <span className="flex-1 text-start">{n.label}</span>

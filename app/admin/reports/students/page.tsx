@@ -154,7 +154,7 @@ export default function StudentsReportPage() {
         </div>
       </div>
 
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .stud-rpt-th {
           cursor: pointer;
           user-select: none;
@@ -176,7 +176,7 @@ export default function StudentsReportPage() {
             gap: 12px;
           }
         }
-      `}</style>
+      ` }} />
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
         <div className="u-search" style={{ flex: '1 1 220px', marginBottom: 0 }}>

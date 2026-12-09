@@ -5,6 +5,7 @@ import { and, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { getActiveProgramId } from '@/lib/activeProgram';
 import { isSessionLive } from '@/lib/sessionLiveness';
+import { adminName } from '@/lib/actor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,6 +51,7 @@ export async function GET(req: Request) {
     errors: sessions.errors, alerts: sessions.alerts, score: sessions.score,
     passed: sessions.passed, cancelled: sessions.cancelled,
     reciterName: sessions.reciterName, recordingMode: sessions.recordingMode, deviceTag: sessions.deviceTag,
+    editedBy: sessions.editedBy, editedAt: sessions.editedAt,
     studentId: sessions.studentId, committeeId: sessions.committeeId,
     studentName: students.name, committeeName: committees.name
   })
@@ -66,7 +68,7 @@ export async function GET(req: Request) {
 /** START a session. Body: { studentId, hizbNumber, reciterName, committeeId, deviceTag? } */
 export async function POST(req: Request) {
   const session = await getSession();
-  if (!session || !['supervisor', 'reciter'].includes(session.role)) {
+  if (!session || !['admin', 'supervisor', 'reciter'].includes(session.role)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   const b = await req.json();
@@ -106,7 +108,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'هذا الحزب تم اجتيازه لهذا الطالب من قبل' }, { status: 409 });
   }
 
-  const trimmedReciter = (b.reciterName || '').trim() || 'بدون اسم';
+  // المدير يُسجَّل باسمه المحفوظ على جهازه
+  const trimmedReciter = (session.role === 'admin' && adminName()) || (b.reciterName || '').trim() || 'بدون اسم';
   const recordingMode = b.recordingMode === 'mushaf' ? 'mushaf' : 'manual';
   const deviceTag = b.deviceTag ? String(b.deviceTag).trim() : null;
   const now = Date.now();

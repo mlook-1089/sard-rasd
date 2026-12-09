@@ -152,13 +152,13 @@ export default function WaitingCommitteePage() {
         <div className="u-empty">لا توجد نتائج مطابقة للبحث</div>
       ) : (
         <>
-          <style>{`
+          <style dangerouslySetInnerHTML={{ __html: `
             @media (max-width: 768px) {
               .wc-grid.u-grid3 {
                 grid-template-columns: 1fr !important;
               }
             }
-          `}</style>
+          ` }} />
           <div className="u-grid3 wc-grid">
             {filtered.map((r) => {
               const sel = selected.has(r.id);

@@ -115,7 +115,7 @@ export default function WaitingHizbsPage() {
         <div className="u-empty">لا توجد نتائج مطابقة للبحث</div>
       ) : (
         <>
-          <style>{`
+          <style dangerouslySetInnerHTML={{ __html: `
             .wh-grid {
               display: grid;
               gap: 12px;
@@ -138,7 +138,7 @@ export default function WaitingHizbsPage() {
               overflow-wrap: break-word;
               white-space: normal;
             }
-          `}</style>
+          ` }} />
           <div className="wh-grid">
             {filtered.map((r) => {
               const link = linkFor(r.circleId);

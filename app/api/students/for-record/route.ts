@@ -40,14 +40,17 @@ export async function GET(req: Request) {
 
   // Fetch attendance records for the active program
   const attMap = new Map<number, 'present' | 'absent' | 'unset'>();
+  const attTime = new Map<number, string>();
   if (activeProgramId) {
     const attRows = await db.select({
       studentId: attendance.studentId,
-      status: attendance.status
+      status: attendance.status,
+      updatedAt: attendance.updatedAt
     }).from(attendance).where(eq(attendance.programId, activeProgramId));
     for (const r of attRows) {
       const st = r.status === 'present' || r.status === 'absent' ? r.status : 'unset';
       attMap.set(r.studentId, st);
+      if (r.updatedAt) attTime.set(r.studentId, new Date(r.updatedAt).toISOString());
     }
   }
 
@@ -102,6 +105,7 @@ export async function GET(req: Request) {
     target: number;
     hizbResults: Record<number, HizbResult>;
     attendanceStatus: 'present' | 'absent' | 'unset';
+    attendedAt: string | null;
     activeSession: {
       id: number;
       hizbNumber: number;
@@ -181,6 +185,7 @@ export async function GET(req: Request) {
       target: assigned.length,
       hizbResults,
       attendanceStatus,
+      attendedAt: attendanceStatus === 'present' ? attTime.get(st.id) ?? null : null,
       activeSession
     });
   }
@@ -191,7 +196,9 @@ export async function GET(req: Request) {
     unset: 1,
     absent: 2
   };
-  out.sort((a, b) => (statusOrder[a.attendanceStatus] ?? 1) - (statusOrder[b.attendanceStatus] ?? 1));
+  // الحاضرون أولًا (الأبكر حضورًا فوق)، ثم غير المحدد، ثم الغائبون
+  out.sort((a, b) => (statusOrder[a.attendanceStatus] ?? 1) - (statusOrder[b.attendanceStatus] ?? 1)
+    || (a.attendedAt && b.attendedAt ? a.attendedAt.localeCompare(b.attendedAt) : 0));
 
   return NextResponse.json({ students: out });
 }

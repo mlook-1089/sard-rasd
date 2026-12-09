@@ -4,6 +4,7 @@ import { sessionMarks, sessions } from '@/lib/schema';
 import { and, eq } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { computeScore, getGrading } from '@/lib/grading';
+import { actorName } from '@/lib/actor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,7 +43,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (b.action === 'end' || b.action === 'cancel') {
     // Any role that owns this session can end/cancel it. For reciter we don't gate by deviceTag here;
     // the reciter UI should only expose actions for its own in-flight session.
-    const endedAt = new Date();
+    // إذا انحفظ التسميع في الجوال والنت طايح ثم ارتفع لاحقًا، نعتمد وقت انتهائه الفعلي.
+    const now = new Date();
+    const clientEnd = b.action === 'end' && b.endedAt ? new Date(b.endedAt) : null;
+    const endedAt = clientEnd && !isNaN(clientEnd.getTime()) &&
+      clientEnd.getTime() <= now.getTime() && clientEnd.getTime() >= new Date(row.startedAt).getTime()
+      ? clientEnd
+      : now;
     const computedDuration = Math.max(0, Math.floor((endedAt.getTime() - new Date(row.startedAt).getTime()) / 1000));
     const durationSeconds = b.durationSeconds !== undefined
       ? Math.max(0, Math.floor(Number(b.durationSeconds) || 0))
@@ -60,7 +67,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         return NextResponse.json({ ok: true, alreadyClosed: true });
       }
       const cancelledBy =
-        session.role === 'admin' ? 'admin' :
+        session.role === 'admin' ? `admin:${await actorName(session)}` :
         session.role === 'supervisor' ? `supervisor:${session.id ?? ''}` :
         session.role === 'reciter' ? 'reciter' :
         session.role;
@@ -121,7 +128,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const alerts = Math.max(0, Math.floor(Number(b.alerts ?? row.alerts) || 0));
     const score = computeScore(g.total, g.errDeduct, g.alertDeduct, errors, alerts);
     const passed = score >= g.pass;
-    const patch: any = { errors, alerts, score, passed };
+    const patch: any = { errors, alerts, score, passed, editedBy: await actorName(session), editedAt: new Date() };
     if (b.hizbNumber !== undefined && session.role === 'admin') {
       const hn = Math.max(0, Math.floor(Number(b.hizbNumber) || 0));
       if (hn >= 1 && hn <= 60) patch.hizbNumber = hn;

@@ -1,7 +1,8 @@
 'use client';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import SelectMenu from '@/components/SelectMenu';
 import Link from 'next/link';
+import { withViewTransition } from '@/lib/viewTransition';
 
 type AttendanceStatus = 'present' | 'absent' | 'unset';
 
@@ -25,6 +26,7 @@ type Student = {
   target: number;
   hizbResults?: Record<number, HizbResult>;
   attendanceStatus?: AttendanceStatus;
+  attendedAt?: string | null;
   activeSession?: {
     id: number;
     hizbNumber: number;
@@ -75,9 +77,22 @@ type SavedResult = {
   studentName: string;
   hizbNumber: number;
   notes?: string;
+  queued?: boolean; // انحفظ في الجوال وينتظر النت
 };
 
+// Last student list per URL, so returning to the tab shows it at once while it refreshes.
+const studentsCache = new Map<string, any[]>();
+
 const ACTIVE_SESSION_STORAGE_KEY = 'rasd_active_session';
+// تسميع انتهى والنت طايح: يُحفظ هنا ويُرفع تلقائيًا أول ما يرجع النت.
+const PENDING_ENDS_KEY = 'sard_pending_ends';
+type PendingEnd = { sessionId: number; studentId: number; studentName: string; hizbNumber: number; body: Record<string, unknown>; at: number };
+function readPending(): PendingEnd[] {
+  try { const v = JSON.parse(localStorage.getItem(PENDING_ENDS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function writePending(list: PendingEnd[]) {
+  try { if (list.length) localStorage.setItem(PENDING_ENDS_KEY, JSON.stringify(list)); else localStorage.removeItem(PENDING_ENDS_KEY); } catch {}
+}
 const SESSION_NOTES_STORAGE_KEY = 'sard_session_notes';
 const QUICK_NOTE_TAGS = [
   'تردد في المتشابهات',
@@ -91,8 +106,10 @@ export default function RecordFlow({
   defaultReciterName,
   committeeIdRequired = false,
   committeesForReciter = [],
-  committeeName
+  committeeName,
+  mushafHref
 }: {
+  mushafHref?: string;
   committeeName?: string;
   committeeId?: number;
   defaultReciterName?: string;
@@ -101,6 +118,8 @@ export default function RecordFlow({
 }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // The list fades in only when it first arrives from the network.
+  const [listFresh, setListFresh] = useState(true);
   const [resShown, setResShown] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [chosenCommittee, setChosenCommittee] = useState<number | undefined>(committeeId);
@@ -140,6 +159,39 @@ export default function RecordFlow({
   const hizbCardRef = useRef<HTMLDivElement | null>(null);
   const restoredOnceRef = useRef(false);
 
+  // شاشة التسميع ثابتة بلا تمرير (الصفحة تنقفل ما دامت الجلسة مفتوحة)
+  const recordingScreen = Boolean(active && selected);
+  const rxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!recordingScreen) return;
+    const root = document.documentElement;
+    root.classList.add('rx-lock');
+    window.scrollTo(0, 0);
+    // الأزرار تنزل لأسفل الشاشة: الشاشة تمتد لين فوق الشريط السفلي بالضبط
+    const fit = () => {
+      const el = rxRef.current;
+      if (!el) return;
+      const vh = window.visualViewport?.height || window.innerHeight;
+      const nav = document.querySelector<HTMLElement>('.u-nav');
+      const navH = nav && getComputedStyle(nav).display !== 'none' ? nav.offsetHeight : 0;
+      const h = vh - el.getBoundingClientRect().top - navH - 14;
+      el.style.minHeight = '';
+      const natural = el.offsetHeight;
+      // تنزل الأزرار شوي: ناخذ ٦٠٪ من المساحة الفاضية تحتها
+      el.style.minHeight = h > natural ? `${Math.floor(natural + (h - natural) * 0.6)}px` : '';
+    };
+    fit();
+    const t = window.setTimeout(fit, 250);
+    window.addEventListener('resize', fit);
+    window.visualViewport?.addEventListener('resize', fit);
+    return () => {
+      root.classList.remove('rx-lock');
+      window.clearTimeout(t);
+      window.removeEventListener('resize', fit);
+      window.visualViewport?.removeEventListener('resize', fit);
+    };
+  }, [recordingScreen]);
+
   // Sync props when parent updates committeeId or defaultReciterName
   useEffect(() => {
     if (committeeId && !active) {
@@ -172,11 +224,25 @@ export default function RecordFlow({
       const list: Student[] = d.students || [];
       setStudents(list);
       setLoaded(true);
+      studentsCache.set(url, list);
       return list;
     } catch {
       return [];
     }
   }, [liveCommitteeId, committeeIdRequired]);
+
+  useLayoutEffect(() => {
+    if (committeeIdRequired && !liveCommitteeId) return;
+    const url = committeeIdRequired ? `/api/students/for-record?committeeId=${liveCommitteeId}` : `/api/students/for-record`;
+    const hit = studentsCache.get(url);
+    if (hit) { setStudents(hit as Student[]); setLoaded(true); setListFresh(false); }
+  }, [liveCommitteeId, committeeIdRequired]);
+
+  useEffect(() => {
+    if (!loaded || !listFresh) return;
+    const t = setTimeout(() => setListFresh(false), 600);
+    return () => clearTimeout(t);
+  }, [loaded, listFresh]);
 
   useEffect(() => {
     if (committeeIdRequired && !liveCommitteeId) return;
@@ -393,11 +459,14 @@ export default function RecordFlow({
   // «باقي عليهم» = still has hizbs to recite and not absent; «خلّصوا» = nothing left.
   const isLeft = (s: Student) => (s.attendanceStatus ?? 'unset') !== 'absent' && s.remaining.length > 0;
   const isDone = (s: Student) => (s.assigned?.length ?? 0) > 0 && s.remaining.length === 0;
-  const rankOf = (s: Student) => (s.activeSession ? 0 : isLeft(s) ? 1 : isDone(s) ? 2 : 3);
+  // الجلسة المفتوحة فوق، ثم الحاضرون (الأبكر حضورًا أول)، ثم غير المحدد، ثم الغائبون
+  const attRank = (s: Student) => (s.attendanceStatus === 'present' ? 0 : s.attendanceStatus === 'absent' ? 2 : 1);
+  const rankOf = (s: Student) => (s.activeSession ? 0 : 1 + attRank(s));
+  const timeOf = (s: Student) => (s.attendanceStatus === 'present' && s.attendedAt ? s.attendedAt : '~');
   // Order is fixed from the first load; finished students move down after a page refresh.
   const orderRef = useRef<Map<number, number> | null>(null);
   if (!orderRef.current && students.length > 0) {
-    const sorted = [...students].sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, 'ar'));
+    const sorted = [...students].sort((a, b) => rankOf(a) - rankOf(b) || timeOf(a).localeCompare(timeOf(b)) || a.name.localeCompare(b.name, 'ar'));
     orderRef.current = new Map(sorted.map((x, i) => [x.id, i]));
   }
   const posOf = (s: Student) => orderRef.current?.get(s.id) ?? 1e6;
@@ -587,6 +656,47 @@ export default function RecordFlow({
     }
   }
 
+  const [pendingCount, setPendingCount] = useState(0);
+  const flushingRef = useRef(false);
+  const flushPending = useCallback(async () => {
+    if (flushingRef.current) return;
+    const list = readPending();
+    setPendingCount(list.length);
+    if (!list.length) return;
+    flushingRef.current = true;
+    let sent = 0;
+    try {
+      for (const p of list) {
+        let drop = false;
+        try {
+          const res = await fetch(`/api/sessions/${p.sessionId}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(p.body)
+          });
+          // نجح، أو رفضه الخادم نهائيًا (ملغاة/غير موجودة): نشيله من الانتظار
+          if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 408 && res.status !== 429)) drop = true;
+          if (res.ok) sent++;
+        } catch {
+          break; // لسا ما فيه نت
+        }
+        if (drop) writePending(readPending().filter((x) => x.sessionId !== p.sessionId));
+      }
+    } finally {
+      flushingRef.current = false;
+      setPendingCount(readPending().length);
+    }
+    if (sent > 0) loadStudents(liveCommitteeId);
+  }, [loadStudents, liveCommitteeId]);
+
+  useEffect(() => {
+    flushPending();
+    const onOnline = () => flushPending();
+    window.addEventListener('online', onOnline);
+    const iv = setInterval(() => { if (readPending().length) flushPending(); }, 15000);
+    return () => { window.removeEventListener('online', onOnline); clearInterval(iv); };
+  }, [flushPending]);
+
   const end = useCallback(async () => {
     if (!active || savingEnd || savingCancel) return;
     setSavingEnd(true);
@@ -598,23 +708,41 @@ export default function RecordFlow({
     const finishedHizb = active.hizbNumber;
     const trimmedNotes = notes.trim();
 
+    const endBody = {
+      action: 'end',
+      errors: Math.max(0, Math.floor(errors)),
+      alerts: Math.max(0, Math.floor(alerts)),
+      durationSeconds: Math.max(0, Math.floor(seconds)),
+      endedAt: new Date().toISOString(),
+      marks: mushafMarks.map(({ surah, ayah, type }) => ({ surah, ayah, type }))
+    };
+
     try {
-      const res = await fetch(`/api/sessions/${active.id}`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          action: 'end',
-          errors: Math.max(0, Math.floor(errors)),
-          alerts: Math.max(0, Math.floor(alerts)),
-          durationSeconds: Math.max(0, Math.floor(seconds)),
-          marks: mushafMarks.map(({ surah, ayah, type }) => ({ surah, ayah, type }))
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErrorMsg(data.error || 'تعذر حفظ الجلسة');
-        setSavingEnd(false);
-        return;
+      let data: any;
+      let queued = false;
+      try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
+        const res = await fetch(`/api/sessions/${active.id}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(endBody)
+        });
+        data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setErrorMsg(data.error || 'تعذر حفظ الجلسة');
+          setSavingEnd(false);
+          return;
+        }
+      } catch {
+        // النت طايح: نحفظ التسميع في الجوال ونكمل، ويرتفع تلقائيًا لاحقًا.
+        writePending([...readPending().filter((p) => p.sessionId !== finishedSessionId), {
+          sessionId: finishedSessionId, studentId: finishedStudentId, studentName: finishedStudentName,
+          hizbNumber: finishedHizb, body: endBody, at: Date.now()
+        }]);
+        setPendingCount(readPending().length);
+        queued = true;
+        const localScore = Math.max(0, 100 - endBody.errors * 2 - endBody.alerts * 1);
+        data = { score: localScore, passed: localScore >= 60 };
       }
 
       try {
@@ -633,7 +761,8 @@ export default function RecordFlow({
         studentId: finishedStudentId,
         studentName: finishedStudentName,
         hizbNumber: finishedHizb,
-        notes: trimmedNotes || undefined
+        notes: trimmedNotes || undefined,
+        queued
       });
       setActive(null);
       setChosenHizb(null);
@@ -646,7 +775,7 @@ export default function RecordFlow({
       setPausedAt(null);
       setNotes('');
 
-      if (liveCommitteeId || !committeeIdRequired) {
+      if (!queued && (liveCommitteeId || !committeeIdRequired)) {
         const refreshedList = await loadStudents(liveCommitteeId);
         const updatedStudent = refreshedList.find((s) => s.id === finishedStudentId);
         if (updatedStudent) setSelected(updatedStudent);
@@ -759,7 +888,12 @@ export default function RecordFlow({
     return false;
   }
 
+  // فتح بطاقة الطالب بانتقال متداخل بدل تبديل مفاجئ
   function handleSelectStudent(s: Student) {
+    withViewTransition(() => { selectStudentNow(s); window.scrollTo(0, 0); });
+  }
+
+  function selectStudentNow(s: Student) {
     setSavedResult(null);
     if (s.attendanceStatus === 'absent') {
       setErrorMsg('لا يمكن تسميع طالب مسجل غائباً في التحضير');
@@ -796,9 +930,11 @@ export default function RecordFlow({
 
   function backToList() {
     try { if (window.history.state?.rfStudent) { window.history.back(); return; } } catch {}
-    setSelected(null);
-    setChosenHizb(null);
-    setSavedResult(null);
+    withViewTransition(() => {
+      setSelected(null);
+      setChosenHizb(null);
+      setSavedResult(null);
+    });
   }
 
   function handleNextHizbSameStudent() {
@@ -818,31 +954,6 @@ export default function RecordFlow({
     }, 60);
   }
 
-  function handleNextStudent() {
-    if (!savedResult) return;
-    const currentIdx = students.findIndex((s) => s.id === savedResult.studentId);
-    setSavedResult(null);
-    setErrorMsg(null);
-    if (students.length === 0) return;
-
-    const ordered = currentIdx >= 0
-      ? [...students.slice(currentIdx + 1), ...students.slice(0, currentIdx)]
-      : students;
-    const nextCandidate =
-      ordered.find((s) => s.attendanceStatus !== 'absent' && s.remaining.length > 0) ||
-      ordered.find((s) => s.attendanceStatus !== 'absent');
-
-    if (!nextCandidate) {
-      setErrorMsg('لا يوجد طالب تالٍ متاح للتسميع في هذه اللجنة');
-      return;
-    }
-    setSelected(nextCandidate);
-    setChosenHizb(null);
-    setTimeout(() => {
-      hizbCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-  }
-
   useEffect(() => {
     if (savedResult && !active) { const t = requestAnimationFrame(() => setResShown(true)); return () => cancelAnimationFrame(t); }
     setResShown(false);
@@ -850,10 +961,17 @@ export default function RecordFlow({
   function closeResult() { setResShown(false); setTimeout(() => setSavedResult(null), 240); }
 
   useEffect(() => {
-    const onPop = () => { if (!active) { setSelected(null); setChosenHizb(null); setSavedResult(null); setEditingRecordedHizb(null); } };
+    const onPop = () => { if (!active) withViewTransition(() => { setSelected(null); setChosenHizb(null); setSavedResult(null); setEditingRecordedHizb(null); }); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, [active]);
+
+  // الضغط على تبويب «رصد التسميع» وأنت داخل صفحة طالب يرجّعك للقائمة (إلا وقت جلسة جارية).
+  useEffect(() => {
+    const onHome = () => { if (!active && selected) backToList(); };
+    window.addEventListener('sard:tab-home', onHome);
+    return () => window.removeEventListener('sard:tab-home', onHome);
+  });
 
   const total = 100;
   const score = Math.max(0, total - errors * 2 - alerts * 1);
@@ -864,6 +982,12 @@ export default function RecordFlow({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {pendingCount > 0 && (
+        <div className="u-note warn" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <span>{pendingCount === 1 ? 'تسميع واحد' : `${pendingCount} تسميعات`} بانتظار النت، ويرتفع تلقائيًا</span>
+          <button type="button" onClick={flushPending} className="u-btn u-btn-g sm" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>أعد المحاولة</button>
+        </div>
+      )}
       {errorMsg && (
         <div className="u-note bad" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <span>⚠ {errorMsg}</span>
@@ -882,7 +1006,7 @@ export default function RecordFlow({
         const more = (selected?.remaining?.length ?? 0) > 0 && selected?.id === savedResult.studentId;
         return (
           <div className={`rs-ov${resShown ? ' in' : ''}`} role="dialog" aria-modal="true" aria-label="نتيجة الحزب" onClick={closeResult}>
-            <style>{`
+            <style dangerouslySetInnerHTML={{ __html: `
               .rs-ov { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .24s ease; }
               .rs-ov.in { opacity: 1; }
               .rs-box { width: 100%; max-width: 380px; background: var(--card); border-radius: 20px; padding: 20px 18px 16px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); text-align: center; transform: translateY(18px) scale(.97); opacity: 0; transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
@@ -892,28 +1016,27 @@ export default function RecordFlow({
               .rs-t { font-size: 14px; font-weight: 800; }
               .rs-a { display: grid; gap: 8px; margin-top: 18px; }
               .rs-a .u-btn { min-height: 48px; font-size: 15px; }
+              .rs-q { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, var(--card)); color: var(--warn); font-size: 13px; font-weight: 700; line-height: 1.6; }
               @media (max-width: 640px) {
                 .rs-ov { align-items: flex-end; padding: 0; }
                 .rs-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); transform: translateY(100%); opacity: 1; }
               }
               @media (prefers-reduced-motion: reduce) { .rs-ov, .rs-box { transition: none; } }
-            `}</style>
+            ` }} />
             <div className="rs-box" onClick={(e) => e.stopPropagation()}>
               <div className="rs-n">{savedResult.studentName} · الحزب {savedResult.hizbNumber}</div>
               <div className="rs-s" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.score}</div>
               <div className="rs-t" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.passed ? 'ناجح' : 'راسب'}</div>
+              {savedResult.queued && <div className="rs-q">النت مقطوع، انحفظ التسميع في الجوال ويرتفع تلقائيًا أول ما يرجع النت</div>}
               <div className="rs-a">
                 {more && <button type="button" onClick={handleNextHizbSameStudent} className="u-btn u-btn-p">الحزب التالي</button>}
-                <button type="button" onClick={handleNextStudent} className={`u-btn ${more ? 'u-btn-g' : 'u-btn-p'}`}>الطالب التالي</button>
+                <button type="button" onClick={closeResult} className={`u-btn ${more ? 'u-btn-g' : 'u-btn-p'}`}>تم</button>
               </div>
             </div>
           </div>
         );
       })()}
 
-      {!!liveCommitteeId && !active && !selected && (committeeName || reciterName) && (
-        <div className="rc-who">{[committeeName, reciterName].filter(Boolean).join(' · ')}</div>
-      )}
 
       {committeeIdRequired && !chosenCommittee && (
         <div className="u-card">
@@ -940,9 +1063,9 @@ export default function RecordFlow({
 
           {(!selected || showPicker) && (
           <div className="u-card record-student-picker-card rp">
-            <style>{`
-              .rp { animation: rpIn .25s ease backwards; }
-              .sl { display: grid; gap: 6px; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+            <style dangerouslySetInnerHTML={{ __html: `
+              .rp { animation: rpIn .38s ease-out backwards; }
+              .sl { display: grid; gap: 6px; padding: 2px; }
               .sl-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-family: inherit; text-align: start; cursor: pointer; transition: border-color .2s, background .2s, transform .12s; }
               .sl-row:active { transform: scale(.99); }
               .sl-row.on { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 18%, transparent); }
@@ -956,8 +1079,21 @@ export default function RecordFlow({
               .sl-row .nm { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
               .sl-row .nm i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; } .sl-row .nm i.p { background: var(--ok); } .sl-row .nm i.a { background: var(--bad); }
               .sl-row .sb { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
-              .sl-row .lv { font-size: 11.5px; font-weight: 800; color: var(--bad); } .sl-row .lv.mine { color: var(--warn); }
-              .sl-row .ct { font-size: 13px; font-weight: 800; color: var(--ink2); font-variant-numeric: tabular-nums; }
+              .sl-row .lv { font-size: 11.5px; font-weight: 800; color: var(--warn); }
+              .sl-row { position: relative; overflow: hidden; padding-inline-start: 16px; }
+              .sl-row::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 5px; background: #CBD5E1; }
+              .sl-row.part::before { background: var(--brand); }
+              .sl-row.done::before { background: var(--ok); }
+              .sl-row.live::before { background: var(--warn); }
+              .sl-row.off::before { background: var(--bad); }
+              .sl-row.part { background: color-mix(in srgb, var(--brand) 4%, var(--card)); }
+              .sl-row .ct { min-width: 48px; padding: 5px 6px; border-radius: 10px; display: grid; justify-items: center; line-height: 1.1; background: #F1F5F9; color: #64748B; font-variant-numeric: tabular-nums; }
+              .sl-row .ct { gap: 2px; }
+              .sl-row .ct small { font-size: 8.5px; font-weight: 600; opacity: .7; }
+              .sl-row .ct b { display: flex; direction: rtl; gap: 1px; font-size: 16px; font-weight: 900; }
+              .sl-row .ct b em { font-style: normal; opacity: .55; }
+              .sl-row.part .ct { background: color-mix(in srgb, var(--brand) 12%, var(--card)); color: var(--brand); }
+              .sl-row.done .ct { background: color-mix(in srgb, var(--ok) 15%, var(--card)); color: var(--ok); }
               @keyframes rpIn { from { opacity: 0; transform: translateY(6px); } }
               .rc-who { font-size: 12.5px; font-weight: 700; color: var(--ink3); margin: -2px 2px 0; }
               .rp-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
@@ -967,14 +1103,29 @@ export default function RecordFlow({
               .rp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; margin-inline-start: 3px; }
               .rp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
               .rp .u-search { margin-bottom: 8px; }
-            `}</style>
-            <div className="rp-h">
-              <h3>اختر الطالب</h3>
-            </div>
-            <div className="rp-flt" role="tablist">
-              {([['all', 'الكل', students.length], ['present', 'الحاضرون', students.filter((s) => s.attendanceStatus === 'present').length]] as const).map(([v, l, n]) => (
-                <button key={v} type="button" aria-pressed={attendanceFilter === v} onClick={() => setAttendanceFilter(v)}>{l}<b>{n}</b></button>
-              ))}
+              .rp { overflow: hidden; }
+              .rp-top { margin: -14px -14px 12px; padding: 14px 14px 12px; background: var(--brand); }
+              .rp-top .rp-h h3 { color: #fff; }
+              .rp-top .rp-h small { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin-inline-start: 10px; }
+              .rp-top .rp-flt { margin-bottom: 0; background: rgba(255,255,255,.12); }
+              .rp-top .rp-flt button { color: rgba(255,255,255,.8); }
+              .rp-top .rp-flt button b { color: rgba(255,255,255,.6); }
+              .rp-top .rp-flt button[aria-pressed="true"] { background: #fff; color: var(--brand); box-shadow: none; }
+              .rp-top .rp-flt button[aria-pressed="true"] b { color: var(--brand); opacity: .7; }
+            ` }} />
+            <div className="rp-top">
+              <div className="rp-h">
+                <h3>اختر الطالب</h3>
+                {/* المشرف يرى لجنته في الشريط العلوي؛ المسمّع لا، فنذكرها هنا مرة واحدة */}
+                {committeeIdRequired && (committeeName || reciterName) && (
+                  <small>{[committeeName, reciterName].filter(Boolean).join(' · ')}</small>
+                )}
+              </div>
+              <div className="rp-flt" role="tablist">
+                {([['all', 'الكل', students.length], ['present', 'الحاضرون', students.filter((s) => s.attendanceStatus === 'present').length]] as const).map(([v, l, n]) => (
+                  <button key={v} type="button" aria-pressed={attendanceFilter === v} onClick={() => setAttendanceFilter(v)}>{l}<b>{n}</b></button>
+                ))}
+              </div>
             </div>
 
             <div className="u-search">
@@ -984,17 +1135,17 @@ export default function RecordFlow({
 
             {!loaded ? (
               <div className="rp-sk" aria-busy="true">
-                <style>{`
+                <style dangerouslySetInnerHTML={{ __html: `
                   .rp-sk { display: grid; gap: 8px; }
                   .rp-sk i { display: block; height: 66px; border-radius: 14px; background: linear-gradient(90deg, var(--card2) 0%, var(--line) 50%, var(--card2) 100%); background-size: 200% 100%; animation: rpSk 1.2s ease-in-out infinite; }
                   @keyframes rpSk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-                `}</style>
+                ` }} />
                 <i /><i /><i /><i />
               </div>
             ) : filtered.length === 0 ? (
               <div className="u-empty">لا يوجد طلاب</div>
             ) : (
-              <div className="sl">
+              <div className={listFresh ? 'sl data-in' : 'sl'}>
                 {filtered.map((s) => {
                   const on = selected?.id === s.id;
                   const att = s.attendanceStatus ?? 'unset';
@@ -1011,7 +1162,7 @@ export default function RecordFlow({
                       type="button"
                       onClick={() => handleSelectStudent(s)}
                       aria-disabled={isAbsent}
-                      className={`sl-row${on ? ' on' : ''}${done ? ' done' : ''}${isAbsent ? ' off' : ''}`}
+                      className={`sl-row${on ? ' on' : ''}${done ? ' done' : left < total ? ' part' : ''}${s.activeSession ? ' live' : ''}${inMySession ? ' mine' : ''}${isAbsent ? ' off' : ''}`}
                     >
                       <span className="tx">
                         <span className="nm">
@@ -1025,7 +1176,10 @@ export default function RecordFlow({
                           </span>
                         )}
                       </span>
-                      <span className="ct" dir="ltr">{total}/{left}</span>
+                      <span className="ct">
+                        <small>الأحزاب</small>
+                        <b><em>{total - left}</em><span>/</span><span>{total}</span></b>
+                      </span>
                     </button>
                   );
                 })}
@@ -1046,11 +1200,16 @@ export default function RecordFlow({
             const earned = assignedList.reduce((acc, h) => acc + (hizbResults[h]?.score ?? 0), 0);
             const pctNum = assignedList.length ? Math.round((earned / (assignedList.length * 100)) * 1000) / 10 : 0;
             return (
+              <div className="hz-wrap">
+              <button type="button" className="hz-sw" onClick={backToList}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
+                تبديل الطالب
+              </button>
               <div ref={hizbCardRef} className="hz">
-                <style>{`
-                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 0 12px; overflow: hidden; display: grid; gap: 12px; animation: hzIn .3s cubic-bezier(.2,.8,.2,1) backwards; }
+                <style dangerouslySetInnerHTML={{ __html: `
+                  .hz { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 0 12px; overflow: hidden; display: grid; gap: 12px; animation: hzIn .4s cubic-bezier(.2,.8,.2,1) backwards; }
                   @keyframes hzIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-                  .hz-h { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 30px 12px 10px; background: var(--brand); color: #fff; }
+                  .hz-h { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 12px 12px 10px; background: var(--brand); color: #fff; }
                   .hz-pct { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; flex-shrink: 0; line-height: 1; }
                   .hz > *:not(.hz-h) { margin-inline: 12px; }
                   .hz-h b { display: block; font-size: 15px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1058,7 +1217,11 @@ export default function RecordFlow({
                   .hz-h .st { font-size: 12px; font-weight: 800; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; }
                   .hz-back { flex-shrink: 0; width: 36px; height: 36px; margin-inline-start: -6px; border: 0; border-radius: 10px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s; }
                   .hz-back:active { background: var(--card2); }
-                  .hz-sw { position: absolute; top: 7px; inset-inline-end: 10px; height: 22px; padding: 0 8px; border-radius: 7px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: rgba(255,255,255,.85); font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
+                  .hz-wrap { display: grid; gap: 8px; justify-items: start; }
+                  .hz-wrap > .hz { width: 100%; }
+                  .hz-sw { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--brand); font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; transition: transform .12s ease, background .2s; }
+                  .hz-sw:active { transform: scale(.97); background: var(--card2); }
+                  .hz-sw svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
                   .hz-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
                   .hz-j { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
                   .hz-jl { background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
@@ -1072,16 +1235,15 @@ export default function RecordFlow({
                   .hz-c.ok { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .hz-c.ok b { color: #15803d; }
                   .hz-c.bad { background: #fdecec; border: 1.5px solid #f5c2c7; } .hz-c.bad b { color: #b91c1c; }
                   .hz-c.on { background: #e0f2fe; border: 2px solid #07476e; color: #07476e; } .hz-c.on b { color: #07476e; }
-                  .hz-busy { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--bad); }
+                  .hz-busy { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--warn); }
                   .hz-busy i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: hzBlink 1.2s ease-in-out infinite; }
                   @keyframes hzBlink { 50% { opacity: .3; } }
                   .hz-lg { display: flex; gap: 12px; justify-content: center; font-size: 11px; font-weight: 700; color: var(--ink3); }
                   .hz-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; }
                   .hz-go { height: 52px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; animation: hzIn .25s ease both; }
                   .hz-go:disabled { opacity: .5; }
-                `}</style>
+                ` }} />
                 <div className="hz-h">
-                  <button type="button" className="hz-sw" onClick={backToList}>⇄ تبديل</button>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <b>{selected.name}</b>
                     <small>{circleOrLevel} · {assignedList.length} حزب · تم {passedCount + failedCount}</small>
@@ -1144,6 +1306,7 @@ export default function RecordFlow({
                   </>
                 )}
               </div>
+              </div>
             );
           })()}
 
@@ -1154,7 +1317,7 @@ export default function RecordFlow({
             const set = (k: 'errors' | 'alerts', d: number) => setEditingRecordedHizb((p) => p ? { ...p, [k]: Math.max(0, p[k] + d) } : p);
             return (
               <div className="ed-ov" role="dialog" aria-modal="true" aria-label="تعديل الرصد" onClick={() => !savingRecordedEdit && setEditingRecordedHizb(null)}>
-                <style>{`
+                <style dangerouslySetInnerHTML={{ __html: `
                   .ed-ov { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); animation: edFade .22s ease both; }
                   @keyframes edFade { from { opacity: 0; } to { opacity: 1; } }
                   .ed-box { width: 100%; max-width: 400px; background: var(--card); border-radius: 20px; padding: 18px; display: grid; gap: 14px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
@@ -1179,7 +1342,7 @@ export default function RecordFlow({
                     .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); animation-name: edSheet; }
                     @keyframes edSheet { from { transform: translateY(100%); } to { transform: none; } }
                   }
-                `}</style>
+                ` }} />
                 <div className="ed-box" onClick={(ev) => ev.stopPropagation()}>
                   <div className="ed-h">
                     <div><b>تعديل الحزب {e.hizbNumber}</b><small>{selected.name}</small></div>
@@ -1212,13 +1375,13 @@ export default function RecordFlow({
       )}
 
       {active && selected && (
-        <div className={`rx${errorFlash ? ' flash' : ''}`}>
-          <style>{`
+        <div ref={rxRef} className={`rx${errorFlash ? ' flash' : ''}`}>
+          <style dangerouslySetInnerHTML={{ __html: `
             .rx { display: flex; flex-direction: column; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
             .rx-tools { display: flex; gap: 8px; }
             .rx-tools > * { flex: 1; height: 38px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); font-family: inherit; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; transition: background .2s, color .2s; }
             .rx-tools > .on { background: #F5D78A; border-color: #F5D78A; color: #5c4400; }
-            .rx-score { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0; }
+            .rx-score { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0; flex: 1; min-height: 0; }
             @keyframes rxIn { from { opacity: 0; transform: translateY(8px); } }
             .rx-top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; color: #fff; background: var(--brand); }
             .rx-top .who { flex: 1; min-width: 0; }
@@ -1250,7 +1413,14 @@ export default function RecordFlow({
             .rx-end.ask { background: #0F5132; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent); }
             .rx-cancel { align-self: center; border: 0; background: none; color: var(--ink3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0 8px; }
             .rx.flash .rx-score b { color: var(--bad) !important; }
-          `}</style>
+            html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
+            html.rx-lock .app-shell { min-height: 0; }
+            @media (max-height: 620px) {
+              .rx { gap: 8px; }
+              .rx-tile { height: 92px; }
+              .rx-score b { font-size: 44px; }
+            }
+          ` }} />
 
           <div className="rx-top">
             <div className="who">
@@ -1270,7 +1440,7 @@ export default function RecordFlow({
               {isPaused ? 'استئناف التسميع' : 'إيقاف مؤقت'}
             </button>
             {(
-              <Link href={committeeIdRequired ? '/reciter/mushaf-preview?view=session' : '/supervisor/mushaf-preview?view=session'}>
+              <Link href={mushafHref || (committeeIdRequired ? '/reciter/mushaf-preview?view=session' : '/supervisor/mushaf-preview?view=session')}>
                 <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5m0-13C14 5 17 4.5 20 5v13c-3-.5-6 0-8 1.5m0-13v13" /></svg>
                 فتح المصحف
               </Link>

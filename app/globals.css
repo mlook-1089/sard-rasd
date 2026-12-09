@@ -215,13 +215,17 @@ table, th, td, label, ul, ol, li, dl, dt, dd, header, footer, main, section, nav
 .u-header .u-icon-btn svg{ width:22px; height:22px; }
 @media (min-width:768px){ .u-header{ display:none; } }
 
-.u-nav{ position:fixed; bottom:0; right:0; left:0; z-index:40; background:var(--card); border-top:1px solid var(--line); display:flex; padding:6px 3px calc(6px + env(safe-area-inset-bottom)); box-shadow:0 -4px 16px rgba(15,27,45,.05); }
-.u-nav > button{ flex:1; min-width:0; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11px; font-weight:700; color:var(--ink3); background:none; border:0; font-family:inherit; cursor:pointer; padding:2px 0; position:relative; }
+.u-nav{ position:fixed; bottom:0; right:0; left:0; z-index:40; background:color-mix(in srgb, var(--card) 92%, transparent); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-top:1px solid var(--line); display:flex; padding:6px 3px calc(4px + env(safe-area-inset-bottom)); }
+.u-nav > button{ flex:1; min-width:0; min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11px; font-weight:700; color:var(--ink3); background:none; border:0; font-family:inherit; cursor:pointer; padding:2px 0; position:relative; }
 .u-nav > button > span:last-child{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 2px; }
-.u-nav > button .ic{ width:48px; height:30px; display:flex; align-items:center; justify-content:center; border-radius:10px; transition:background .15s; }
+.u-nav > button .ic{ width:48px; height:30px; display:flex; align-items:center; justify-content:center; border-radius:10px; transition:transform .15s; }
 .u-nav > button .ic svg{ width:22px; height:22px; }
-.u-nav > button.on{ color:var(--brand-ink); }
-.u-nav > button.on .ic{ background:var(--brand-soft); }
+.u-nav > button:active .ic{ transform:scale(.9); }
+.u-nav > button.on{ color:var(--brand-ink); font-weight:800; }
+/* التبويب الحالي: خط كحلي فوقه بدل الكبسولة */
+.u-nav > button::before{ content:''; position:absolute; top:-6px; left:50%; width:0; height:3px; border-radius:0 0 3px 3px; background:var(--brand); transform:translateX(-50%); transition:width .2s ease; }
+.u-nav > button.on::before{ width:34px; }
+.u-nav > button.on .ic svg{ stroke-width:2.4; }
 .u-nav > button .dot{ position:absolute; top:2px; right:calc(50% - 18px); width:8px; height:8px; border-radius:50%; background:var(--bad); }
 @media (min-width:768px){ .u-nav{ display:none; } }
 @media (max-width:767px){
@@ -777,7 +781,7 @@ html.dark .bg-gradient-to-r.from-brand{
 /* Shared mobile language — compact headers, bottom-sheet dialogs and card tables. */
 @media(max-width:767px){
   .app-sidebar{ display:none !important; }
-  .app-main{ padding-bottom:86px; }
+  .app-main{ padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
   .u-page{ padding:2px 0 18px; }
   .u-top{ flex-direction:column; align-items:stretch; gap:6px; margin:2px 0 8px; }
   .u-top h1{ font-size:17.5px; }
@@ -920,14 +924,14 @@ html.dark .bg-gradient-to-r.from-brand{
 @keyframes sup { from { opacity:0; transform: translateY(20px); } to { opacity:1; transform: translateY(0); } }
 
 /* Main content area that respects sidebar on desktop */
-.app-shell { display:block; min-height:100vh; }
+.app-shell { display:block; min-height:100vh; min-height:100dvh; }
 .app-main { min-width:0; max-width: 100%; }
 /* Sidebar is on the START side (right in RTL) → main content needs START margin */
 @media (min-width:768px) { .app-main { margin-inline-start: 260px; } }
 
 /* Hide content under mobile bottom nav */
 @media (max-width:767px) {
-  .app-main { padding-bottom: 92px; }
+  .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 
 /* Avoid horizontal page overflow on mobile */
@@ -1170,8 +1174,18 @@ input[type="file"] { max-width: 100%; }
 }
 
 /* Page transitions: each page eases in (see the template.tsx files). */
-.pg-enter{ animation: pgEnter .32s cubic-bezier(.2,.8,.2,1) backwards; } /* not "both": a lingering transform would trap position:fixed popups inside the page */
-@keyframes pgEnter{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+/* تلاشي خفيف فقط بلا حركة: الحركة مع وصول البيانات كانت تعطي إحساس قفزة */
+.pg-enter{ animation: pgEnter .35s ease-out backwards; }
+/* انتقال متداخل (View Transitions): القديمة تذوب والجديدة تظهر في نفس اللحظة.
+   مع دعمه نلغي تلاشي الدخول حتى ما تطلع الصفحة الجديدة من فراغ. */
+@supports (view-transition-name: none){
+  .pg-enter{ animation: none; }
+  .u-nav{ view-transition-name: bottom-nav; }
+  /* بالترتيب: عناصر الصفحة القديمة تختفي كلها أولًا، ثم تظهر الجديدة */
+  ::view-transition-old(root){ animation: vtOut .18s ease-in both; }
+  ::view-transition-new(root){ animation: vtIn .26s ease-out .18s both; }
+}
+@keyframes pgEnter{ from{ opacity:0; } to{ opacity:1; } }
 @media (prefers-reduced-motion: reduce){ .pg-enter{ animation:none; } }
 
 /* Phones: tapping text must not trigger Chrome's "Touch to Search" / text selection.
@@ -1180,3 +1194,10 @@ input[type="file"] { max-width: 100%; }
   body{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   input, textarea, [contenteditable="true"]{ -webkit-user-select:text; user-select:text; }
 }
+@keyframes vtOut{ from{ opacity:1; } to{ opacity:0; } }
+@keyframes vtIn{ from{ opacity:0; } to{ opacity:1; } }
+
+/* Content that arrives after loading rises in gently instead of popping. */
+.data-in{ animation: dataIn .32s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes dataIn{ from{ opacity:0; transform: translateY(8px); } to{ opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce){ .data-in{ animation:none; } }

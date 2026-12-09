@@ -211,7 +211,7 @@ export default function CirclesPage() {
 
   return (
     <div className="u-page">
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .ci-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
         .ci-bar .grow { flex: 1; font-size: 13px; font-weight: 700; color: var(--ink3); }
         .ci-add { height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--brand); color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
@@ -231,6 +231,9 @@ export default function CirclesPage() {
         .ci-row .n { direction: ltr; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 16px; color: var(--ink); margin-inline-end: 4px; }
         .ci-row .n i { font-style: normal; color: var(--ink3); font-weight: 700; font-size: 13px; }
         .ci-row .n.full { color: var(--ok); }
+        .ci-row .n { display: inline-grid; justify-items: center; line-height: 1.1; direction: rtl; }
+        .ci-row .n .nv { direction: ltr; }
+        .ci-row .n small { font-size: 9px; font-weight: 600; color: var(--ink3); }
         .ci-row .nolink { font-size: 12px; font-weight: 800; color: var(--warn); }
         .ci-ov { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0,20,35,.45); animation: ciFade .22s ease both; }
         @keyframes ciFade { from { opacity: 0; } to { opacity: 1; } }
@@ -242,7 +245,7 @@ export default function CirclesPage() {
         .ci-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
         .ci-link { border: 0; background: none; font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 6px 2px; color: var(--brand-ink); }
         .ci-link.bad { color: var(--bad); }
-      `}</style>
+      ` }} />
 
       <div className="ci-bar">
         <span className="grow">{rows.length} حلقة</span>
@@ -282,7 +285,7 @@ export default function CirclesPage() {
               <div key={r.id} className="ci-row" role="button" tabIndex={0} onClick={() => setExpandedId(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') setExpandedId(r.id); }}>
                 <span className="t">{r.name}{savedId === r.id && <small style={{ color: 'var(--ok)' }}>✓ حُفظ</small>}</span>
                 <span className="e" onClick={(e) => e.stopPropagation()}>
-                  <span className={`n${full ? ' full' : ''}`} title="المسجّلون من الطلاب">{registeredStudents}<i>/{studentsCount}</i></span>
+                  <span className={`n${full ? ' full' : ''}`} title="الطلاب اللي انسجّلت أحزابهم من عدد طلاب الحلقة"><span className="nv">{registeredStudents}<i>/{studentsCount}</i></span><small>سجّل أحزابهم</small></span>
                   {url ? (
                     <>
                       {wa && (
@@ -301,7 +304,7 @@ export default function CirclesPage() {
                     </>
                   ) : <span className="nolink">بدون رابط</span>}
                 </span>
-                <span className="m">{r.teacherName || 'بدون معلم'}{totalTarget > 0 && <> · سمّع <b>{totalMemorized}/{totalTarget}</b> حزب</>}</span>
+                <span className="m">{r.teacherName || 'بدون معلم'}{totalTarget > 0 && <> · سمّع <b>{totalMemorized} من {totalTarget}</b> حزب</>}</span>
               </div>
             );
           })}
