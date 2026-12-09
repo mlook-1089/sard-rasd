@@ -978,30 +978,44 @@ export default function MushafPreviewPage() {
         .ms-hl > i.a { background: rgba(183,121,31,.2); box-shadow: inset 0 -2px 0 var(--warn); }
         .ms-hl > i.b { background: linear-gradient(to left, rgba(183,121,31,.2), rgba(192,68,60,.16)); box-shadow: inset 0 -2px 0 var(--bad); }
 
-        /* ترويسة السورة على نمط تطبيق آية: شريط مزخرف بإطار مزدوج، خرطوشة للاسم في الوسط، ونجمتان على الجانبين */
+        /* ترويسة السورة بسيطة: إطار ذهبي رفيع والاسم في الوسط */
         .mus-sep {
-          position: relative; display: flex; align-items: center; justify-content: center; gap: 0;
-          margin: .3em 2px; padding: 0; border: 1.5px solid var(--mus-gold); border-radius: 2px;
-          background:
-            repeating-linear-gradient(45deg, color-mix(in srgb, var(--mus-gold) 16%, transparent) 0 1px, transparent 1px 7px),
-            repeating-linear-gradient(-45deg, color-mix(in srgb, var(--mus-gold) 16%, transparent) 0 1px, transparent 1px 7px),
-            color-mix(in srgb, var(--mus-gold) 8%, var(--mus-paper));
-          box-shadow: inset 0 0 0 2px var(--mus-paper), inset 0 0 0 3px color-mix(in srgb, var(--mus-gold) 70%, transparent);
-          font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--mus-ink); white-space: nowrap; overflow: hidden;
+          display: flex; align-items: center; justify-content: center; margin: .3em 2px; padding: 0;
+          border: 1px solid color-mix(in srgb, var(--mus-gold) 70%, transparent); border-radius: 8px;
+          background: color-mix(in srgb, var(--mus-gold) 7%, var(--mus-paper));
+          font-size: 16px; font-weight: 800; line-height: 1.2; color: var(--mus-ink); white-space: nowrap;
         }
-        .mus-sep b {
-          position: relative; z-index: 1; display: flex; align-items: center; height: 74%; padding: 0 1.6em;
-          font-weight: 800; background: var(--mus-paper);
-          border: 1px solid var(--mus-gold); border-radius: 50% / 100%;
-          box-shadow: 0 0 0 2px var(--mus-paper), 0 0 0 3px color-mix(in srgb, var(--mus-gold) 55%, transparent);
-        }
-        .mus-sep i {
-          position: absolute; top: 50%; transform: translateY(-50%); width: 1.15em; height: 1.15em;
-          background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23A6832B%22%20stroke-width%3D%221.3%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2212%22%20height%3D%2212%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2212%22%20height%3D%2212%22%20transform%3D%22rotate(45%2010%2010)%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2210%22%20r%3D%222.2%22%20fill%3D%22%23A6832B%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
-        }
-        .mus-sep i.r { right: 9px; }
-        .mus-sep i.l { left: 9px; }
+        .mus-sep b { font-weight: 800; }
+        .mus-sep i { display: none; }
         .mus-text:not(.mus-full *) .mus-sep { height: 2.1em; }
+
+        /* شاشة كاملة: سطر علوي (السورة والصفحة) وسطر سفلي (رجوع، الوقت، العدّاد، حفظ) */
+        .mus-top { display: none; }
+        .mus-full .mus-top {
+          display: flex; flex-shrink: 0; justify-content: space-between; align-items: center;
+          padding: 6px clamp(12px, 3.4vw, 30px) 0; height: 26px;
+          font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 12.5px; font-weight: 700; color: var(--mus-gold);
+        }
+        .mus-bar { display: none; }
+        .mus-full .mus-bar {
+          display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 6px 10px 8px;
+          border-top: 1px solid color-mix(in srgb, var(--mus-gold) 25%, transparent);
+          font-family: 'IBM Plex Sans Arabic', sans-serif;
+        }
+        .mus-bar button { font-family: inherit; cursor: pointer; }
+        .mus-bar .mb-x { width: 38px; height: 38px; border: 0; border-radius: 11px; background: none; color: var(--mus-gold); display: grid; place-items: center; flex-shrink: 0; }
+        .mus-bar .mb-x svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+        .mus-bar .mb-t { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--mus-gold) 35%, transparent); border-radius: 11px; background: none; color: var(--mus-ink); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
+        .mus-bar .mb-t:disabled { opacity: 1; cursor: default; }
+        .mus-bar .mb-t i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3, #94A3B8); }
+        .mus-bar .mb-t.on i { background: var(--bad); }
+        .mus-bar .mb-c { flex: 1; min-width: 0; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--ink3, #64748B); white-space: nowrap; }
+        .mus-bar .mb-c b { font-size: 15px; font-weight: 800; margin: 0 2px 0 3px; }
+        .mus-bar .mb-c b.a { margin-inline-start: 10px; }
+        .mus-bar .mb-c b.e { color: var(--bad); }
+        .mus-bar .mb-c b.a { color: var(--warn); }
+        .mus-bar .mb-s { height: 38px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--mus-gold); color: #fff; font-size: 14px; font-weight: 800; flex-shrink: 0; }
+        .mus-bar .mb-s.ask { background: #1F7A4D; }
 
         .preview-workspace { max-width: 780px; margin-inline: auto; }
         .preview-setup { max-width: 780px; margin-inline: auto; }
@@ -1284,62 +1298,70 @@ export default function MushafPreviewPage() {
           onPointerUp={handleSwipeEnd}
           onPointerCancel={() => { if (swipeRef.current.moved) dragTo(0, true); swipeRef.current.moved = false; }}
         >
-          <div className="mus-band">
-            {isReciterPreview && (
-              <button
-                type="button"
-                className="mus-exit"
-                aria-label={viewerMode ? 'العودة للرصد' : 'إنهاء الجلسة'}
-                onClick={() => { if (viewerMode) router.push(recordPath); else setFinishConfirmOpen(true); }}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-              </button>
-            )}
-            <div className={`mus-band-timer ${timerRunning ? 'running' : ''}`} aria-label="مؤقت التسميع">
-              <button
-                type="button"
-                className="primary"
-                onClick={() => { if (!viewerMode) setTimerRunning((running) => !running); }}
-                disabled={viewerMode}
-                aria-label={viewerMode ? 'مؤقت الجلسة العادية' : timerRunning ? 'إيقاف مؤقت التسميع مؤقتاً' : 'بدء مؤقت التسميع'}
-                title={viewerMode ? 'يُدار المؤقت من جلسة الرصد' : timerRunning ? 'إيقاف مؤقت' : 'بدء'}
-              >
-                {timerRunning ? (
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" /></svg>
-                )}
-              </button>
-              <time>{formattedTime}</time>
+          {isReciterPreview ? (
+            /* فوق: السورة والصفحة فقط (مثل المحراب وآية) */
+            <div className="mus-top">
+              <span>سورة {page.primarySurah.name}</span>
+              <span>صفحة {toArabicDigits(page.pageNumber)}</span>
             </div>
-            <div className="mus-band-center">
-              <div className="mus-band-title">
-                <span className="mus-orn">۞</span>
-                <span className="mus-sura">سورة {page.primarySurah.name}</span>
-                <span className="mus-orn">۞</span>
+          ) : (
+            <div className="mus-band">
+              {isReciterPreview && (
+                <button
+                  type="button"
+                  className="mus-exit"
+                  aria-label={viewerMode ? 'العودة للرصد' : 'إنهاء الجلسة'}
+                  onClick={() => { if (viewerMode) router.push(recordPath); else setFinishConfirmOpen(true); }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                </button>
+              )}
+              <div className={`mus-band-timer ${timerRunning ? 'running' : ''}`} aria-label="مؤقت التسميع">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => { if (!viewerMode) setTimerRunning((running) => !running); }}
+                  disabled={viewerMode}
+                  aria-label={viewerMode ? 'مؤقت الجلسة العادية' : timerRunning ? 'إيقاف مؤقت التسميع مؤقتاً' : 'بدء مؤقت التسميع'}
+                  title={viewerMode ? 'يُدار المؤقت من جلسة الرصد' : timerRunning ? 'إيقاف مؤقت' : 'بدء'}
+                >
+                  {timerRunning ? (
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" /></svg>
+                  )}
+                </button>
+                <time>{formattedTime}</time>
               </div>
-              <small className="mus-pg">ص {toArabicDigits(page.pageNumber)} · {toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</small>
+              <div className="mus-band-center">
+                <div className="mus-band-title">
+                  <span className="mus-orn">۞</span>
+                  <span className="mus-sura">سورة {page.primarySurah.name}</span>
+                  <span className="mus-orn">۞</span>
+                </div>
+                <small className="mus-pg">ص {toArabicDigits(page.pageNumber)} · {toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</small>
+              </div>
+              <div className="mus-band-counts" aria-label="عداد العلامات">
+                <span className="mus-band-count error">{toArabicDigits(errorCount)} خطأ</span>
+                <span className="mus-band-count alert">{toArabicDigits(alertCount)} تنبيه</span>
+              </div>
+              {isReciterPreview && (
+                /* زر الحفظ في الترويسة نفسها حتى تاخذ الصفحة الشاشة كلها مثل المحراب */
+                <button
+                  type="button"
+                  className={`mus-band-save${confirmSave ? ' ask' : ''}`}
+                  onClick={() => {
+                    if (!viewerMode) { setFinishConfirmOpen(true); return; }
+                    if (!confirmSave) { setConfirmSave(true); setTimeout(() => setConfirmSave(false), 3500); return; }
+                    router.push(`${recordPath}?finish=1`);
+                  }}
+                >
+                  {viewerMode ? (confirmSave ? 'تأكيد' : 'حفظ') : 'إنهاء'}
+                </button>
+              )}
             </div>
-            <div className="mus-band-counts" aria-label="عداد العلامات">
-              <span className="mus-band-count error">{toArabicDigits(errorCount)} خطأ</span>
-              <span className="mus-band-count alert">{toArabicDigits(alertCount)} تنبيه</span>
-            </div>
-            {isReciterPreview && (
-              /* زر الحفظ في الترويسة نفسها حتى تاخذ الصفحة الشاشة كلها مثل المحراب */
-              <button
-                type="button"
-                className={`mus-band-save${confirmSave ? ' ask' : ''}`}
-                onClick={() => {
-                  if (!viewerMode) { setFinishConfirmOpen(true); return; }
-                  if (!confirmSave) { setConfirmSave(true); setTimeout(() => setConfirmSave(false), 3500); return; }
-                  router.push(`${recordPath}?finish=1`);
-                }}
-              >
-                {viewerMode ? (confirmSave ? 'تأكيد' : 'حفظ') : 'إنهاء'}
-              </button>
-            )}
-          </div>
-
+  
+          )}
           <div className="mus-stage" ref={stageRef}>
             <div className="mus-track" ref={trackRef}>
                 {prevPage && (
@@ -1361,6 +1383,31 @@ export default function MushafPreviewPage() {
                 )}
             </div>
           </div>
+          {isReciterPreview && (
+            /* تحت: رجوع · الوقت · الأخطاء والتنبيهات · حفظ */
+            <div className="mus-bar">
+              <button type="button" className="mb-x" aria-label={viewerMode ? 'العودة للرصد' : 'إنهاء الجلسة'}
+                onClick={() => { if (viewerMode) router.push(recordPath); else setFinishConfirmOpen(true); }}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
+              <button type="button" className={`mb-t${timerRunning ? ' on' : ''}`} disabled={viewerMode}
+                onClick={() => { if (!viewerMode) setTimerRunning((r) => !r); }} aria-label="مؤقت التسميع">
+                <i />{formattedTime}
+              </button>
+              <span className="mb-c">
+                <b className="e">{toArabicDigits(errorCount)}</b> خطأ
+                <b className="a">{toArabicDigits(alertCount)}</b> تنبيه
+              </span>
+              <button type="button" className={`mb-s${confirmSave ? ' ask' : ''}`}
+                onClick={() => {
+                  if (!viewerMode) { setFinishConfirmOpen(true); return; }
+                  if (!confirmSave) { setConfirmSave(true); setTimeout(() => setConfirmSave(false), 3500); return; }
+                  router.push(`${recordPath}?finish=1`);
+                }}>
+                {viewerMode ? (confirmSave ? 'تأكيد الحفظ' : 'حفظ الحزب') : 'إنهاء'}
+              </button>
+            </div>
+          )}
           {isReciterPreview && !viewerMode && (
             <div className="mus-session-end">
               <button type="button" onClick={() => setFinishConfirmOpen(true)}>إنهاء الجلسة</button>
