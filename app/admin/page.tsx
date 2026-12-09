@@ -6,6 +6,7 @@ import { getActiveProgramId } from '@/lib/activeProgram';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import Link from 'next/link';
 import CommitteeReportButton from '@/components/CommitteeReportButton';
+import Collapse from '@/components/Collapse';
 
 export const dynamic = 'force-dynamic';
 
@@ -118,8 +119,8 @@ export default async function AdminHome() {
         .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
         .ah-c { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-c table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-        .ah-c th { padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
-        .ah-c td { padding: 7px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+        .ah-c th { border-top: 1px solid var(--line); padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
+        .ah-c td { padding: 11px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
         .ah-c th:first-child, .ah-c td:first-child { text-align: start; padding-inline-start: 14px; }
         .ah-c tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--brand) 3%, var(--card)); }
         .ah-c tfoot td { background: color-mix(in srgb, var(--brand) 7%, var(--card)); border-top: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line)); }
@@ -157,6 +158,7 @@ export default async function AdminHome() {
 
       {cs.length > 0 && (
         <section className="ah-c">
+          <Collapse id="committees" title="إحصائيات اللجان">
           <table>
             <thead>
               <tr><th>اللجنة</th><th>الحاضرون</th><th>أتمّوا</th><th>الأحزاب</th></tr>
@@ -185,6 +187,7 @@ export default async function AdminHome() {
               })()}
             </tfoot>
           </table>
+          </Collapse>
         </section>
       )}
 
