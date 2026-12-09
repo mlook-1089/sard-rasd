@@ -120,7 +120,11 @@ export default async function AdminHome() {
         .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
         .ah-c { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-c table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-        .ah-c th { border-top: 0; padding: 9px 4px 8px; font-size: 11px; font-weight: 700; color: #fff; background: var(--brand); text-align: center; }
+        .ah-c th { border-top: 1px solid var(--line); padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
+        /* عنوان «إحصائيات اللجان» بخلفية كحلية */
+        .ah-c .cl-h { background: var(--brand); color: #fff; }
+        .ah-c .cl-h svg { color: rgba(255,255,255,.75); }
+        .ah-c .cl.open .cl-h + .cl-b th { border-top: 0; }
         .ah-c td { padding: 6px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
         .ah-c th:first-child, .ah-c td:first-child { text-align: start; padding-inline-start: 14px; }
         .ah-c tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--brand) 3%, var(--card)); }
