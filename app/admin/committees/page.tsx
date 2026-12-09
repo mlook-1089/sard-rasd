@@ -38,11 +38,17 @@ export default function CommitteesPage() {
   const [loading, setLoading] = useState(true);
   const [showAutoAssign, setShowAutoAssign] = useState(false);
   const [showBulkLimits, setShowBulkLimits] = useState(false);
+  // مشرف كل لجنة، لكتابة اسمه هنا (يظهر في جدول اللجان بالرئيسية)
+  const [sups, setSups] = useState<{ id: number; committeeId: number | null; displayName: string | null; username: string }[]>([]);
 
   async function load() {
     setLoading(true);
-    const d = await fetch('/api/committees').then((r) => r.json());
+    const [d, s] = await Promise.all([
+      fetch('/api/committees').then((r) => r.json()),
+      fetch('/api/supervisors').then((r) => r.json()).catch(() => ({ rows: [] }))
+    ]);
     setRows(d.rows || []);
+    setSups(s.rows || []);
     setLoading(false);
   }
   useEffect(() => { load(); }, []);
@@ -164,6 +170,7 @@ export default function CommitteesPage() {
               key={r.id}
               row={r}
               saving={savingId === r.id}
+              sup={sups.find((x) => x.committeeId === r.id) || null}
               onRename={(val, el) => rename(r.id, val, el, r.name)}
               onLimit={(field, val) => setLimit(r.id, field, val)}
               onDelete={() => setConfirmDelete({ id: r.id, name: r.name, studentsCount: r.studentsCount })}
@@ -320,9 +327,10 @@ function BulkLimitsModal({
 }
 
 function CommitteeCard({
-  row, saving, onRename, onLimit, onDelete
+  row, sup, saving, onRename, onLimit, onDelete
 }: {
   row: Committee;
+  sup: { id: number; displayName: string | null; username: string } | null;
   saving: boolean;
   onRename: (val: string, el: HTMLInputElement) => void;
   onLimit: (field: 'maxStudents' | 'minStudents' | 'maxHizbs' | 'minHizbs' | 'maxPerCircle', val: string) => void;
@@ -337,6 +345,26 @@ function CommitteeCard({
       <input defaultValue={row.name} aria-label={`اسم ${row.name}`} disabled={saving}
         onBlur={(e) => onRename(e.target.value, e.currentTarget)}
         className="u-input" style={{ fontWeight: 700, height: 44, minHeight: 44 }} />
+
+      <div className="u-field" style={{ margin: '10px 0 0' }}>
+        <label>اسم المشرف</label>
+        {sup ? (
+          <input
+            defaultValue={sup.displayName || ''}
+            placeholder={`مثال: أبو عبدالله (حسابه: ${sup.username})`}
+            className="u-input"
+            style={{ height: 42 }}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v === (sup.displayName || '')) return;
+              fetch(`/api/supervisors/${sup.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ displayName: v || null }) })
+                .then(() => { sup.displayName = v || null; });
+            }}
+          />
+        ) : (
+          <div className="u-muted" style={{ fontSize: 12.5 }}>ما فيه مشرف مربوط بهذه اللجنة. اربطه من «المستخدمون والمشرفون».</div>
+        )}
+      </div>
 
       <div className="u-between" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
         <div className="u-muted">

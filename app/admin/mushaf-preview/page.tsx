@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { pagesForHizb } from '@/lib/hizbPages';
 
@@ -29,7 +29,8 @@ type Page = {
 };
 
 type MarkType = 'error' | 'alert';
-type Mark = { id: string; surah: number; ayah: number; type: MarkType };
+// w = مفتاح الكلمة «صفحة:سطر:مقطع:كلمة»؛ بدونه العلامة على الآية كلها (الضغط على رقم الآية)
+type Mark = { id: string; surah: number; ayah: number; type: MarkType; w?: string };
 type PreviewStudent = {
   id: number;
   name: string;
@@ -55,7 +56,7 @@ const toArabicDigits = (n: number) =>
 // خطوط مصحف المجمع طبعة ١٤٤١ (نفس مصحف المحراب) — خط لكل صفحة
 const qcfFamily = (pageNum: number) => `QCF4_P${String(pageNum).padStart(3, '0')}`;
 const qcfUrl = (pageNum: number) => `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4/woff2/p${pageNum}.woff2`;
-// البسملة من خط صفحة الفاتحة
+// البسملة من خط صفحة الفاتحة (v4: U+FC41..FC44)
 const BISM_GLYPHS = ['ﱁ', 'ﱂ', 'ﱃ', 'ﱄ'];
 const loadedFonts = new Set<number>();
 function ensurePageFont(pageNum: number): Promise<void> {
@@ -130,7 +131,8 @@ export default function MushafPreviewPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [marks, setMarks] = useState<Mark[]>([]);
-  const [sheetFor, setSheetFor] = useState<{ surah: number; ayah: number } | null>(null);
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [sheetFor, setSheetFor] = useState<{ surah: number; ayah: number; w?: string } | null>(null);
   const [showJson, setShowJson] = useState(false);
   const [fitReady, setFitReady] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -154,6 +156,16 @@ export default function MushafPreviewPage() {
   const mushafTextRef = useRef<HTMLDivElement | null>(null);
   const mushafCardRef = useRef<HTMLDivElement | null>(null);
   const swipeRef = useRef({ startX: 0, startY: 0, moved: false });
+  // تقليب مثل المحراب وآية: الصفحة تمشي مع الإصبع ثم تنزلق، والجديدة تدخل من الجهة الثانية
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const turnedRef = useRef(false);
+  const dragTo = (dx: number, animate: boolean) => {
+    const el = trackRef.current;
+    if (!el) return;
+    el.style.transition = animate ? 'transform .24s cubic-bezier(.2,.8,.2,1)' : 'none';
+    el.style.transform = dx ? `translateX(${dx}px)` : '';
+  };
   const suppressAyahTapUntilRef = useRef(0);
 
   // Load Amiri font once
@@ -179,6 +191,22 @@ export default function MushafPreviewPage() {
 
     setCommitteeId(setupCommitteeId);
     setReciterName(setupReciterName);
+    // عرض جلسة جارية: افتح الحزب فورًا من الجهاز، والتحقق من الخادم يكمل بالخلفية
+    if (isSessionViewer) {
+      try {
+        const a = JSON.parse(localStorage.getItem('rasd_active_session') || 'null');
+        if (a?.sessionId && a.hizbNumber) {
+          const pausedAt = a.isPaused && a.pausedAt ? Number(a.pausedAt) : Date.now();
+          setHizb(Number(a.hizbNumber));
+          setElapsedSeconds(Math.max(0, Math.floor((pausedAt - new Date(a.startedAt).getTime() - Math.max(0, Number(a.pausedMs) || 0)) / 1000)) || 0);
+          setViewerCounts({ errors: Math.max(0, Math.floor(Number(a.errors) || 0)), alerts: Math.max(0, Math.floor(Number(a.alerts) || 0)) });
+          setMarks(Array.isArray(a.marks) ? a.marks : []);
+          setViewerMode(true);
+          setSessionStarted(true);
+          setTimerRunning(!a.isPaused);
+        }
+      } catch {}
+    }
     if (!setupCommitteeId || !setupReciterName) {
       setSetupMissing(true);
       setStudentsLoading(false);
@@ -301,8 +329,9 @@ export default function MushafPreviewPage() {
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
   }, [isReciterPreview, activeSession]);
 
-  // Fetch pages + fonts for selected hizb
+  // Fetch pages + fonts for selected hizb (only once the session started in record mode)
   useEffect(() => {
+    if (isReciterPreview && !sessionStarted) return;
     let abort = false;
     setLoading(true);
     setError(null);
@@ -347,7 +376,7 @@ export default function MushafPreviewPage() {
     })();
 
     return () => { abort = true; };
-  }, [hizb]);
+  }, [hizb, isReciterPreview, sessionStarted]);
 
   const page = pages[pageIndex] || null;
 
@@ -382,7 +411,9 @@ export default function MushafPreviewPage() {
 
       const lines = Array.from(el.querySelectorAll<HTMLElement>('.msline'));
       if (lines.length === 0) { setFitReady(true); return; }
-      const containerW = el.clientWidth - 28;
+      const cs = getComputedStyle(el);
+      const containerW = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const full = Boolean(el.closest('.mus-full'));
       if (containerW < 60) { setFitReady(true); return; }
 
       const BASE = 80;
@@ -394,7 +425,8 @@ export default function MushafPreviewPage() {
       let maxW = 0;
       for (const l of lines) {
         let w = 0;
-        for (const c of Array.from(l.children) as HTMLElement[]) w += c.offsetWidth;
+        // طبقة التظليل (ms-hl) بعرض السطر كله، فلا تُحسب
+        for (const c of Array.from(l.querySelectorAll<HTMLElement>(':scope > .ms-seg'))) w += c.offsetWidth;
         natural.set(l, w);
         if (w > maxW) maxW = w;
       }
@@ -404,19 +436,16 @@ export default function MushafPreviewPage() {
       el.style.fontSize = `${target}px`;
       void el.offsetWidth;
 
-      // شاشة كاملة: صغّر الخط أيضاً حتى تتسع الصفحة كلها للارتفاع بلا تمرير.
-      if (el.closest('.mus-full')) {
-        el.style.justifyContent = 'flex-start';
-        void el.offsetHeight;
-        const availH = el.clientHeight;
-        const usedH = el.scrollHeight;
-        if (availH > 60 && usedH > availH) {
-          target = Math.max(12, Math.floor(target * (availH / usedH) * 0.98));
-          el.style.fontSize = `${target}px`;
-        }
-        el.style.justifyContent = '';
-        void el.offsetWidth;
+      // شاشة كاملة مثل المحراب: ارتفاع السطر = ارتفاع الشاشة ÷ ١٥، والخط أكبر ما يسمح به العرض
+      const stage = stageRef.current;
+      if (full) {
+        const availH = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+        const lh = Math.max(20, availH / Math.max(15, el.children.length));
+        target = Math.max(12, Math.min(target, lh / 1.7));
+        el.style.fontSize = `${target}px`;
+        stage?.style.setProperty('--lh', `${lh}px`);
       }
+      stage?.style.setProperty('--fs', `${target}px`);
       el.classList.remove('measuring');
 
       // السطر الممتلئ تتوزع كلماته على العرض، والقصير (أواخر السور) في الوسط
@@ -444,6 +473,16 @@ export default function MushafPreviewPage() {
     };
   }, [page, isReciterPreview, sessionStarted]);
 
+  // بعد التقليب بالسحب: الصفحة الجديدة صارت بالوسط، نرجّع المسار لمكانه قبل الرسم
+  useLayoutEffect(() => {
+    if (!turnedRef.current) return;
+    const el = trackRef.current;
+    if (el) { el.style.transition = 'none'; el.style.transform = ''; }
+  }, [pageIndex]);
+  useEffect(() => {
+    if (fitReady && turnedRef.current) { turnedRef.current = false; if (stageRef.current) delete stageRef.current.dataset.turn; }
+  }, [fitReady]);
+
   // أعد رسم التظليل كل ما تغيّرت العلامات أو الآية المختارة
   useEffect(() => {
     if (fitReady) paintHighlights(mushafTextRef.current);
@@ -457,6 +496,10 @@ export default function MushafPreviewPage() {
 
   const marksFor = (s: number, a: number) =>
     marks.filter((m) => m.surah === s && m.ayah === a);
+  // علامات كلمة: علاماتها هي + علامات الآية كاملة. ورقم الآية: علامات الآية كاملة فقط.
+  const marksForWord = (s: number, a: number, w?: string) =>
+    marks.filter((m) => m.surah === s && m.ayah === a && (!m.w || (w !== undefined && m.w === w)));
+  const sameTarget = (m: Mark) => !!sheetFor && m.surah === sheetFor.surah && m.ayah === sheetFor.ayah && (m.w || '') === (sheetFor.w || '');
 
   const persistViewerMarks = (nextMarks: Mark[], nextCounts: { errors: number; alerts: number }) => {
     setMarks(nextMarks);
@@ -476,7 +519,7 @@ export default function MushafPreviewPage() {
   const addMark = (type: MarkType) => {
     if (!sheetFor) return;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const nextMarks = [...marks, { id, surah: sheetFor.surah, ayah: sheetFor.ayah, type }];
+    const nextMarks = [...marks, { id, surah: sheetFor.surah, ayah: sheetFor.ayah, type, ...(sheetFor.w ? { w: sheetFor.w } : {}) }];
     if (viewerMode) {
       persistViewerMarks(nextMarks, {
         errors: viewerCounts.errors + (type === 'error' ? 1 : 0),
@@ -492,7 +535,7 @@ export default function MushafPreviewPage() {
     let removeIndex = -1;
     for (let index = marks.length - 1; index >= 0; index -= 1) {
       const mark = marks[index];
-      if (mark.surah === sheetFor.surah && mark.ayah === sheetFor.ayah && mark.type === type) {
+      if (sameTarget(mark) && mark.type === type) {
         removeIndex = index;
         break;
       }
@@ -512,8 +555,8 @@ export default function MushafPreviewPage() {
   };
   const clearAyahMarks = () => {
     if (!sheetFor) return;
-    const removed = marks.filter((mark) => mark.surah === sheetFor.surah && mark.ayah === sheetFor.ayah);
-    const nextMarks = marks.filter((mark) => !(mark.surah === sheetFor.surah && mark.ayah === sheetFor.ayah));
+    const removed = marks.filter(sameTarget);
+    const nextMarks = marks.filter((mark) => !sameTarget(mark));
     if (viewerMode) {
       persistViewerMarks(nextMarks, {
         errors: Math.max(0, viewerCounts.errors - removed.filter((mark) => mark.type === 'error').length),
@@ -670,7 +713,7 @@ export default function MushafPreviewPage() {
 
   const canPrev = pageIndex > 0;
   const canNext = pageIndex < pages.length - 1;
-  const showMushaf = previewReady && (!isReciterPreview || sessionStarted);
+  const showMushaf = (previewReady || viewerMode) && (!isReciterPreview || sessionStarted);
 
   // المصحف شاشة كاملة للمسمّع: امنع تمرير الصفحة خلفه.
   const fullscreenOn = isReciterPreview && showMushaf;
@@ -703,6 +746,10 @@ export default function MushafPreviewPage() {
       swipeRef.current.moved = true;
       suppressAyahTapUntilRef.current = Date.now() + 450;
     }
+    if (swipeRef.current.moved) {
+      const allowed = deltaX > 0 ? canNext : canPrev;
+      dragTo(allowed ? deltaX : deltaX * 0.25, false);
+    }
   };
 
   const handleSwipeEnd = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -710,31 +757,102 @@ export default function MushafPreviewPage() {
     const { startX, startY, moved } = swipeRef.current;
     const deltaX = event.clientX - startX;
     const deltaY = event.clientY - startY;
-    if (!moved || Math.abs(deltaX) < 58 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.25) return;
+    const go = moved && Math.abs(deltaX) >= 58 && Math.abs(deltaX) > Math.abs(deltaY) * 1.25 && (deltaX > 0 ? canNext : canPrev);
+    if (!go) { if (moved) dragTo(0, true); return; }
 
     suppressAyahTapUntilRef.current = Date.now() + 450;
     // اتجاه المصحف عربي: السحب يميناً يتقدم، والسحب يساراً يرجع للصفحة السابقة.
-    if (deltaX > 0 && canNext) changePage('next');
-    if (deltaX < 0 && canPrev) changePage('previous');
+    const w = stageRef.current?.clientWidth || 360;
+    dragTo(deltaX > 0 ? w : -w, true);
+    setTimeout(() => {
+      turnedRef.current = true;
+      if (stageRef.current) stageRef.current.dataset.turn = '1';
+      changePage(deltaX > 0 ? 'next' : 'previous');
+    }, 240);
   };
 
   const sheetMeta = sheetFor
     ? { surahName: page?.surahsOnPage.find((s) => s.number === sheetFor.surah)?.name || `سورة ${sheetFor.surah}` }
     : null;
-  const activeAyahMarks = sheetFor ? marksFor(sheetFor.surah, sheetFor.ayah) : [];
+  const activeAyahMarks = sheetFor ? marks.filter(sameTarget) : [];
   const activeErrorMarks = activeAyahMarks.filter((mark) => mark.type === 'error').length;
   const activeAlertMarks = activeAyahMarks.filter((mark) => mark.type === 'alert').length;
 
   const pageFontFamily = page
     ? `"${qcfFamily(page.pageNumber)}", 'Amiri Quran', 'Amiri', serif`
     : 'serif';
+  // الصفحتان المجاورتان تُرسمان بجنب الصفحة، فتظهر الصفحة الثانية وأنت تسحب (مثل المحراب)
+  const nextPage = pages[pageIndex + 1] || null;
+  const prevPage = pages[pageIndex - 1] || null;
+  const renderLines = (pg: Page, live: boolean) => pg.lines.map((line) => {
+              if (line.kind === 'title') {
+                return (
+                  <div key={`title-${line.lineNumber}`} className="mus-sep">
+                    <i className="r" /><b>سورة {line.name}</b><i className="l" />
+                  </div>
+                );
+              }
+              if (line.kind === 'bism') {
+                return (
+                  <div key={`bism-${line.lineNumber}`} className="mus-bism qb" style={{ fontFamily: `"${qcfFamily(1)}", 'Amiri Quran', serif` }}>
+                    {BISM_GLYPHS.map((g) => <span key={g}>{g}</span>)}
+                  </div>
+                );
+              }
+              return (
+                <div key={`line-${line.lineNumber}`} className="msline" data-center={line.center ? '1' : undefined}>
+                  <span className="ms-hl" aria-hidden="true" />
+                  {(line.segments || []).flatMap((seg, si) => {
+                    const words = seg.endMarker && seg.endCode ? [...seg.codes, seg.endCode] : seg.codes;
+                    const label = `سورة ${pg.surahsOnPage.find((s) => s.number === seg.surah)?.name || seg.surah}، الآية ${seg.ayah}`;
+                    return words.map((w, wi) => {
+                      const isNum = wi === words.length - 1 && seg.endMarker;
+                      // كل كلمة لها مفتاح ثابت، ورقم الآية يحدد الآية كاملة
+                      const wk = isNum ? undefined : `${pg.pageNumber}:${line.lineNumber}:${si}:${wi}`;
+                      const ms = live ? marksForWord(seg.surah, seg.ayah, wk) : [];
+                      const hasErr = ms.some((m) => m.type === 'error');
+                      const hasAlt = ms.some((m) => m.type === 'alert');
+                      const selected = live && sheetFor?.surah === seg.surah && sheetFor?.ayah === seg.ayah && (sheetFor.w ? sheetFor.w === wk : true);
+                      const cls = [
+                        'ms-seg',
+                        selected && 'is-selected',
+                        hasErr && hasAlt && 'm-both',
+                        hasErr && !hasAlt && 'm-error',
+                        hasAlt && !hasErr && 'm-alert',
+                        isNum && 'ms-num',
+                        !isNum && wi === 0 && seg.hizbMark && 'ms-hizb'
+                      ].filter(Boolean).join(' ');
+                      const open = () => {
+                        if (Date.now() < suppressAyahTapUntilRef.current) return;
+                        setSheetFor({ surah: seg.surah, ayah: seg.ayah, ...(wk ? { w: wk } : {}) });
+                      };
+                      return (
+                        <span
+                          key={`w-${line.lineNumber}-${si}-${wi}`}
+                          className={cls}
+                          onClick={live ? open : undefined}
+                          role="button"
+                          tabIndex={wi === 0 ? 0 : -1}
+                          aria-label={wi === 0 ? label : undefined}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); }
+                          }}
+                        >
+                          {w}
+                        </span>
+                      );
+                    });
+                  })}
+                </div>
+              );
+            });
 
   return (
     <div className="u-page" style={{ paddingBottom: 40 }}>
       <style dangerouslySetInnerHTML={{ __html: `
         .mushaf-card {
           --mus-paper: #FBF6E9;
-          --mus-ink: #1E2A22;
+          --mus-ink: #111;
           --mus-gold: #A6832B;
           --mus-line: #E0D2A9;
           --mus-band: #0E4437;
@@ -811,7 +929,8 @@ export default function MushafPreviewPage() {
         .mus-text.fitting { opacity: 0; }
         .mus-text.ready { opacity: 1; }
         .mus-text .msline,
-        .mus-text .msline * {
+        .mus-text .msline *,
+        .mus-text .mus-bism.qb span {
           font-family: inherit !important;
         }
         .mus-text .mus-sep {
@@ -839,7 +958,8 @@ export default function MushafPreviewPage() {
         .mus-text.measuring .msline { justify-content: flex-start; }
         .msline > span { display: inline-block; line-height: inherit; }
         .mus-text .mus-bism.qb { display: flex; justify-content: center; gap: .2em; font-size: .95em; padding: 0; line-height: inherit; }
-        .ms-num { color: #6E5236; }
+        /* رقم الآية بدائرة خفيفة مثل المحراب */
+        .ms-num { color: #6E5236; background: radial-gradient(circle closest-side, #F0E4D8 0 74%, transparent 77%) center / 100% 100% no-repeat; }
 
         .ms-seg {
           cursor: pointer;
@@ -858,22 +978,47 @@ export default function MushafPreviewPage() {
         .ms-hl > i.a { background: rgba(183,121,31,.2); box-shadow: inset 0 -2px 0 var(--warn); }
         .ms-hl > i.b { background: linear-gradient(to left, rgba(183,121,31,.2), rgba(192,68,60,.16)); box-shadow: inset 0 -2px 0 var(--bad); }
 
+        /* ترويسة السورة بسيطة: إطار ذهبي رفيع والاسم في الوسط */
         .mus-sep {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin: .5em 0 .35em;
-          font-size: 15px;
-          font-weight: 700;
-          color: var(--mus-gold);
-          white-space: nowrap;
-          justify-content: center;
+          display: flex; align-items: center; justify-content: center; margin: .3em 2px; padding: 0;
+          border: 1px solid color-mix(in srgb, var(--mus-gold) 70%, transparent); border-radius: 8px;
+          background: color-mix(in srgb, var(--mus-gold) 7%, var(--mus-paper));
+          font-size: 16px; font-weight: 800; line-height: 1.2; color: var(--mus-ink); white-space: nowrap;
         }
-        .mus-sep i {
-          flex: 1;
-          height: 1px;
-          background: linear-gradient(to left, transparent, var(--mus-gold), transparent);
+        .mus-sep b { font-weight: 800; }
+        .mus-sep i { display: none; }
+        .mus-text:not(.mus-full *) .mus-sep { height: 2.1em; }
+
+        /* شاشة كاملة: سطر علوي (السورة والصفحة) وسطر سفلي (رجوع، الوقت، العدّاد، حفظ) */
+        .mus-top { display: none; }
+        .mus-full .mus-top {
+          display: flex; flex-shrink: 0; justify-content: space-between; align-items: center;
+          padding: 10px clamp(12px, 3.4vw, 30px) 4px; height: 40px;
+          font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 12.5px; font-weight: 700; color: var(--mus-gold);
         }
+        .mus-full .mus-top span { flex: 1; }
+        .mus-full .mus-top span:last-child { text-align: left; }
+        .mus-full .mus-top b { font-weight: 700; white-space: nowrap; }
+        .mus-bar { display: none; }
+        .mus-full .mus-bar {
+          display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 6px 10px 8px;
+          border-top: 1px solid color-mix(in srgb, var(--mus-gold) 25%, transparent);
+          font-family: 'IBM Plex Sans Arabic', sans-serif;
+        }
+        .mus-bar button { font-family: inherit; cursor: pointer; }
+        .mus-bar .mb-x { width: 38px; height: 38px; border: 0; border-radius: 11px; background: none; color: var(--mus-gold); display: grid; place-items: center; flex-shrink: 0; }
+        .mus-bar .mb-x svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+        .mus-bar .mb-t { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--mus-gold) 35%, transparent); border-radius: 11px; background: none; color: var(--mus-ink); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
+        .mus-bar .mb-t:disabled { opacity: 1; cursor: default; }
+        .mus-bar .mb-t i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3, #94A3B8); }
+        .mus-bar .mb-t.on i { background: var(--bad); }
+        .mus-bar .mb-c { flex: 1; min-width: 0; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--ink3, #64748B); white-space: nowrap; }
+        .mus-bar .mb-c b { font-size: 15px; font-weight: 800; margin: 0 2px 0 3px; }
+        .mus-bar .mb-c b.a { margin-inline-start: 10px; }
+        .mus-bar .mb-c b.e { color: var(--bad); }
+        .mus-bar .mb-c b.a { color: var(--warn); }
+        .mus-bar .mb-s { height: 38px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--mus-gold); color: #fff; font-size: 14px; font-weight: 800; flex-shrink: 0; }
+        .mus-bar .mb-s.ask { background: #1F7A4D; }
 
         .preview-workspace { max-width: 780px; margin-inline: auto; }
         .preview-setup { max-width: 780px; margin-inline: auto; }
@@ -918,6 +1063,14 @@ export default function MushafPreviewPage() {
         .mus-progress b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
         .mus-progress small { display: block; margin-top: 1px; font-size: 10px; opacity: .65; }
         .mus-swipe-zone { touch-action: pan-y; }
+        .mus-stage { position: relative; overflow: hidden; display: flex; flex-direction: column; }
+        .mus-track { position: relative; display: flex; flex: 1; min-height: 0; will-change: transform; }
+        .mus-track > .mus-text { flex: 1; min-width: 0; width: 100%; }
+        .mus-ghost { position: absolute; inset: 0; font-size: var(--fs, 24px); pointer-events: none; }
+        .mus-ghost.next { transform: translateX(-100%); }
+        .mus-ghost.prev { transform: translateX(100%); }
+        .mus-stage[data-turn="1"] .mus-text.fitting { opacity: 1; }
+        .mus-pg { display: block; font-size: 10.5px; font-weight: 700; opacity: .8; line-height: 1.3; font-family: 'IBM Plex Sans Arabic', sans-serif; }
         .mus-session-end { padding: 8px 10px 10px; background: color-mix(in srgb, var(--mus-gold) 5%, var(--mus-paper)); }
         .mus-session-end button {
           width: 100%; min-height: 42px; border: 1px solid color-mix(in srgb, var(--bad) 24%, var(--mus-line));
@@ -975,18 +1128,35 @@ export default function MushafPreviewPage() {
         .mus-full .mus-band-timer { right: 44px; padding: 0; background: none; border: 0; box-shadow: none; }
         .mus-full .mus-band-timer button:disabled { display: none; }
         .mus-full .mus-band-timer time { min-width: 0; color: var(--mus-gold); font-size: 13px; }
-        .mus-full .mus-band-counts { left: 10px; flex-direction: column; align-items: flex-end; gap: 0; }
+        .mus-full .mus-band-counts { left: 64px; flex-direction: column; align-items: flex-end; gap: 0; }
+        .mus-band-save { display: none; }
+        .mus-full .mus-band-save {
+          display: block; position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+          min-width: 52px; height: 30px; padding: 0 10px; border: 0; border-radius: 9px;
+          background: var(--mus-gold); color: #fff; font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 13px; font-weight: 800; cursor: pointer;
+        }
+        .mus-full .mus-band-save.ask { background: #1F7A4D; }
+        .mus-full .mus-session-end { display: none !important; }
+        .mus-full .mus-band { min-height: 38px !important; padding: 2px 100px 0 112px !important; }
+        .mus-full .mus-band-center { flex-direction: row; align-items: baseline; gap: 6px; }
+        .mus-full .mus-band .mus-orn { display: none; }
+        .mus-full .mus-pg { display: inline; font-size: 11px; }
         .mus-full .mus-band-count { padding: 0; border: 0; background: none; font-size: 11px; line-height: 1.35; }
         .mus-full .mus-band-count.error { color: var(--bad); }
         .mus-full .mus-band-count.alert { color: var(--warn); }
+        .mus-full .mus-stage { flex: 1; min-height: 0; }
         .mus-full .mus-text {
-          flex: 1; min-height: 0; overflow: hidden; padding: 4px 14px;
-          display: flex; flex-direction: column; justify-content: space-evenly; line-height: 1.75;
+          flex: 1; min-height: 0; overflow: hidden; padding: 2px clamp(8px, 2.6vw, 28px);
+          display: flex; flex-direction: column; justify-content: center; line-height: var(--lh, 1.75);
         }
+        .mus-full .mus-text > * { height: var(--lh); line-height: var(--lh); min-height: 0; flex-shrink: 0; margin-top: 0; margin-bottom: 0; }
+        .mus-full .mus-text > .mus-sep { height: calc(var(--lh) * .8); margin: calc(var(--lh) * .1) 2px; line-height: 1.3; padding: 0; }
         .mus-full .mus-pagination { flex-shrink: 0; padding: 2px 8px 6px; border-top: 0; background: transparent; }
         .mus-full .mus-page-button { min-height: 40px; border: 0; background: none; color: var(--mus-gold); }
         .mus-full .mus-progress { color: var(--mus-gold); }
-        .mus-full.mus-viewer .mus-session-end { display: none; }
+        .mus-session-end.save { display: flex; gap: 8px; }
+        .mus-session-end.save button { color: #fff; background: var(--mus-gold); border-color: var(--mus-gold); font-size: 14px; }
+        .mus-session-end.save button.ask { background: #1F7A4D; border-color: #1F7A4D; }
         .mus-full .mus-session-end { flex-shrink: 0; padding: 0 10px 8px; background: transparent; }
         @media (min-width: 768px) {
           .preview-sheet { right: auto; left: 50%; width: min(520px, calc(100vw - 32px)); transform: translateX(-50%); }
@@ -1129,143 +1299,137 @@ export default function MushafPreviewPage() {
           onPointerDown={handleSwipeStart}
           onPointerMove={handleSwipeMove}
           onPointerUp={handleSwipeEnd}
-          onPointerCancel={() => { swipeRef.current.moved = false; }}
+          onPointerCancel={() => { if (swipeRef.current.moved) dragTo(0, true); swipeRef.current.moved = false; }}
         >
-          <div className="mus-band">
-            {isReciterPreview && (
-              <button
-                type="button"
-                className="mus-exit"
-                aria-label={viewerMode ? 'العودة للرصد' : 'إنهاء الجلسة'}
-                onClick={() => { if (viewerMode) router.push(recordPath); else setFinishConfirmOpen(true); }}
+          {isReciterPreview ? (
+            /* فوق: السورة والصفحة فقط (مثل المحراب وآية) */
+            <div className="mus-top">
+              <span>سورة {page.primarySurah.name}</span>
+              <b>الحزب {toArabicDigits(hizb)} · {toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</b>
+              <span>صفحة {toArabicDigits(page.pageNumber)}</span>
+            </div>
+          ) : (
+            <div className="mus-band">
+              {isReciterPreview && (
+                <button
+                  type="button"
+                  className="mus-exit"
+                  aria-label={viewerMode ? 'العودة للرصد' : 'إنهاء الجلسة'}
+                  onClick={() => { if (viewerMode) router.push(recordPath); else setFinishConfirmOpen(true); }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                </button>
+              )}
+              <div className={`mus-band-timer ${timerRunning ? 'running' : ''}`} aria-label="مؤقت التسميع">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => { if (!viewerMode) setTimerRunning((running) => !running); }}
+                  disabled={viewerMode}
+                  aria-label={viewerMode ? 'مؤقت الجلسة العادية' : timerRunning ? 'إيقاف مؤقت التسميع مؤقتاً' : 'بدء مؤقت التسميع'}
+                  title={viewerMode ? 'يُدار المؤقت من جلسة الرصد' : timerRunning ? 'إيقاف مؤقت' : 'بدء'}
+                >
+                  {timerRunning ? (
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" /></svg>
+                  )}
+                </button>
+                <time>{formattedTime}</time>
+              </div>
+              <div className="mus-band-center">
+                <div className="mus-band-title">
+                  <span className="mus-orn">۞</span>
+                  <span className="mus-sura">سورة {page.primarySurah.name}</span>
+                  <span className="mus-orn">۞</span>
+                </div>
+                <small className="mus-pg">ص {toArabicDigits(page.pageNumber)} · {toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</small>
+              </div>
+              <div className="mus-band-counts" aria-label="عداد العلامات">
+                <span className="mus-band-count error">{toArabicDigits(errorCount)} خطأ</span>
+                <span className="mus-band-count alert">{toArabicDigits(alertCount)} تنبيه</span>
+              </div>
+              {isReciterPreview && (
+                /* زر الحفظ في الترويسة نفسها حتى تاخذ الصفحة الشاشة كلها مثل المحراب */
+                <button
+                  type="button"
+                  className={`mus-band-save${confirmSave ? ' ask' : ''}`}
+                  onClick={() => {
+                    if (!viewerMode) { setFinishConfirmOpen(true); return; }
+                    if (!confirmSave) { setConfirmSave(true); setTimeout(() => setConfirmSave(false), 3500); return; }
+                    router.push(`${recordPath}?finish=1`);
+                  }}
+                >
+                  {viewerMode ? (confirmSave ? 'تأكيد' : 'حفظ') : 'إنهاء'}
+                </button>
+              )}
+            </div>
+  
+          )}
+          <div className="mus-stage" ref={stageRef}>
+            <div className="mus-track" ref={trackRef}>
+                {prevPage && (
+                  <div className="mus-text mus-ghost prev" aria-hidden="true" style={{ fontFamily: `"${qcfFamily(prevPage.pageNumber)}", 'Amiri Quran', serif` }}>
+                    {renderLines(prevPage, false)}
+                  </div>
+                )}
+              <div
+                className={`mus-text ${fitReady ? 'ready' : 'fitting'}`}
+                ref={mushafTextRef}
+                style={{ fontFamily: pageFontFamily }}
               >
+                {renderLines(page, true)}
+              </div>
+                {nextPage && (
+                  <div className="mus-text mus-ghost next" aria-hidden="true" style={{ fontFamily: `"${qcfFamily(nextPage.pageNumber)}", 'Amiri Quran', serif` }}>
+                    {renderLines(nextPage, false)}
+                  </div>
+                )}
+            </div>
+          </div>
+          {isReciterPreview && (
+            /* تحت: رجوع · الوقت · الأخطاء والتنبيهات · حفظ */
+            <div className="mus-bar">
+              <button type="button" className="mb-x" aria-label={viewerMode ? 'العودة للرصد' : 'إنهاء الجلسة'}
+                onClick={() => { if (viewerMode) router.push(recordPath); else setFinishConfirmOpen(true); }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
               </button>
-            )}
-            <div className={`mus-band-timer ${timerRunning ? 'running' : ''}`} aria-label="مؤقت التسميع">
-              <button
-                type="button"
-                className="primary"
-                onClick={() => { if (!viewerMode) setTimerRunning((running) => !running); }}
-                disabled={viewerMode}
-                aria-label={viewerMode ? 'مؤقت الجلسة العادية' : timerRunning ? 'إيقاف مؤقت التسميع مؤقتاً' : 'بدء مؤقت التسميع'}
-                title={viewerMode ? 'يُدار المؤقت من جلسة الرصد' : timerRunning ? 'إيقاف مؤقت' : 'بدء'}
-              >
-                {timerRunning ? (
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" /></svg>
-                )}
+              <button type="button" className={`mb-t${timerRunning ? ' on' : ''}`} disabled={viewerMode}
+                onClick={() => { if (!viewerMode) setTimerRunning((r) => !r); }} aria-label="مؤقت التسميع">
+                <i />{formattedTime}
               </button>
-              <time>{formattedTime}</time>
+              <span className="mb-c">
+                <b className="e">{toArabicDigits(errorCount)}</b> خطأ
+                <b className="a">{toArabicDigits(alertCount)}</b> تنبيه
+              </span>
+              <button type="button" className={`mb-s${confirmSave ? ' ask' : ''}`}
+                onClick={() => {
+                  if (!viewerMode) { setFinishConfirmOpen(true); return; }
+                  if (!confirmSave) { setConfirmSave(true); setTimeout(() => setConfirmSave(false), 3500); return; }
+                  router.push(`${recordPath}?finish=1`);
+                }}>
+                {viewerMode ? (confirmSave ? 'تأكيد الحفظ' : 'حفظ الحزب') : 'إنهاء'}
+              </button>
             </div>
-            <div className="mus-band-center">
-              <div className="mus-band-title">
-                <span className="mus-orn">۞</span>
-                <span className="mus-sura">سورة {page.primarySurah.name}</span>
-                <span className="mus-orn">۞</span>
-              </div>
-            </div>
-            <div className="mus-band-counts" aria-label="عداد العلامات">
-              <span className="mus-band-count error">{toArabicDigits(errorCount)} خطأ</span>
-              <span className="mus-band-count alert">{toArabicDigits(alertCount)} تنبيه</span>
-            </div>
-          </div>
-
-          <div
-            className={`mus-text ${fitReady ? 'ready' : 'fitting'}`}
-            ref={mushafTextRef}
-            style={{ fontFamily: pageFontFamily }}
-          >
-            {page.lines.map((line) => {
-              if (line.kind === 'title') {
-                return (
-                  <div key={`title-${line.lineNumber}`} className="mus-sep">
-                    <i /> سورة {line.name} <i />
-                  </div>
-                );
-              }
-              if (line.kind === 'bism') {
-                return (
-                  <div key={`bism-${line.lineNumber}`} className="mus-bism qb" style={{ fontFamily: `"${qcfFamily(1)}", 'Amiri Quran', serif` }}>
-                    {BISM_GLYPHS.map((g) => <span key={g}>{g}</span>)}
-                  </div>
-                );
-              }
-              return (
-                <div key={`line-${line.lineNumber}`} className="msline" data-center={line.center ? '1' : undefined}>
-                  <span className="ms-hl" aria-hidden="true" />
-                  {(line.segments || []).flatMap((seg, si) => {
-                    const ms = marksFor(seg.surah, seg.ayah);
-                    const hasErr = ms.some((m) => m.type === 'error');
-                    const hasAlt = ms.some((m) => m.type === 'alert');
-                    const cls = [
-                      'ms-seg',
-                      sheetFor?.surah === seg.surah && sheetFor?.ayah === seg.ayah && 'is-selected',
-                      hasErr && hasAlt && 'm-both',
-                      hasErr && !hasAlt && 'm-error',
-                      hasAlt && !hasErr && 'm-alert'
-                    ].filter(Boolean).join(' ');
-                    const words = seg.endMarker && seg.endCode ? [...seg.codes, seg.endCode] : seg.codes;
-                    const label = `سورة ${page.surahsOnPage.find((s) => s.number === seg.surah)?.name || seg.surah}، الآية ${seg.ayah}`;
-                    const open = () => {
-                      if (Date.now() < suppressAyahTapUntilRef.current) return;
-                      setSheetFor({ surah: seg.surah, ayah: seg.ayah });
-                    };
-                    return words.map((w, wi) => (
-                      <span
-                        key={`w-${line.lineNumber}-${si}-${wi}`}
-                        className={wi === words.length - 1 && seg.endMarker ? `${cls} ms-num` : wi === 0 && seg.hizbMark ? `${cls} ms-hizb` : cls}
-                        onClick={open}
-                        role="button"
-                        tabIndex={wi === 0 ? 0 : -1}
-                        aria-label={wi === 0 ? label : undefined}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            setSheetFor({ surah: seg.surah, ayah: seg.ayah });
-                          }
-                        }}
-                      >
-                        {w}
-                      </span>
-                    ));
-                  })}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mus-pagination">
-            <button
-              className="mus-page-button"
-              onClick={() => changePage('previous')}
-              disabled={!canPrev}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-              السابقة
-            </button>
-            <div className="mus-progress" aria-label={`الصفحة ${pageIndex + 1} من ${pages.length || 1}`}>
-              <b>{toArabicDigits(pageIndex + 1)} / {toArabicDigits(pages.length || 1)}</b>
-              <small>صفحة {toArabicDigits(page.pageNumber)}</small>
-            </div>
-            <button
-              className="mus-page-button"
-              onClick={() => changePage('next')}
-              disabled={!canNext}
-            >
-              التالية
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-            </button>
-          </div>
+          )}
           {isReciterPreview && !viewerMode && (
             <div className="mus-session-end">
               <button type="button" onClick={() => setFinishConfirmOpen(true)}>إنهاء الجلسة</button>
             </div>
           )}
           {viewerMode && (
-            <div className="mus-session-end">
-              <button type="button" onClick={() => router.push(recordPath)}>العودة للرصد</button>
+            <div className="mus-session-end save">
+              {/* حفظ الحزب من المصحف مباشرة: ضغطة ثم تأكيد، ويرجع للرصد ويحفظ ويعرض النتيجة */}
+              <button
+                type="button"
+                className={confirmSave ? 'ask' : ''}
+                onClick={() => {
+                  if (!confirmSave) { setConfirmSave(true); setTimeout(() => setConfirmSave(false), 3500); return; }
+                  router.push(`${recordPath}?finish=1`);
+                }}
+              >
+                {confirmSave ? 'اضغط للتأكيد · حفظ الحزب' : 'حفظ الحزب'}
+              </button>
             </div>
           )}
         </div>
@@ -1277,7 +1441,7 @@ export default function MushafPreviewPage() {
           <section className="preview-sheet" role="dialog" aria-modal="true" aria-labelledby="mark-sheet-title">
             <div className="grab" />
             <div className="mark-sheet-head">
-              <h3 id="mark-sheet-title">سورة {sheetMeta?.surahName} · الآية {toArabicDigits(sheetFor.ayah)}</h3>
+              <h3 id="mark-sheet-title">{sheetFor.w ? 'كلمة من ' : ''}سورة {sheetMeta?.surahName} · الآية {toArabicDigits(sheetFor.ayah)}</h3>
               <p>
                 صفحة {toArabicDigits(page?.pageNumber || 0)}
                 {activeAyahMarks.length > 0 && (
@@ -1303,7 +1467,7 @@ export default function MushafPreviewPage() {
                 <button className="u-btn mark-delete-alert" onClick={() => removeLastMarkOfType('alert')}>حذف التنبيه</button>
               )}
               {activeAyahMarks.length > 1 && (
-                <button className="u-btn u-btn-g" onClick={clearAyahMarks}>مسح كل علامات الآية</button>
+                <button className="u-btn u-btn-g" onClick={clearAyahMarks}>{sheetFor.w ? 'مسح علامات الكلمة' : 'مسح كل علامات الآية'}</button>
               )}
               <button className="u-btn u-btn-g" onClick={() => setSheetFor(null)}>إلغاء</button>
             </div>

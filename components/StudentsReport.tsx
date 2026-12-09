@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PageLoading from '@/components/PageLoading';
+import { useRouter } from 'next/navigation';
 import { withViewTransition } from '@/lib/viewTransition';
 
 type Student = {
@@ -46,7 +47,37 @@ function pctColor(p: number): string {
 // آخر بيانات محمّلة: إذا رجعت للصفحة تظهر فورًا وتتحدث بالخلفية
 const reportCache = new Map<string, Combined[]>();
 
-export default function StudentsReport({ committeeId, title, backHref, onClose }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void } = {}) {
+// اسم مشرف اللجنة بجنب العنوان: ضغطة عليه وتعدّله (حتى لو فاضي)
+function SupName({ id, committeeId, name }: { id: number; committeeId: number; name: string }) {
+  const router = useRouter();
+  const [val, setVal] = useState(name);
+  const [edit, setEdit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const save = async (v: string) => {
+    setEdit(false);
+    const t = v.trim();
+    if (t === name.trim()) return;
+    setBusy(true);
+    // له حساب مشرف: نعدّل اسمه هناك، وإلا ينحفظ الاسم على اللجنة نفسها
+    const r = await fetch(id ? `/api/supervisors/${id}` : `/api/committees/${committeeId}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(id ? { displayName: t } : { supervisorName: t }) }).catch(() => null);
+    setBusy(false);
+    if (r?.ok) router.refresh(); else { setVal(name); alert('تعذّر حفظ الاسم'); }
+  };
+  if (edit) return (
+    <input autoFocus className="u-input" defaultValue={val} placeholder="اسم المشرف" style={{ height: 34, fontSize: 14, maxWidth: 170 }}
+      onBlur={(e) => { setVal(e.target.value); save(e.target.value); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEdit(false); }} />
+  );
+  return (
+    <button type="button" onClick={() => setEdit(true)} disabled={busy}
+      style={{ border: 0, background: 'none', padding: '4px 0', font: 'inherit', fontSize: 14, fontWeight: 700, color: val ? 'var(--ink2)' : 'var(--ink3)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      {busy ? 'جاري الحفظ…' : (val || 'اكتب اسم المشرف')}
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+    </button>
+  );
+}
+
+export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; committeeId: number; name: string } } = {}) {
   const cacheKey = String(committeeId ?? 'own');
   const cached = reportCache.get(cacheKey) ?? null;
   const [students, setStudents] = useState<Combined[]>(cached ?? []);
@@ -282,7 +313,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose }
       {(title || backHref) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           {backHref && <a href={backHref} className="u-icon-btn" aria-label="رجوع" style={{ textDecoration: 'none' }}>→</a>}
-          {title && <h1 style={{ margin: 0, flex: 1, fontSize: 19, fontWeight: 800, color: 'var(--ink)' }}>{title}</h1>}
+          {title && <h1 style={{ margin: 0, flex: supervisor ? '0 1 auto' : 1, fontSize: 19, fontWeight: 800, color: 'var(--ink)' }}>{title}</h1>}
+          {supervisor && <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ color: 'var(--ink3)' }}>·</span><SupName id={supervisor.id} committeeId={supervisor.committeeId} name={supervisor.name} /></span>}
           {onClose && <button type="button" onClick={onClose} className="u-icon-btn" aria-label="إغلاق" style={{ fontSize: 18 }}>✕</button>}
         </div>
       )}

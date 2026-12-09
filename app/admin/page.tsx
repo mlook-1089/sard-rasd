@@ -6,6 +6,7 @@ import { getActiveProgramId } from '@/lib/activeProgram';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import Link from 'next/link';
 import CommitteeReportButton from '@/components/CommitteeReportButton';
+import Collapse from '@/components/Collapse';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +36,7 @@ async function kpis() {
 async function committeeStats() {
   const programId = await getActiveProgramId();
   const [coms, sts, hz, passed, present, sups] = await Promise.all([
-    db.select({ id: committees.id, name: committees.name }).from(committees).orderBy(asc(committees.id)),
+    db.select({ id: committees.id, name: committees.name, supName: committees.supervisorName }).from(committees).orderBy(asc(committees.id)),
     db.select({ id: students.id, cid: students.committeeId }).from(students),
     db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs),
     db.select({ sid: sessions.studentId, h: sessions.hizbNumber }).from(sessions)
@@ -44,17 +45,18 @@ async function committeeStats() {
       ? db.select({ sid: attendance.studentId }).from(attendance)
           .where(and(eq(attendance.programId, programId), eq(attendance.status, 'present')))
       : Promise.resolve([] as { sid: number }[]),
-    db.select({ cid: supervisors.committeeId, dn: supervisors.displayName, un: supervisors.username }).from(supervisors).orderBy(asc(supervisors.id))
+    db.select({ id: supervisors.id, cid: supervisors.committeeId, dn: supervisors.displayName, un: supervisors.username }).from(supervisors).orderBy(asc(supervisors.id))
   ]);
   const supOf = new Map<number, string>();
-  for (const x of sups) if (x.cid != null && !supOf.has(x.cid)) supOf.set(x.cid, (x.dn || '').trim());
+  const supIdOf = new Map<number, number>();
+  for (const x of sups) if (x.cid != null && !supOf.has(x.cid)) { supOf.set(x.cid, (x.dn || '').trim()); supIdOf.set(x.cid, x.id); }
   const comOf = new Map<number, number | null>(sts.map((x) => [x.id, x.cid]));
   const need = new Map<number, Set<number>>();
   for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
   const got = new Map<number, Set<number>>();
   for (const r of passed) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
   const presentSet = new Set(present.map((r) => r.sid));
-  const rows = coms.map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || '', students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
+  const rows = coms.map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
   const byId = new Map(rows.map((r) => [r.id, r]));
   for (const st of sts) {
     const row = st.cid != null ? byId.get(st.cid) : undefined;
@@ -118,16 +120,19 @@ export default async function AdminHome() {
         .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
         .ah-c { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-c table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-        .ah-c th { padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
-        .ah-c td { padding: 7px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+        .ah-c th { border-top: 0; padding: 9px 4px 8px; font-size: 11px; font-weight: 700; color: #fff; background: var(--brand); text-align: center; }
+        .ah-c td { padding: 6px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
         .ah-c th:first-child, .ah-c td:first-child { text-align: start; padding-inline-start: 14px; }
         .ah-c tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--brand) 3%, var(--card)); }
-        .ah-c tfoot td { background: color-mix(in srgb, var(--brand) 7%, var(--card)); border-top: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line)); }
+        /* صف الإجمالي مميّز */
+        .ah-c tfoot td { background: var(--brand); color: #fff; border-top: 0; padding-top: 9px; padding-bottom: 9px; }
+        .ah-c tfoot td small { color: rgba(255,255,255,.7); }
+        .ah-c tfoot td .p { box-shadow: 0 0 0 1px rgba(255,255,255,.55); }
         .ah-c tbody tr { position: relative; cursor: pointer; }
-        .ah-c .ah-cl { color: inherit; border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+        .ah-c .ah-cl { display: block; color: inherit; border: 0; background: none; padding: 0; font: inherit; line-height: 1.25; text-align: start; cursor: pointer; }
         .ah-c .ah-cl::after { content: ""; position: absolute; inset: 0; }
         .ah-c tbody tr:active td { background: color-mix(in srgb, var(--brand) 9%, var(--card)); }
-        .ah-c .ah-cl i { display: block; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--ink3); line-height: 1.2; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+        .ah-c .ah-cl i { display: block; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--ink3); line-height: 1.15; margin-top: 1px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
         .ah-c td small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
         .ah-c td .p { display: inline-block; vertical-align: 2px; margin-right: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; line-height: 1.5; color: #fff; direction: ltr; }
       ` }} />
@@ -157,6 +162,7 @@ export default async function AdminHome() {
 
       {cs.length > 0 && (
         <section className="ah-c">
+          <Collapse id="committees" title="إحصائيات اللجان">
           <table>
             <thead>
               <tr><th>اللجنة</th><th>الحاضرون</th><th>أتمّوا</th><th>الأحزاب</th></tr>
@@ -164,7 +170,7 @@ export default async function AdminHome() {
             <tbody>
               {cs.map((c) => (
                 <tr key={c.id}>
-                  <td><CommitteeReportButton id={c.id} name={c.name} label={c.short} sub={c.sup} /></td>
+                  <td><CommitteeReportButton id={c.id} name={c.name} label={c.short} sub={c.sup} supId={c.supId} /></td>
                   <td><bdi dir="rtl">{c.present}<small>{"‏"}/{c.students}</small></bdi><span className="p" style={{ background: 'var(--brand)' }}>{pctOf(c.present, c.students)}%</span></td>
                   <td><bdi dir="rtl">{c.done}<small>{"‏"}/{c.withHizbs}</small></bdi><span className="p" style={{ background: '#1F7A4D' }}>{pctOf(c.done, c.withHizbs)}%</span></td>
                   <td><bdi dir="rtl">{c.passed}<small>{"‏"}/{c.assigned}</small></bdi><span className="p" style={{ background: '#8A6A12' }}>{c.pct}%</span></td>
@@ -185,6 +191,7 @@ export default async function AdminHome() {
               })()}
             </tfoot>
           </table>
+          </Collapse>
         </section>
       )}
 

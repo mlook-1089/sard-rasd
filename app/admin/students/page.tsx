@@ -91,8 +91,9 @@ export default function StudentsPage() {
   const [levelFilter, setLevelFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
-  const [sortKey, setSortKey] = useState<SortKey | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  // الافتراضي: الأكثر أحزابًا فوق
+  const [sortKey, setSortKey] = useState<SortKey | null>('hizbs');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const [editing, setEditing] = useState<Row | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
@@ -157,7 +158,7 @@ export default function StudentsPage() {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir('asc');
+      setSortDir(key === 'hizbs' ? 'desc' : 'asc');
     }
   }
 
@@ -304,6 +305,9 @@ export default function StudentsPage() {
           <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16l-6 8v5l-4 2v-7L4 5z" /></svg>
           {(circleFilter || committeeFilter || statusFilter || levelFilter) && !showFilters && <i />}
         </button>
+        <a className="sx-f" href="/api/reports/students?sort=hizbs" aria-label="تصدير القائمة Excel" title="تصدير القائمة Excel">
+          <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" /></svg>
+        </a>
       </div>
 
       {showFilters && (
@@ -431,13 +435,21 @@ export default function StudentsPage() {
             .st-rows { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
             .st-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); cursor: pointer; -webkit-tap-highlight-color: transparent; }
             .st-row:first-of-type { border-top: 0; }
+            .st-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--brand); color: #fff; font-size: 12.5px; font-weight: 800; }
+            .st-head button { background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+            .st-head button.on { color: #F3D98B; }
+            .st-head .h-n { flex: 1; min-width: 0; text-align: start; }
+            .st-head .h-c { width: 52px; flex-shrink: 0; justify-content: center; }
+            .st-head .h-sp { width: 17px; flex-shrink: 0; }
+            .st-head .h-end { width: 67px; flex-shrink: 0; }
             .st-row:active { background: color-mix(in srgb, var(--brand) 6%, var(--card)); }
             .st-row.sel { background: color-mix(in srgb, var(--brand) 8%, var(--card)); }
             .st-row input { flex-shrink: 0; width: 17px; height: 17px; }
             .st-row .tx { flex: 1; min-width: 0; }
             .st-row .nm { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .st-row .mt { margin-top: 1px; font-size: 11.5px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-            .st-row .ct { min-width: 38px; text-align: center; line-height: 1.1; }
+            .st-row .ct { width: 52px; flex-shrink: 0; text-align: center; line-height: 1.1; }
+            .st-row .wa-sp { width: 32px; flex-shrink: 0; }
             .st-row .ct b { display: block; font-size: 15px; font-weight: 800; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
             .st-row .ct b.z { color: var(--ink3); }
             .st-row .ct small { font-size: 9px; color: var(--ink3); font-weight: 600; }
@@ -445,6 +457,19 @@ export default function StudentsPage() {
             .st-row .wa:active { background: rgba(31,168,85,.12); }
             .st-row .go { flex-shrink: 0; color: var(--line2, #CBD5E1); }
           ` }} />
+          {/* صف العناوين: اضغط العنوان للترتيب به، ومرة ثانية يعكس */}
+          <div className="st-head">
+            <span className="h-sp" />
+            <span className="h-n">
+              <button type="button" className={sortKey === 'name' ? 'on' : ''} onClick={() => toggleSort('name')}>الاسم{sortKey === 'name' ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+              <span style={{ opacity: .5, margin: '0 6px' }}>·</span>
+              <button type="button" className={sortKey === 'circleName' ? 'on' : ''} onClick={() => toggleSort('circleName')}>الحلقة{sortKey === 'circleName' ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+              <span style={{ opacity: .5, margin: '0 6px' }}>·</span>
+              <button type="button" className={sortKey === 'committeeName' ? 'on' : ''} onClick={() => toggleSort('committeeName')}>اللجنة{sortKey === 'committeeName' ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+            </span>
+            <button type="button" className={`h-c${sortKey === 'hizbs' ? ' on' : ''}`} onClick={() => toggleSort('hizbs')}>الأحزاب{sortKey === 'hizbs' ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+            <span className="h-end" />
+          </div>
           {filteredAndSorted.map((r) => {
             const pill = STATUS_PILL[r.status] || { label: r.status, variant: 'mute' };
             const hizbCount = Array.isArray(r.hizbs) ? r.hizbs.length : (r.hizbsCount ?? 0);
@@ -471,6 +496,7 @@ export default function StudentsPage() {
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
                   </a>
                 )}
+                {!hasPhone && <span className="wa-sp" />}
                 <svg className="go" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
               </div>
             );
@@ -479,7 +505,7 @@ export default function StudentsPage() {
       ) : (
         <div className="u-card" style={{ overflowX: 'auto' }}>
           <table className="w-full text-sm">
-            <thead>
+            <thead style={{ background: 'var(--brand)', color: '#fff' }}>
               <tr className="text-right">
                 <th className="py-2 px-2" style={{ width: 36 }}>
                   <input

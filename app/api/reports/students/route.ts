@@ -94,6 +94,11 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  // قائمة الطلاب عند المدير تُصدَّر بترتيبها: الأكثر أحزابًا فوق
+  if (req.nextUrl.searchParams.get('sort') === 'hizbs') {
+    out.sort((a, b) => (b.target - a.target) || (b.memorized - a.memorized) || a.name.localeCompare(b.name, 'ar'));
+  }
+
   if (req.nextUrl.searchParams.get('format') === 'json') {
     const whatsappTemplate = setRows[0]?.whatsappTemplate || DEFAULT_WA_TEMPLATE;
     return NextResponse.json({ rows: out, whatsappTemplate });

@@ -26,6 +26,23 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
   // When each student was marked (for arrival order and the time label).
   const [times, setTimes] = useState<Record<number, number>>(() => attCache?.times ?? {});
   const [ask, setAsk] = useState<{ id: number; name: string; status: Status } | null>(null);
+  // تعديل وقت الحضور بالضغط عليه
+  const [editT, setEditT] = useState<{ id: number; name: string; hm: string } | null>(null);
+  async function saveTime(id: number, hm: string) {
+    const base = times[id] || Date.now();
+    const day = new Date(base).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
+    const at = new Date(`${day}T${hm}:00+03:00`);
+    if (isNaN(at.getTime())) return;
+    const prev = times[id];
+    setTimes((p) => ({ ...p, [id]: at.getTime() }));
+    const res = await fetch('/api/attendance', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ studentId: id, at: at.toISOString() }) }).catch(() => null);
+    if (!res || !res.ok) {
+      setTimes((p) => ({ ...p, [id]: prev }));
+      const d = res ? await res.json().catch(() => ({})) : {};
+      setErrorMsg((d as any).error || 'فشل تعديل الوقت');
+      setTimeout(() => setErrorMsg(null), 4000);
+    }
+  }
   // The list reorders a beat after a tap, so the row first lights up, then glides to its place.
   const [orderStatuses, setOrderStatuses] = useState<Record<number, Status>>(() => attCache?.statuses ?? {});
   useEffect(() => { const t = setTimeout(() => setOrderStatuses(statuses), 420); return () => clearTimeout(t); }, [statuses]);
@@ -215,6 +232,9 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
         .at-no.late { background: #B45309; }
         .at-seg button.l { background: #B45309; color: #fff; }
         .at-seg { display: flex; gap: 4px; flex-shrink: 0; }
+        .at-row .n small.at-t { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; padding: 1px 0; }
+        .at-row .n small.at-t svg { opacity: .55; }
+        .at-box input[type=time] { width: 100%; height: 48px; box-sizing: border-box; font-size: 20px; font-weight: 800; text-align: center; margin-bottom: 14px; }
         .at-seg button { height: 36px; min-width: 52px; padding: 0 10px; border-radius: 10px; border: 0; background: var(--card2); color: var(--ink2); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; transition: background .2s, color .2s; }
         .at-seg button.p { background: var(--ok); color: #fff; }
         .at-seg button.a { background: var(--bad); color: #fff; }
@@ -263,7 +283,7 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
                 {st === 'present' && <span className={`at-no${isLate(times[s.id]) ? ' late' : ''}`}>{arrival.get(s.id)}</span>}
                 <div className="n">
                   {s.name}
-                  {st === 'present' && <small className={isLate(times[s.id]) ? 'late' : ''}>{isLate(times[s.id]) ? 'متأخر · ' : ''}{hhmm(times[s.id])}</small>}
+                  {st === 'present' && <small className={isLate(times[s.id]) ? 'late at-t' : 'at-t'} role="button" title="تعديل الوقت" onClick={() => setEditT({ id: s.id, name: s.name, hm: riyadhHM(times[s.id] || Date.now()) })}>{isLate(times[s.id]) ? 'متأخر · ' : ''}{hhmm(times[s.id])}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" /></svg></small>}
                   {st === 'absent' && <small style={{ color: 'var(--bad)' }}>غائب · {hhmm(times[s.id])}</small>}
                 </div>
                 <div className="at-seg">
@@ -273,6 +293,18 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
               </div>
             );
           })}
+        </div>
+      )}
+      {editT && (
+        <div className="at-ov" role="dialog" aria-modal="true" onClick={() => setEditT(null)}>
+          <div className="at-box" onClick={(e) => e.stopPropagation()}>
+            <p>وقت حضور<br /><b>{editT.name}</b></p>
+            <input type="time" className="u-input" value={editT.hm} onChange={(e) => setEditT({ ...editT, hm: e.target.value })} />
+            <div className="at-acts">
+              <button type="button" className="u-btn u-btn-p" disabled={!editT.hm} onClick={() => { saveTime(editT.id, editT.hm); setEditT(null); }}>حفظ</button>
+              <button type="button" className="u-btn u-btn-g" onClick={() => setEditT(null)}>تراجع</button>
+            </div>
+          </div>
         </div>
       )}
       {ask && (

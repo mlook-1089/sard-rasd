@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import StudentsReport from '@/components/StudentsReport';
 
-export default function CommitteeReportButton({ id, name, label, sub }: { id: number; name: string; label?: string; sub?: string }) {
+export default function CommitteeReportButton({ id, name, label, sub, supId }: { id: number; name: string; label?: string; sub?: string; supId?: number }) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const close = () => { if (closing) return; setClosing(true); setTimeout(() => { setOpen(false); setClosing(false); }, 240); };
@@ -35,7 +35,7 @@ export default function CommitteeReportButton({ id, name, label, sub }: { id: nu
             @keyframes srUp { from { transform: translateY(40px); opacity: .4; } }
           ` }} />
           <div className="sr-modal-body">
-            <StudentsReport committeeId={id} title={name} onClose={close} />
+            <StudentsReport committeeId={id} title={name} onClose={close} supervisor={{ id: supId || 0, committeeId: id, name: sub || '' }} />
           </div>
         </div>,
         document.body
