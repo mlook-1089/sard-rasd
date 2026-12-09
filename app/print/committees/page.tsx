@@ -14,7 +14,13 @@ export default async function CommitteeSheetsPage() {
   if (!s || s.role !== 'admin') redirect('/');
 
   const committeeRows = await db.execute(sql`
-    SELECT id, name FROM committees ORDER BY id
+    SELECT c.id, c.name,
+           COALESCE(
+             NULLIF(TRIM(c.supervisor_name), ''),
+             (SELECT string_agg(NULLIF(TRIM(s.display_name), ''), ' و ' ORDER BY s.id)
+                FROM supervisors s WHERE s.committee_id = c.id)
+           ) AS supervisor
+    FROM committees c ORDER BY c.id
   `);
   const studentRows = await db.execute(sql`
     SELECT s.id, s.name, s.committee_id, COALESCE(c.name, '') AS circle,
@@ -31,9 +37,10 @@ export default async function CommitteeSheetsPage() {
     byCommittee.set(r.committee_id, list);
   }
 
-  const sheets: SheetData[] = (committeeRows.rows as Array<{ id: number; name: string }>).map((c) => ({
+  const sheets: SheetData[] = (committeeRows.rows as Array<{ id: number; name: string; supervisor: string | null }>).map((c) => ({
     id: c.id,
     name: c.name,
+    supervisor: c.supervisor ?? '',
     rows: byCommittee.get(c.id) ?? []
   }));
 

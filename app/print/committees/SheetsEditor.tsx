@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 export type SheetData = {
   id: number;
   name: string;
+  supervisor?: string;
   rows: Array<{ id: number; name: string; circle: string; hizbs: number }>;
 };
 
@@ -29,6 +30,7 @@ type Style = {
   showAtt: boolean;
   showIdx: boolean;
   zebra: boolean;
+  autoFit: boolean;
   zoom: number;
 };
 
@@ -48,6 +50,7 @@ const DEFAULT_STYLE: Style = {
   showAtt: true,
   showIdx: false,
   zebra: false,
+  autoFit: true,
   zoom: 1
 };
 
@@ -65,7 +68,10 @@ const PAPER = {
 } as const;
 const MARGIN_MM = 12.7;
 
-const DRAFT_KEY = 'sard-committee-sheets-draft-v1';
+const DRAFT_KEY = 'sard-committee-sheets-draft-v2';
+const HIJRI_YEAR = '١٤٤٨ هـ';
+// Smallest auto-fit scale: table text ≈ 72% of the chosen size (10pt → ~7.2pt).
+const FIT_MIN = 0.5;
 const STYLE_KEY = 'sard-committee-sheets-style-v1';
 
 function esc(s: string) {
@@ -79,7 +85,7 @@ function fmtAmount(hizbs: number, unit: Unit) {
 }
 
 function signature(sheets: SheetData[]) {
-  const s = JSON.stringify(sheets.map((c) => [c.id, c.name, c.rows.map((r) => [r.id, r.hizbs]).sort()]));
+  const s = JSON.stringify(sheets.map((c) => [c.id, c.name, c.supervisor || '', c.rows.map((r) => [r.id, r.hizbs]).sort()]));
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return String(h);
@@ -109,7 +115,10 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
   </div>
   <div class="sheet-head" contenteditable="false">
     <img class="logo logo-r" src="/print/logo-right.png" alt="" />
-    <img class="title-img" src="/print/sard-title.png" alt="برنامج السرد" />
+    <div class="title-wrap">
+      <div class="title-crop"><img class="title-img" src="/print/sard-title.png" alt="برنامج السرد" /></div>
+      <div class="title-year"><i></i><span contenteditable="true">${HIJRI_YEAR}</span><i></i></div>
+    </div>
     <img class="logo logo-l" src="/print/logo-left.png" alt="" />
   </div>
   <div class="sheet-title">
@@ -121,6 +130,10 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
     <thead><tr><th class="c-idx">م</th><th class="c-att">التحضير</th><th class="c-name">اسم الطالب</th><th class="c-circle">الحلقة</th><th class="c-amt">عدد ${unitWord}</th></tr></thead>
     <tbody>${body}</tbody>
   </table>
+  <div class="sheet-foot">
+    <span class="sf-label" contenteditable="false">مشرف اللجنة:</span>
+    <span class="sf-name">${c.supervisor ? esc(c.supervisor) : ''}</span>
+  </div>
 </section>`;
   }).join('');
 }
@@ -134,7 +147,7 @@ function toNumber(s: string) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function refreshStats(root: HTMLElement, pageHeightPx: number) {
+function refreshStats(root: HTMLElement, pageHeightPx: number, autoFit: boolean) {
   root.querySelectorAll<HTMLElement>('.sheet').forEach((sheet) => {
     const trs = Array.from(sheet.querySelectorAll<HTMLTableRowElement>('tbody tr'));
     let count = 0;
@@ -150,10 +163,51 @@ function refreshStats(root: HTMLElement, pageHeightPx: number) {
     if (c && c.textContent !== String(count)) c.textContent = String(count);
     const sumTxt = Number.isInteger(sum) ? String(sum) : sum.toFixed(1);
     if (s && s.textContent !== sumTxt) s.textContent = sumTxt;
+    const tools = sheet.querySelector<HTMLElement>('.sheet-tools');
+    // The sheet has a page-tall min-height, so measure its real content instead of scrollHeight.
+    const table = sheet.querySelector<HTMLElement>('.sheet-table');
+    const foot = sheet.querySelector<HTMLElement>('.sheet-foot');
+    const padBottom = parseFloat(getComputedStyle(sheet).paddingBottom) || 0;
+    const usable = pageHeightPx - 11;
+    const need = () => {
+      const end = table ? table.offsetTop + table.offsetHeight : sheet.scrollHeight;
+      return end - (tools?.offsetHeight || 0) + (foot?.offsetHeight || 0) + padBottom;
+    };
+    // Room on `p` printed pages: every page break repeats the header row and may
+    // push one whole row down, so subtract that for each extra page.
+    const capacity = (p: number) => {
+      const th = sheet.querySelector<HTMLElement>('thead')?.offsetHeight || 0;
+      const tr = sheet.querySelector<HTMLElement>('tbody tr')?.offsetHeight || 0;
+      // need() includes the top+bottom page margin once; each extra page brings its own margins.
+      return p * (usable - 2 * padBottom) + 2 * padBottom - (p - 1) * (th + tr + 6);
+    };
+    let pages = 1;
+    // Fit-to-page: shrink this sheet step by step until it fits on one page. If even
+    // the smallest size doesn't fit, use the fewest pages at the largest size that fits.
+    if (autoFit) {
+      sheet.style.setProperty('--fit', '1');
+      for (pages = 1; pages <= 12; pages++) {
+        let f = 1;
+        sheet.style.setProperty('--fit', '1');
+        while (f > FIT_MIN && need() > capacity(pages)) {
+          f = Math.round((f - 0.02) * 100) / 100;
+          sheet.style.setProperty('--fit', String(f));
+        }
+        if (need() <= capacity(pages)) {
+          if (f === 1) sheet.style.removeProperty('--fit');
+          break;
+        }
+      }
+      if (pages > 12) { pages = Math.ceil(need() / usable); sheet.style.removeProperty('--fit'); }
+    } else {
+      sheet.style.removeProperty('--fit');
+      for (pages = 1; pages < 50 && need() > capacity(pages); pages++);
+    }
     const over = sheet.querySelector<HTMLElement>('.st-over');
     if (over) {
-      const tools = sheet.querySelector<HTMLElement>('.sheet-tools');
-      over.hidden = sheet.scrollHeight - (tools?.offsetHeight || 0) <= pageHeightPx + 2;
+      over.hidden = pages <= 1;
+      const txt = pages === 2 ? 'ستُطبع على صفحتين' : `ستُطبع على ${pages} صفحات`;
+      if (!over.hidden && over.textContent !== txt) over.textContent = txt;
     }
   });
 }
@@ -178,8 +232,8 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
   const pageHeightPx = (paper.h * 96) / 25.4;
 
   const refresh = useCallback(() => {
-    if (docRef.current) refreshStats(docRef.current, pageHeightPx);
-  }, [pageHeightPx]);
+    if (docRef.current) refreshStats(docRef.current, pageHeightPx, style.autoFit);
+  }, [pageHeightPx, style.autoFit]);
 
   const persist = useCallback(() => {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
@@ -541,6 +595,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
               <Toggle label="عمود التحضير" on={style.showAtt} onChange={(v) => set('showAtt', v)} />
               <Toggle label="عمود الترقيم (م)" on={style.showIdx} onChange={(v) => set('showIdx', v)} />
               <Toggle label="تظليل الصفوف بالتناوب" on={style.zebra} onChange={(v) => set('zebra', v)} />
+              <Toggle label="ضغط كل لجنة لتكفي صفحة واحدة" on={style.autoFit} onChange={(v) => set('autoFit', v)} />
             </section>
 
             <section>
@@ -705,28 +760,38 @@ body { margin: 0; }
 .sheet-tools button.danger:hover { border-color: #B23A3A; color: #B23A3A; }
 
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 4mm; padding-top: var(--pm); height: auto; }
-.sheet-head .logo-r { width: 42mm; height: auto; }
-.sheet-head .title-img { width: 74mm; height: auto; }
-.sheet-head .logo-l { width: 52mm; height: auto; margin-inline-end: -4mm; }
+.sheet-head .logo-r { width: calc(42mm * (0.6 + 0.4 * var(--fit, 1))); height: auto; }
+.sheet-head .title-wrap { width: calc(74mm * (0.6 + 0.4 * var(--fit, 1))); display: flex; flex-direction: column; align-items: center; }
+.sheet-head .title-crop { width: 100%; aspect-ratio: 2641 / 618; overflow: hidden; }
+.sheet-head .title-img { width: 100%; height: auto; display: block; }
+.sheet-head .title-year { display: flex; align-items: center; gap: 3.2mm; margin-top: -1mm; color: #062A4A; font: 700 11pt/1 'Cairo', var(--body-font); }
+.sheet-head .title-year i { display: block; width: 11mm; border-top: 0.35mm solid #062A4A; }
+.sheet-head .title-year span { outline: none; min-width: 6mm; text-align: center; }
+
+.sheet { display: flex; flex-direction: column; }
+.sheet-foot { margin-top: auto; padding-top: calc(6mm * var(--fit, 1)); display: flex; justify-content: center; align-items: baseline; gap: 2.5mm; font: 700 calc(var(--tsize) + 3pt)/1.4 var(--body-font); color: #000; }
+.sheet-foot .sf-label { color: var(--accent); }
+.sheet-foot .sf-name { min-width: 55mm; text-align: center; padding: 0 2mm 0.6mm; border-bottom: 0.3mm dotted #555; outline: none; }
+.sheet-head .logo-l { width: calc(52mm * (0.6 + 0.4 * var(--fit, 1))); height: auto; margin-inline-end: -4mm; }
 .no-logos .sheet-head { display: none; }
 .no-logos .sheet-title { padding-top: calc(var(--pm) + 2mm); }
 
-.sheet-title { display: flex; align-items: center; justify-content: center; gap: 6mm; margin: 5mm 0 5mm; min-height: 18mm; position: relative; }
+.sheet-title { display: flex; align-items: center; justify-content: center; gap: 6mm; margin: calc(5mm * var(--fit, 1)) 0; min-height: calc(18mm * (0.5 + 0.5 * var(--fit, 1))); position: relative; }
 .sheet-title .badge { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 19mm; height: 19mm; border-radius: 3.5mm; background: var(--badge-bg); color: var(--accent);
   display: grid; place-items: center; font: 700 30pt 'Calibri', 'Cairo', sans-serif; box-shadow: 0 1.2mm 2mm rgba(0,0,0,.18); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .no-badge .sheet-title .badge { display: none; }
-.sheet-title h2 { margin: 0; font: 700 var(--hsize)/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 23mm 0; text-wrap: balance; }
+.sheet-title h2 { margin: 0; font: 700 calc(var(--hsize) * (0.6 + 0.4 * var(--fit, 1)))/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 23mm 0; text-wrap: balance; }
 .no-badge .sheet-title h2 { padding-inline: 0; }
 .sheet-title .t-main { color: var(--accent); }
 .sheet-title [data-stat] { font-weight: 700; }
 
-.sheet-table { width: 81.3%; margin: 0 auto; border-collapse: collapse; table-layout: fixed; font: 700 var(--tsize)/1.45 var(--body-font); color: #000; }
+.sheet-table { width: 81.3%; margin: 0 auto; border-collapse: collapse; table-layout: fixed; font: 700 calc(var(--tsize) * (0.45 + 0.55 * var(--fit, 1)))/1.45 var(--body-font); color: #000; }
 .sheet-table col.c-att { width: 11.2%; }
 .sheet-table col.c-name { width: 40.5%; }
 .sheet-table col.c-circle { width: 32.4%; }
 .sheet-table col.c-amt { width: 15.9%; }
 .sheet-table col.c-idx { width: 0; }
-.sheet-table th, .sheet-table td { border: 1pt solid #000; padding: var(--rpad) 2mm; text-align: center; vertical-align: middle; word-wrap: break-word; }
+.sheet-table th, .sheet-table td { border: 1pt solid #000; padding: calc(var(--rpad) * var(--fit, 1) * var(--fit, 1)) 2mm; text-align: center; vertical-align: middle; word-wrap: break-word; }
 .sheet-table thead th { background: var(--head-bg); color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sheet-table td.c-att { background: var(--att); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .zebra .sheet-table tbody tr:nth-child(even) td:not(.c-att) { background: #F2F2F2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -757,7 +822,8 @@ body { margin: 0; }
   .no-print, .sheet-tools, .row-float { display: none !important; }
   .ps-root, .ps-body, .ps-stage { display: block; padding: 0; margin: 0; overflow: visible; min-height: 0; }
   .ps-doc { zoom: 1; display: block; }
-  .sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .sheet { width: auto; min-height: calc(var(--ph) - 2 * var(--pm) - 4mm); padding: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .sheet-foot { break-inside: avoid; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .sheet-head { padding-top: 0; }
   .no-logos .sheet-title { padding-top: 0; }
