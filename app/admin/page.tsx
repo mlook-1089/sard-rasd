@@ -120,7 +120,7 @@ export default async function AdminHome() {
         .ah-c { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-c table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
         .ah-c th { border-top: 1px solid var(--line); padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
-        .ah-c td { padding: 11px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+        .ah-c td { padding: 7px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
         .ah-c th:first-child, .ah-c td:first-child { text-align: start; padding-inline-start: 14px; }
         .ah-c tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--brand) 3%, var(--card)); }
         .ah-c tfoot td { background: color-mix(in srgb, var(--brand) 7%, var(--card)); border-top: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line)); }
