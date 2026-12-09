@@ -51,8 +51,24 @@ export async function POST(req: Request) {
   const program = await getActiveProgram();
   if (!program) return NextResponse.json({ error: 'لا يوجد برنامج نشط' }, { status: 400 });
 
-  const body = (await req.json().catch(() => ({}))) as { studentId?: number; status?: string };
+  const body = (await req.json().catch(() => ({}))) as { studentId?: number; status?: string; at?: string };
   const studentId = Number(body.studentId);
+  // تعديل وقت الحضور فقط: { studentId, at } — وقت سابق خلال آخر ٧ أيام
+  if (body.at && !body.status) {
+    const at = new Date(body.at);
+    const now = Date.now();
+    if (isNaN(at.getTime()) || at.getTime() > now + 60_000 || at.getTime() < now - 7 * 86400_000) {
+      return NextResponse.json({ error: 'وقت غير صالح' }, { status: 400 });
+    }
+    const [st0] = await db.select({ committeeId: students.committeeId }).from(students).where(eq(students.id, studentId)).limit(1);
+    if (!st0) return NextResponse.json({ error: 'الطالب غير موجود' }, { status: 404 });
+    if (s.role === 'supervisor' && s.committeeId && st0.committeeId !== s.committeeId) {
+      return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+    }
+    await db.update(attendance).set({ updatedAt: at })
+      .where(and(eq(attendance.programId, program.id), eq(attendance.studentId, studentId)));
+    return NextResponse.json({ ok: true, studentId, at: at.toISOString() });
+  }
   const status = String(body.status || '');
   if (!studentId || !ALLOWED.has(status)) {
     return NextResponse.json({ error: 'طلب غير صحيح' }, { status: 400 });

@@ -45,6 +45,7 @@ type ActiveSession = {
 
 type MushafMark = {
   id?: string;
+  w?: string;
   surah: number;
   ayah: number;
   type: 'error' | 'alert';
@@ -714,7 +715,7 @@ export default function RecordFlow({
       alerts: Math.max(0, Math.floor(alerts)),
       durationSeconds: Math.max(0, Math.floor(seconds)),
       endedAt: new Date().toISOString(),
-      marks: mushafMarks.map(({ surah, ayah, type }) => ({ surah, ayah, type }))
+      marks: mushafMarks.map(({ surah, ayah, type, w }) => ({ surah, ayah, type, ...(w ? { word: w } : {}) }))
     };
 
     try {
@@ -786,6 +787,16 @@ export default function RecordFlow({
       setSavingEnd(false);
     }
   }, [active, savingEnd, savingCancel, selected, notes, errors, alerts, seconds, mushafMarks, liveCommitteeId, committeeIdRequired, loadStudents]);
+
+  // «حفظ الحزب» من المصحف: يرجع هنا بـ ?finish=1 فنحفظ مباشرة ونعرض النتيجة
+  const autoFinishRef = useRef(false);
+  useEffect(() => {
+    if (autoFinishRef.current || !active || savingEnd) return;
+    if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('finish') !== '1') return;
+    autoFinishRef.current = true;
+    window.history.replaceState(null, '', window.location.pathname);
+    end();
+  }, [active, end, savingEnd]);
 
   async function confirmCancelSession() {
     if (!active || savingCancel || savingEnd) return;

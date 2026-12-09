@@ -29,7 +29,8 @@ type Page = {
 };
 
 type MarkType = 'error' | 'alert';
-type Mark = { id: string; surah: number; ayah: number; type: MarkType };
+// w = مفتاح الكلمة «صفحة:سطر:مقطع:كلمة»؛ بدونه العلامة على الآية كلها (الضغط على رقم الآية)
+type Mark = { id: string; surah: number; ayah: number; type: MarkType; w?: string };
 type PreviewStudent = {
   id: number;
   name: string;
@@ -55,7 +56,7 @@ const toArabicDigits = (n: number) =>
 // خطوط مصحف المجمع طبعة ١٤٤١ (نفس مصحف المحراب) — خط لكل صفحة
 const qcfFamily = (pageNum: number) => `QCF4_P${String(pageNum).padStart(3, '0')}`;
 const qcfUrl = (pageNum: number) => `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4/woff2/p${pageNum}.woff2`;
-// البسملة من خط صفحة الفاتحة
+// البسملة من خط صفحة الفاتحة (v4: U+FC41..FC44)
 const BISM_GLYPHS = ['ﱁ', 'ﱂ', 'ﱃ', 'ﱄ'];
 const loadedFonts = new Set<number>();
 function ensurePageFont(pageNum: number): Promise<void> {
@@ -130,7 +131,8 @@ export default function MushafPreviewPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [marks, setMarks] = useState<Mark[]>([]);
-  const [sheetFor, setSheetFor] = useState<{ surah: number; ayah: number } | null>(null);
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [sheetFor, setSheetFor] = useState<{ surah: number; ayah: number; w?: string } | null>(null);
   const [showJson, setShowJson] = useState(false);
   const [fitReady, setFitReady] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -154,6 +156,15 @@ export default function MushafPreviewPage() {
   const mushafTextRef = useRef<HTMLDivElement | null>(null);
   const mushafCardRef = useRef<HTMLDivElement | null>(null);
   const swipeRef = useRef({ startX: 0, startY: 0, moved: false });
+  // تقليب مثل المحراب وآية: الصفحة تمشي مع الإصبع ثم تنزلق، والجديدة تدخل من الجهة الثانية
+  const enterFromRef = useRef(0);
+  const dragTo = (dx: number, animate: boolean) => {
+    const el = mushafTextRef.current;
+    if (!el) return;
+    el.style.transition = animate ? 'transform .22s ease, opacity .22s ease' : 'none';
+    el.style.transform = dx ? `translateX(${dx}px)` : '';
+    el.style.opacity = dx ? String(Math.max(0.35, 1 - Math.abs(dx) / (el.clientWidth || 360) * 0.7)) : '';
+  };
   const suppressAyahTapUntilRef = useRef(0);
 
   // Load Amiri font once
@@ -444,6 +455,15 @@ export default function MushafPreviewPage() {
     };
   }, [page, isReciterPreview, sessionStarted]);
 
+  // دخول الصفحة الجديدة بانزلاق خفيف بعد ما ينضبط مقاسها
+  useEffect(() => {
+    if (!fitReady || !enterFromRef.current) return;
+    enterFromRef.current = 0;
+    const el = mushafTextRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => { el.style.transition = 'transform .24s ease'; el.style.transform = ''; });
+  }, [fitReady, pageIndex]);
+
   // أعد رسم التظليل كل ما تغيّرت العلامات أو الآية المختارة
   useEffect(() => {
     if (fitReady) paintHighlights(mushafTextRef.current);
@@ -457,6 +477,10 @@ export default function MushafPreviewPage() {
 
   const marksFor = (s: number, a: number) =>
     marks.filter((m) => m.surah === s && m.ayah === a);
+  // علامات كلمة: علاماتها هي + علامات الآية كاملة. ورقم الآية: علامات الآية كاملة فقط.
+  const marksForWord = (s: number, a: number, w?: string) =>
+    marks.filter((m) => m.surah === s && m.ayah === a && (!m.w || (w !== undefined && m.w === w)));
+  const sameTarget = (m: Mark) => !!sheetFor && m.surah === sheetFor.surah && m.ayah === sheetFor.ayah && (m.w || '') === (sheetFor.w || '');
 
   const persistViewerMarks = (nextMarks: Mark[], nextCounts: { errors: number; alerts: number }) => {
     setMarks(nextMarks);
@@ -476,7 +500,7 @@ export default function MushafPreviewPage() {
   const addMark = (type: MarkType) => {
     if (!sheetFor) return;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const nextMarks = [...marks, { id, surah: sheetFor.surah, ayah: sheetFor.ayah, type }];
+    const nextMarks = [...marks, { id, surah: sheetFor.surah, ayah: sheetFor.ayah, type, ...(sheetFor.w ? { w: sheetFor.w } : {}) }];
     if (viewerMode) {
       persistViewerMarks(nextMarks, {
         errors: viewerCounts.errors + (type === 'error' ? 1 : 0),
@@ -492,7 +516,7 @@ export default function MushafPreviewPage() {
     let removeIndex = -1;
     for (let index = marks.length - 1; index >= 0; index -= 1) {
       const mark = marks[index];
-      if (mark.surah === sheetFor.surah && mark.ayah === sheetFor.ayah && mark.type === type) {
+      if (sameTarget(mark) && mark.type === type) {
         removeIndex = index;
         break;
       }
@@ -512,8 +536,8 @@ export default function MushafPreviewPage() {
   };
   const clearAyahMarks = () => {
     if (!sheetFor) return;
-    const removed = marks.filter((mark) => mark.surah === sheetFor.surah && mark.ayah === sheetFor.ayah);
-    const nextMarks = marks.filter((mark) => !(mark.surah === sheetFor.surah && mark.ayah === sheetFor.ayah));
+    const removed = marks.filter(sameTarget);
+    const nextMarks = marks.filter((mark) => !sameTarget(mark));
     if (viewerMode) {
       persistViewerMarks(nextMarks, {
         errors: Math.max(0, viewerCounts.errors - removed.filter((mark) => mark.type === 'error').length),
@@ -703,6 +727,10 @@ export default function MushafPreviewPage() {
       swipeRef.current.moved = true;
       suppressAyahTapUntilRef.current = Date.now() + 450;
     }
+    if (swipeRef.current.moved) {
+      const allowed = deltaX > 0 ? canNext : canPrev;
+      dragTo(allowed ? deltaX : deltaX * 0.25, false);
+    }
   };
 
   const handleSwipeEnd = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -710,18 +738,25 @@ export default function MushafPreviewPage() {
     const { startX, startY, moved } = swipeRef.current;
     const deltaX = event.clientX - startX;
     const deltaY = event.clientY - startY;
-    if (!moved || Math.abs(deltaX) < 58 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.25) return;
+    const go = moved && Math.abs(deltaX) >= 58 && Math.abs(deltaX) > Math.abs(deltaY) * 1.25 && (deltaX > 0 ? canNext : canPrev);
+    if (!go) { if (moved) dragTo(0, true); return; }
 
     suppressAyahTapUntilRef.current = Date.now() + 450;
     // اتجاه المصحف عربي: السحب يميناً يتقدم، والسحب يساراً يرجع للصفحة السابقة.
-    if (deltaX > 0 && canNext) changePage('next');
-    if (deltaX < 0 && canPrev) changePage('previous');
+    const w = mushafTextRef.current?.clientWidth || 360;
+    dragTo(deltaX > 0 ? w : -w, true);
+    enterFromRef.current = deltaX > 0 ? -1 : 1;
+    setTimeout(() => {
+      const el = mushafTextRef.current;
+      if (el) { el.style.transition = 'none'; el.style.opacity = ''; el.style.transform = `translateX(${enterFromRef.current * 48}px)`; }
+      changePage(deltaX > 0 ? 'next' : 'previous');
+    }, 200);
   };
 
   const sheetMeta = sheetFor
     ? { surahName: page?.surahsOnPage.find((s) => s.number === sheetFor.surah)?.name || `سورة ${sheetFor.surah}` }
     : null;
-  const activeAyahMarks = sheetFor ? marksFor(sheetFor.surah, sheetFor.ayah) : [];
+  const activeAyahMarks = sheetFor ? marks.filter(sameTarget) : [];
   const activeErrorMarks = activeAyahMarks.filter((mark) => mark.type === 'error').length;
   const activeAlertMarks = activeAyahMarks.filter((mark) => mark.type === 'alert').length;
 
@@ -734,7 +769,7 @@ export default function MushafPreviewPage() {
       <style dangerouslySetInnerHTML={{ __html: `
         .mushaf-card {
           --mus-paper: #FBF6E9;
-          --mus-ink: #1E2A22;
+          --mus-ink: #111;
           --mus-gold: #A6832B;
           --mus-line: #E0D2A9;
           --mus-band: #0E4437;
@@ -811,7 +846,8 @@ export default function MushafPreviewPage() {
         .mus-text.fitting { opacity: 0; }
         .mus-text.ready { opacity: 1; }
         .mus-text .msline,
-        .mus-text .msline * {
+        .mus-text .msline *,
+        .mus-text .mus-bism.qb span {
           font-family: inherit !important;
         }
         .mus-text .mus-sep {
@@ -839,7 +875,8 @@ export default function MushafPreviewPage() {
         .mus-text.measuring .msline { justify-content: flex-start; }
         .msline > span { display: inline-block; line-height: inherit; }
         .mus-text .mus-bism.qb { display: flex; justify-content: center; gap: .2em; font-size: .95em; padding: 0; line-height: inherit; }
-        .ms-num { color: #6E5236; }
+        /* رقم الآية بدائرة خفيفة مثل المحراب */
+        .ms-num { color: #6E5236; background: radial-gradient(circle closest-side, #F0E4D8 0 74%, transparent 77%) center / 100% 100% no-repeat; }
 
         .ms-seg {
           cursor: pointer;
@@ -858,22 +895,31 @@ export default function MushafPreviewPage() {
         .ms-hl > i.a { background: rgba(183,121,31,.2); box-shadow: inset 0 -2px 0 var(--warn); }
         .ms-hl > i.b { background: linear-gradient(to left, rgba(183,121,31,.2), rgba(192,68,60,.16)); box-shadow: inset 0 -2px 0 var(--bad); }
 
+        /* اسم السورة بإطار مزخرف (مثل تطبيق آية) والاسم بخط عادي واضح */
         .mus-sep {
+          position: relative;
           display: flex;
           align-items: center;
-          gap: 8px;
-          margin: .5em 0 .35em;
-          font-size: 15px;
-          font-weight: 700;
-          color: var(--mus-gold);
-          white-space: nowrap;
           justify-content: center;
+          margin: .3em 2px;
+          padding: 4px 0;
+          border: 1.5px solid var(--mus-gold);
+          border-radius: 7px;
+          background: color-mix(in srgb, var(--mus-gold) 11%, var(--mus-paper));
+          box-shadow: inset 0 0 0 3px var(--mus-paper), inset 0 0 0 4px color-mix(in srgb, var(--mus-gold) 50%, transparent);
+          font-size: 17px;
+          font-weight: 700;
+          line-height: 1.5;
+          color: var(--mus-ink);
+          white-space: nowrap;
         }
-        .mus-sep i {
-          flex: 1;
-          height: 1px;
-          background: linear-gradient(to left, transparent, var(--mus-gold), transparent);
+        .mus-sep i { display: none; }
+        .mus-sep::before, .mus-sep::after {
+          content: ''; position: absolute; top: 50%; width: 8px; height: 8px;
+          background: var(--mus-gold); transform: translateY(-50%) rotate(45deg); border-radius: 1px;
         }
+        .mus-sep::before { right: 12px; }
+        .mus-sep::after { left: 12px; }
 
         .preview-workspace { max-width: 780px; margin-inline: auto; }
         .preview-setup { max-width: 780px; margin-inline: auto; }
@@ -986,7 +1032,9 @@ export default function MushafPreviewPage() {
         .mus-full .mus-pagination { flex-shrink: 0; padding: 2px 8px 6px; border-top: 0; background: transparent; }
         .mus-full .mus-page-button { min-height: 40px; border: 0; background: none; color: var(--mus-gold); }
         .mus-full .mus-progress { color: var(--mus-gold); }
-        .mus-full.mus-viewer .mus-session-end { display: none; }
+        .mus-session-end.save { display: flex; gap: 8px; }
+        .mus-session-end.save button { color: #fff; background: var(--mus-gold); border-color: var(--mus-gold); font-size: 14px; }
+        .mus-session-end.save button.ask { background: #1F7A4D; border-color: #1F7A4D; }
         .mus-full .mus-session-end { flex-shrink: 0; padding: 0 10px 8px; background: transparent; }
         @media (min-width: 768px) {
           .preview-sheet { right: auto; left: 50%; width: min(520px, calc(100vw - 32px)); transform: translateX(-50%); }
@@ -1129,7 +1177,7 @@ export default function MushafPreviewPage() {
           onPointerDown={handleSwipeStart}
           onPointerMove={handleSwipeMove}
           onPointerUp={handleSwipeEnd}
-          onPointerCancel={() => { swipeRef.current.moved = false; }}
+          onPointerCancel={() => { if (swipeRef.current.moved) dragTo(0, true); swipeRef.current.moved = false; }}
         >
           <div className="mus-band">
             {isReciterPreview && (
@@ -1196,40 +1244,45 @@ export default function MushafPreviewPage() {
                 <div key={`line-${line.lineNumber}`} className="msline" data-center={line.center ? '1' : undefined}>
                   <span className="ms-hl" aria-hidden="true" />
                   {(line.segments || []).flatMap((seg, si) => {
-                    const ms = marksFor(seg.surah, seg.ayah);
-                    const hasErr = ms.some((m) => m.type === 'error');
-                    const hasAlt = ms.some((m) => m.type === 'alert');
-                    const cls = [
-                      'ms-seg',
-                      sheetFor?.surah === seg.surah && sheetFor?.ayah === seg.ayah && 'is-selected',
-                      hasErr && hasAlt && 'm-both',
-                      hasErr && !hasAlt && 'm-error',
-                      hasAlt && !hasErr && 'm-alert'
-                    ].filter(Boolean).join(' ');
                     const words = seg.endMarker && seg.endCode ? [...seg.codes, seg.endCode] : seg.codes;
                     const label = `سورة ${page.surahsOnPage.find((s) => s.number === seg.surah)?.name || seg.surah}، الآية ${seg.ayah}`;
-                    const open = () => {
-                      if (Date.now() < suppressAyahTapUntilRef.current) return;
-                      setSheetFor({ surah: seg.surah, ayah: seg.ayah });
-                    };
-                    return words.map((w, wi) => (
-                      <span
-                        key={`w-${line.lineNumber}-${si}-${wi}`}
-                        className={wi === words.length - 1 && seg.endMarker ? `${cls} ms-num` : wi === 0 && seg.hizbMark ? `${cls} ms-hizb` : cls}
-                        onClick={open}
-                        role="button"
-                        tabIndex={wi === 0 ? 0 : -1}
-                        aria-label={wi === 0 ? label : undefined}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            setSheetFor({ surah: seg.surah, ayah: seg.ayah });
-                          }
-                        }}
-                      >
-                        {w}
-                      </span>
-                    ));
+                    return words.map((w, wi) => {
+                      const isNum = wi === words.length - 1 && seg.endMarker;
+                      // كل كلمة لها مفتاح ثابت، ورقم الآية يحدد الآية كاملة
+                      const wk = isNum ? undefined : `${page.pageNumber}:${line.lineNumber}:${si}:${wi}`;
+                      const ms = marksForWord(seg.surah, seg.ayah, wk);
+                      const hasErr = ms.some((m) => m.type === 'error');
+                      const hasAlt = ms.some((m) => m.type === 'alert');
+                      const selected = sheetFor?.surah === seg.surah && sheetFor?.ayah === seg.ayah && (sheetFor.w ? sheetFor.w === wk : true);
+                      const cls = [
+                        'ms-seg',
+                        selected && 'is-selected',
+                        hasErr && hasAlt && 'm-both',
+                        hasErr && !hasAlt && 'm-error',
+                        hasAlt && !hasErr && 'm-alert',
+                        isNum && 'ms-num',
+                        !isNum && wi === 0 && seg.hizbMark && 'ms-hizb'
+                      ].filter(Boolean).join(' ');
+                      const open = () => {
+                        if (Date.now() < suppressAyahTapUntilRef.current) return;
+                        setSheetFor({ surah: seg.surah, ayah: seg.ayah, ...(wk ? { w: wk } : {}) });
+                      };
+                      return (
+                        <span
+                          key={`w-${line.lineNumber}-${si}-${wi}`}
+                          className={cls}
+                          onClick={open}
+                          role="button"
+                          tabIndex={wi === 0 ? 0 : -1}
+                          aria-label={wi === 0 ? label : undefined}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); }
+                          }}
+                        >
+                          {w}
+                        </span>
+                      );
+                    });
                   })}
                 </div>
               );
@@ -1264,8 +1317,18 @@ export default function MushafPreviewPage() {
             </div>
           )}
           {viewerMode && (
-            <div className="mus-session-end">
-              <button type="button" onClick={() => router.push(recordPath)}>العودة للرصد</button>
+            <div className="mus-session-end save">
+              {/* حفظ الحزب من المصحف مباشرة: ضغطة ثم تأكيد، ويرجع للرصد ويحفظ ويعرض النتيجة */}
+              <button
+                type="button"
+                className={confirmSave ? 'ask' : ''}
+                onClick={() => {
+                  if (!confirmSave) { setConfirmSave(true); setTimeout(() => setConfirmSave(false), 3500); return; }
+                  router.push(`${recordPath}?finish=1`);
+                }}
+              >
+                {confirmSave ? 'اضغط للتأكيد · حفظ الحزب' : 'حفظ الحزب'}
+              </button>
             </div>
           )}
         </div>
@@ -1277,7 +1340,7 @@ export default function MushafPreviewPage() {
           <section className="preview-sheet" role="dialog" aria-modal="true" aria-labelledby="mark-sheet-title">
             <div className="grab" />
             <div className="mark-sheet-head">
-              <h3 id="mark-sheet-title">سورة {sheetMeta?.surahName} · الآية {toArabicDigits(sheetFor.ayah)}</h3>
+              <h3 id="mark-sheet-title">{sheetFor.w ? 'كلمة من ' : ''}سورة {sheetMeta?.surahName} · الآية {toArabicDigits(sheetFor.ayah)}</h3>
               <p>
                 صفحة {toArabicDigits(page?.pageNumber || 0)}
                 {activeAyahMarks.length > 0 && (
@@ -1303,7 +1366,7 @@ export default function MushafPreviewPage() {
                 <button className="u-btn mark-delete-alert" onClick={() => removeLastMarkOfType('alert')}>حذف التنبيه</button>
               )}
               {activeAyahMarks.length > 1 && (
-                <button className="u-btn u-btn-g" onClick={clearAyahMarks}>مسح كل علامات الآية</button>
+                <button className="u-btn u-btn-g" onClick={clearAyahMarks}>{sheetFor.w ? 'مسح علامات الكلمة' : 'مسح كل علامات الآية'}</button>
               )}
               <button className="u-btn u-btn-g" onClick={() => setSheetFor(null)}>إلغاء</button>
             </div>

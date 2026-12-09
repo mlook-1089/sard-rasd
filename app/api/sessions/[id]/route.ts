@@ -9,7 +9,7 @@ import { actorName } from '@/lib/actor';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type MushafMark = { surah: number; ayah: number; type: 'error' | 'alert' };
+type MushafMark = { surah: number; ayah: number; type: 'error' | 'alert'; word?: string | null };
 
 function normalizeMarks(raw: unknown): MushafMark[] | null {
   if (!Array.isArray(raw)) return null;
@@ -20,7 +20,9 @@ function normalizeMarks(raw: unknown): MushafMark[] | null {
     const ayah = Math.floor(Number(mark.ayah));
     const type = mark.type === 'error' || mark.type === 'alert' ? mark.type : null;
     if (!type || surah < 1 || surah > 114 || ayah < 1) return [];
-    return [{ surah, ayah, type }];
+    // الكلمة المحددة «صفحة:سطر:مقطع:كلمة» (اختيارية)
+    const word = typeof mark.word === 'string' && /^[0-9:]{1,40}$/.test(mark.word) ? mark.word : null;
+    return [{ surah, ayah, type, word }];
   }).slice(0, 500);
 }
 
@@ -111,7 +113,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
           sessionId: id,
           surah: mark.surah,
           ayah: mark.ayah,
-          type: mark.type
+          type: mark.type,
+          word: mark.word ?? null
         })));
       }
     }

@@ -91,8 +91,9 @@ export default function StudentsPage() {
   const [levelFilter, setLevelFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
-  const [sortKey, setSortKey] = useState<SortKey | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  // الافتراضي: الأكثر أحزابًا فوق
+  const [sortKey, setSortKey] = useState<SortKey | null>('hizbs');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const [editing, setEditing] = useState<Row | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
@@ -304,6 +305,9 @@ export default function StudentsPage() {
           <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16l-6 8v5l-4 2v-7L4 5z" /></svg>
           {(circleFilter || committeeFilter || statusFilter || levelFilter) && !showFilters && <i />}
         </button>
+        <a className="sx-f" href="/api/reports/students?sort=hizbs" aria-label="تصدير القائمة Excel" title="تصدير القائمة Excel">
+          <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" /></svg>
+        </a>
       </div>
 
       {showFilters && (
