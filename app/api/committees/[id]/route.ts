@@ -24,6 +24,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (!name) return NextResponse.json({ error: 'الاسم مطلوب' }, { status: 400 });
     patch.name = name;
   }
+  if ('supervisorName' in b) patch.supervisorName = String(b.supervisorName || '').trim().slice(0, 60) || null;
   // Optional capacity constraints for auto-assign
   if ('maxStudents' in b) patch.maxStudents = clampInt(b.maxStudents);
   if ('minStudents' in b) patch.minStudents = clampInt(b.minStudents);

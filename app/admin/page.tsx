@@ -36,7 +36,7 @@ async function kpis() {
 async function committeeStats() {
   const programId = await getActiveProgramId();
   const [coms, sts, hz, passed, present, sups] = await Promise.all([
-    db.select({ id: committees.id, name: committees.name }).from(committees).orderBy(asc(committees.id)),
+    db.select({ id: committees.id, name: committees.name, supName: committees.supervisorName }).from(committees).orderBy(asc(committees.id)),
     db.select({ id: students.id, cid: students.committeeId }).from(students),
     db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs),
     db.select({ sid: sessions.studentId, h: sessions.hizbNumber }).from(sessions)
@@ -56,7 +56,7 @@ async function committeeStats() {
   const got = new Map<number, Set<number>>();
   for (const r of passed) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
   const presentSet = new Set(present.map((r) => r.sid));
-  const rows = coms.map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || '', supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
+  const rows = coms.map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
   const byId = new Map(rows.map((r) => [r.id, r]));
   for (const st of sts) {
     const row = st.cid != null ? byId.get(st.cid) : undefined;

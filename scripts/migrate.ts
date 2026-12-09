@@ -226,6 +226,8 @@ async function main() {
   await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS edited_at TIMESTAMP`;
   // v6: marks on a single word in the mushaf
   await sql`ALTER TABLE session_marks ADD COLUMN IF NOT EXISTS word TEXT`;
+  // v7: supervisor name typed on a committee that has no supervisor account
+  await sql`ALTER TABLE committees ADD COLUMN IF NOT EXISTS supervisor_name TEXT`;
   await sql`CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
   await sql`UPDATE students s SET exam_hizbs = m.h
     FROM (SELECT student_id, jsonb_agg(hizb_number ORDER BY hizb_number) AS h

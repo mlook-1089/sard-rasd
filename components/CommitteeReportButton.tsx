@@ -35,7 +35,7 @@ export default function CommitteeReportButton({ id, name, label, sub, supId }: {
             @keyframes srUp { from { transform: translateY(40px); opacity: .4; } }
           ` }} />
           <div className="sr-modal-body">
-            <StudentsReport committeeId={id} title={name} onClose={close} supervisor={{ id: supId || 0, name: sub || '' }} />
+            <StudentsReport committeeId={id} title={name} onClose={close} supervisor={{ id: supId || 0, committeeId: id, name: sub || '' }} />
           </div>
         </div>,
         document.body

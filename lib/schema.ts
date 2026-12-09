@@ -94,6 +94,8 @@ export const committees = pgTable('committees', {
   minHizbs: integer('min_hizbs'),
   // Diversity cap: no single circle can contribute more than N students to this committee
   maxPerCircle: integer('max_per_circle'),
+  // اسم مشرف اللجنة إذا ما لها حساب مشرف
+  supervisorName: text('supervisor_name'),
   createdAt: timestamp('created_at').defaultNow().notNull()
 });
 

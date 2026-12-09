@@ -48,7 +48,7 @@ function pctColor(p: number): string {
 const reportCache = new Map<string, Combined[]>();
 
 // اسم مشرف اللجنة بجنب العنوان: ضغطة عليه وتعدّله (حتى لو فاضي)
-function SupName({ id, name }: { id: number; name: string }) {
+function SupName({ id, committeeId, name }: { id: number; committeeId: number; name: string }) {
   const router = useRouter();
   const [val, setVal] = useState(name);
   const [edit, setEdit] = useState(false);
@@ -58,7 +58,8 @@ function SupName({ id, name }: { id: number; name: string }) {
     const t = v.trim();
     if (t === name.trim()) return;
     setBusy(true);
-    const r = await fetch(`/api/supervisors/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ displayName: t }) }).catch(() => null);
+    // له حساب مشرف: نعدّل اسمه هناك، وإلا ينحفظ الاسم على اللجنة نفسها
+    const r = await fetch(id ? `/api/supervisors/${id}` : `/api/committees/${committeeId}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(id ? { displayName: t } : { supervisorName: t }) }).catch(() => null);
     setBusy(false);
     if (r?.ok) router.refresh(); else { setVal(name); alert('تعذّر حفظ الاسم'); }
   };
@@ -76,7 +77,7 @@ function SupName({ id, name }: { id: number; name: string }) {
   );
 }
 
-export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; name: string } } = {}) {
+export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; committeeId: number; name: string } } = {}) {
   const cacheKey = String(committeeId ?? 'own');
   const cached = reportCache.get(cacheKey) ?? null;
   const [students, setStudents] = useState<Combined[]>(cached ?? []);
@@ -313,7 +314,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           {backHref && <a href={backHref} className="u-icon-btn" aria-label="رجوع" style={{ textDecoration: 'none' }}>→</a>}
           {title && <h1 style={{ margin: 0, flex: supervisor ? '0 1 auto' : 1, fontSize: 19, fontWeight: 800, color: 'var(--ink)' }}>{title}</h1>}
-          {supervisor && <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ color: 'var(--ink3)' }}>·</span>{supervisor.id ? <SupName id={supervisor.id} name={supervisor.name} /> : <span style={{ fontSize: 12.5, color: 'var(--ink3)' }}>ما لها حساب مشرف (يُضاف من المستخدمين)</span>}</span>}
+          {supervisor && <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ color: 'var(--ink3)' }}>·</span><SupName id={supervisor.id} committeeId={supervisor.committeeId} name={supervisor.name} /></span>}
           {onClose && <button type="button" onClick={onClose} className="u-icon-btn" aria-label="إغلاق" style={{ fontSize: 18 }}>✕</button>}
         </div>
       )}
