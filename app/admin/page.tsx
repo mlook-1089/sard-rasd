@@ -131,6 +131,7 @@ export default async function AdminHome() {
         /* صف الإجمالي مميّز */
         .ah-c tfoot td { background: var(--brand); color: #fff; border-top: 0; padding-top: 9px; padding-bottom: 9px; }
         .ah-c tfoot td small { color: rgba(255,255,255,.7); }
+        .ah-c tfoot td:first-child { font-size: 12px; }
         .ah-c tfoot td .p { box-shadow: 0 0 0 1px rgba(255,255,255,.55); }
         .ah-c tbody tr { position: relative; cursor: pointer; }
         .ah-c .ah-cl { display: block; color: inherit; border: 0; background: none; padding: 0; font: inherit; line-height: 1.25; text-align: start; cursor: pointer; }
