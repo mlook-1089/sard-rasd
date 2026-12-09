@@ -265,6 +265,20 @@ function SupervisorCard({ row, committees, onChanged, onDelete }: any) {
         </div>
         {savingPatch && <span className="u-pill mute" style={{ fontSize: 11 }}>جاري الحفظ...</span>}
       </div>
+      {/* اسم المشرف الحقيقي: يظهر في جدول اللجان وفي سجل الرصد */}
+      <div style={{ marginTop: 10 }}>
+        <input
+          defaultValue={row.displayName || ''}
+          placeholder="اسم المشرف (يظهر في جدول اللجان)"
+          aria-label={`اسم المشرف ${row.username}`}
+          className="u-input"
+          style={{ height: 40, boxSizing: 'border-box', width: '100%' }}
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v !== (row.displayName || '')) save({ displayName: v || null });
+          }}
+        />
+      </div>
       {/* Committee select on its own row (full width) */}
       <div style={{ marginTop: 10 }}>
         <select

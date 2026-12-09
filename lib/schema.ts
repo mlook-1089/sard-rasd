@@ -172,7 +172,10 @@ export const sessions = pgTable('sessions', {
   //   'manual-admin' | 'manual-supervisor' | 'manual-reciter' | 'auto-stale' | 'auto-same-reciter' | 'auto-race'
   cancelReason: text('cancel_reason'),
   cancelledBy: text('cancelled_by'), // 'admin' | 'supervisor:<id>' | 'reciter' | 'system'
-  cancelledAt: timestamp('cancelled_at')
+  cancelledAt: timestamp('cancelled_at'),
+  // آخر من عدّل الجلسة بعد حفظها (اسم المدير على جهازه أو اسم المشرف)
+  editedBy: text('edited_by'),
+  editedAt: timestamp('edited_at')
 }, (t) => ({
   studentIdx: index('sessions_student_idx').on(t.studentId),
   committeeIdx: index('sessions_committee_idx').on(t.committeeId),

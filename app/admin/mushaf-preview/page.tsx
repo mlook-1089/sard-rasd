@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { pagesForHizb } from '@/lib/hizbPages';
 
@@ -9,8 +9,16 @@ type Segment = {
   codes: string[];
   endMarker: boolean;
   endCode: string;
+  hizbMark?: boolean;
 };
-type Line = { lineNumber: number; segments: Segment[] };
+type Line = {
+  lineNumber: number;
+  segments?: Segment[];
+  kind?: 'title' | 'bism';
+  surah?: number;
+  name?: string;
+  center?: boolean;
+};
 type Page = {
   pageNumber: number;
   primarySurah: { number: number; name: string };
@@ -44,25 +52,59 @@ const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const toArabicDigits = (n: number) =>
   String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
 
+// خطوط مصحف المجمع طبعة ١٤٤١ (نفس مصحف المحراب) — خط لكل صفحة
+const qcfFamily = (pageNum: number) => `QCF4_P${String(pageNum).padStart(3, '0')}`;
+const qcfUrl = (pageNum: number) => `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4/woff2/p${pageNum}.woff2`;
+// البسملة من خط صفحة الفاتحة
+const BISM_GLYPHS = ['ﱁ', 'ﱂ', 'ﱃ', 'ﱄ'];
 const loadedFonts = new Set<number>();
 function ensurePageFont(pageNum: number): Promise<void> {
-  const padded = String(pageNum).padStart(3, '0');
+  if (pageNum < 1 || pageNum > 604) return Promise.resolve();
+  const fam = qcfFamily(pageNum);
   if (!loadedFonts.has(pageNum)) {
     loadedFonts.add(pageNum);
     const style = document.createElement('style');
     style.setAttribute('data-qcf-page', String(pageNum));
     style.textContent = `
       @font-face {
-        font-family: "QCF_P${padded}";
-        src: url("/fonts/qcf/QCF_P${padded}.woff2") format("woff2");
+        font-family: "${fam}";
+        src: url("${qcfUrl(pageNum)}") format("woff2");
         font-weight: normal;
         font-style: normal;
-        font-display: swap;
+        font-display: block;
       }
     `;
     document.head.appendChild(style);
   }
-  return document.fonts.load(`40px "QCF_P${padded}"`).then(() => {});
+  return document.fonts.load(`40px "${fam}"`).then(() => {});
+}
+
+// تظليل متصل خلف كلمات الآية (بدل مربع لكل كلمة) — على نمط المحراب
+function paintHighlights(root: HTMLElement | null) {
+  if (!root) return;
+  root.querySelectorAll<HTMLElement>('.msline').forEach((line) => {
+    const layer = line.querySelector<HTMLElement>('.ms-hl');
+    if (!layer) return;
+    const words = Array.from(line.querySelectorAll<HTMLElement>('.ms-seg'));
+    const kind = (w: HTMLElement) =>
+      w.classList.contains('is-selected') ? 's'
+        : w.classList.contains('m-both') ? 'b'
+        : w.classList.contains('m-error') ? 'e'
+        : w.classList.contains('m-alert') ? 'a' : '';
+    const pad = 0.12 * (parseFloat(getComputedStyle(line).fontSize) || 20);
+    let html = '';
+    for (let i = 0; i < words.length;) {
+      const k = kind(words[i]);
+      if (!k) { i++; continue; }
+      let j = i;
+      while (j + 1 < words.length && kind(words[j + 1]) === k) j++;
+      let a = Infinity, b = -Infinity;
+      for (let q = i; q <= j; q++) { a = Math.min(a, words[q].offsetLeft); b = Math.max(b, words[q].offsetLeft + words[q].offsetWidth); }
+      html += `<i class="${k}" style="left:${a - pad}px;width:${b - a + 2 * pad}px"></i>`;
+      i = j + 1;
+    }
+    if (layer.innerHTML !== html) layer.innerHTML = html;
+  });
 }
 
 const pageCache = new Map<number, Page>();
@@ -79,8 +121,8 @@ export default function MushafPreviewPage() {
   const pathname = usePathname() || '';
   const router = useRouter();
   const searchParams = useSearchParams();
-  const isReciterPreview = pathname.startsWith('/reciter/') || pathname.startsWith('/supervisor/');
-  const recordPath = pathname.startsWith('/supervisor/') ? '/supervisor/record' : '/reciter/record';
+  const isReciterPreview = pathname.startsWith('/reciter/') || pathname.startsWith('/supervisor/') || pathname.startsWith('/admin/record/');
+  const recordPath = pathname.startsWith('/supervisor/') ? '/supervisor/record' : pathname.startsWith('/admin/') ? '/admin/record' : '/reciter/record';
   const isSessionViewer = isReciterPreview && searchParams.get('view') === 'session';
   const [hizb, setHizb] = useState(1);
   const [pages, setPages] = useState<Page[]>([]);
@@ -279,7 +321,7 @@ export default function MushafPreviewPage() {
       try {
         // Load first page quickly
         const firstPage = pageNums[0];
-        await Promise.all([fetchPage(firstPage), ensurePageFont(firstPage)]);
+        await Promise.all([fetchPage(firstPage), ensurePageFont(firstPage), ensurePageFont(1)]);
         if (abort) return;
 
         // Set the first page immediately so the user sees content ASAP
@@ -334,7 +376,7 @@ export default function MushafPreviewPage() {
     setFitReady(false);
 
     const run = async () => {
-      const famStr = `"QCF_P${String(page.pageNumber).padStart(3, '0')}"`;
+      const famStr = `"${qcfFamily(page.pageNumber)}"`;
       try { await document.fonts.load(`80px ${famStr}`); } catch {}
       if (cancelled) return;
 
@@ -344,35 +386,45 @@ export default function MushafPreviewPage() {
       if (containerW < 60) { setFitReady(true); return; }
 
       const BASE = 80;
-      lines.forEach((l) => {
-        l.style.whiteSpace = 'nowrap';
-        l.style.textAlign = 'center';
-        l.style.textAlignLast = 'center';
-      });
+      // قياس العرض الطبيعي لكل سطر (كلماته متلاصقة) على خط كبير
+      el.classList.add('measuring');
       el.style.fontSize = `${BASE}px`;
-      // Force a reflow and then measure
       void el.offsetWidth;
-
+      const natural = new Map<HTMLElement, number>();
       let maxW = 0;
-      for (const l of lines) if (l.scrollWidth > maxW) maxW = l.scrollWidth;
-      if (maxW <= 0) { setFitReady(true); return; }
+      for (const l of lines) {
+        let w = 0;
+        for (const c of Array.from(l.children) as HTMLElement[]) w += c.offsetWidth;
+        natural.set(l, w);
+        if (w > maxW) maxW = w;
+      }
+      if (maxW <= 0) { el.classList.remove('measuring'); setFitReady(true); return; }
 
-      const target = Math.max(12, Math.floor(BASE * (containerW / maxW)));
+      let target = Math.max(12, Math.floor(BASE * (containerW / maxW) * 0.995));
       el.style.fontSize = `${target}px`;
       void el.offsetWidth;
 
-      // Switch to justify for lines that nearly fill, center for short ones
-      lines.forEach((l) => {
-        l.style.whiteSpace = '';
-        const natural = l.scrollWidth;
-        if (natural > containerW * 0.55) {
-          l.style.textAlign = 'justify';
-          l.style.textAlignLast = 'justify';
-        } else {
-          l.style.textAlign = 'center';
-          l.style.textAlignLast = 'center';
+      // شاشة كاملة: صغّر الخط أيضاً حتى تتسع الصفحة كلها للارتفاع بلا تمرير.
+      if (el.closest('.mus-full')) {
+        el.style.justifyContent = 'flex-start';
+        void el.offsetHeight;
+        const availH = el.clientHeight;
+        const usedH = el.scrollHeight;
+        if (availH > 60 && usedH > availH) {
+          target = Math.max(12, Math.floor(target * (availH / usedH) * 0.98));
+          el.style.fontSize = `${target}px`;
         }
+        el.style.justifyContent = '';
+        void el.offsetWidth;
+      }
+      el.classList.remove('measuring');
+
+      // السطر الممتلئ تتوزع كلماته على العرض، والقصير (أواخر السور) في الوسط
+      lines.forEach((l) => {
+        const w = (natural.get(l) || 0) * target / BASE;
+        l.classList.toggle('center', l.dataset.center === '1' || w < containerW * 0.8);
       });
+      paintHighlights(el);
       setFitReady(true);
     };
 
@@ -391,6 +443,11 @@ export default function MushafPreviewPage() {
       window.removeEventListener('resize', debouncedResize);
     };
   }, [page, isReciterPreview, sessionStarted]);
+
+  // أعد رسم التظليل كل ما تغيّرت العلامات أو الآية المختارة
+  useEffect(() => {
+    if (fitReady) paintHighlights(mushafTextRef.current);
+  });
 
   const errorCount = viewerMode ? viewerCounts.errors : marks.filter((m) => m.type === 'error').length;
   const alertCount = viewerMode ? viewerCounts.alerts : marks.filter((m) => m.type === 'alert').length;
@@ -615,6 +672,16 @@ export default function MushafPreviewPage() {
   const canNext = pageIndex < pages.length - 1;
   const showMushaf = previewReady && (!isReciterPreview || sessionStarted);
 
+  // المصحف شاشة كاملة للمسمّع: امنع تمرير الصفحة خلفه.
+  const fullscreenOn = isReciterPreview && showMushaf;
+  useEffect(() => {
+    if (!fullscreenOn) return;
+    const root = document.documentElement;
+    const prev = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => { root.style.overflow = prev; };
+  }, [fullscreenOn]);
+
   const changePage = (direction: 'next' | 'previous') => {
     setSheetFor(null);
     setPageIndex((current) => {
@@ -651,17 +718,6 @@ export default function MushafPreviewPage() {
     if (deltaX < 0 && canPrev) changePage('previous');
   };
 
-  const linesWithBanners = useMemo(() => {
-    if (!page) return [] as { kind: 'line' | 'banner'; data: any }[];
-    const out: { kind: 'line' | 'banner'; data: any }[] = [];
-    for (const line of page.lines) {
-      const bannerBefore = page.banners.find((b) => b.afterLine === line.lineNumber - 1);
-      if (bannerBefore) out.push({ kind: 'banner', data: bannerBefore });
-      out.push({ kind: 'line', data: line });
-    }
-    return out;
-  }, [page]);
-
   const sheetMeta = sheetFor
     ? { surahName: page?.surahsOnPage.find((s) => s.number === sheetFor.surah)?.name || `سورة ${sheetFor.surah}` }
     : null;
@@ -670,7 +726,7 @@ export default function MushafPreviewPage() {
   const activeAlertMarks = activeAyahMarks.filter((mark) => mark.type === 'alert').length;
 
   const pageFontFamily = page
-    ? `"QCF_P${String(page.pageNumber).padStart(3, '0')}", 'Amiri Quran', 'Amiri', serif`
+    ? `"${qcfFamily(page.pageNumber)}", 'Amiri Quran', 'Amiri', serif`
     : 'serif';
 
   return (
@@ -761,7 +817,7 @@ export default function MushafPreviewPage() {
         .mus-text .mus-sep {
           font-family: 'Amiri', 'IBM Plex Sans Arabic', serif !important;
         }
-        .mus-text .mus-bism {
+        .mus-text .mus-bism:not(.qb) {
           font-family: 'Amiri Quran', 'Amiri', serif !important;
           font-size: 0.78em;
           text-align: center;
@@ -772,30 +828,35 @@ export default function MushafPreviewPage() {
         }
 
         .msline {
-          text-align: justify;
-          text-align-last: justify;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          white-space: nowrap;
           padding: 0;
           min-height: 1.6em;
-          display: block;
-          word-spacing: 0;
         }
-        .msline.loose { text-align: center; text-align-last: center; }
+        .msline.center { justify-content: center; }
+        .mus-text.measuring .msline { justify-content: flex-start; }
+        .msline > span { display: inline-block; line-height: inherit; }
+        .mus-text .mus-bism.qb { display: flex; justify-content: center; gap: .2em; font-size: .95em; padding: 0; line-height: inherit; }
+        .ms-num { color: #6E5236; }
 
         .ms-seg {
           cursor: pointer;
-          padding: 0 1px;
+          padding: 0;
           border-radius: 4px;
           transition: background-color .12s ease;
           -webkit-tap-highlight-color: transparent;
-          display: inline;
         }
-        .ms-seg:active { background: rgba(166,131,43,.14); }
-        .ms-seg.m-error { background: rgba(192,68,60,.16); box-shadow: inset 0 -2px 0 var(--bad); }
-        .ms-seg.m-alert { background: rgba(183,121,31,.2); box-shadow: inset 0 -2px 0 var(--warn); }
-        .ms-seg.m-both {
-          background: linear-gradient(to left, rgba(183,121,31,.2), rgba(192,68,60,.16));
-          box-shadow: inset 0 -2px 0 var(--bad);
-        }
+        .msline { position: relative; }
+        .msline > .ms-seg { position: relative; z-index: 1; }
+        .ms-hizb { margin-inline-end: .14em; }
+        .ms-hl { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: block; }
+        .ms-hl > i { position: absolute; top: 50%; height: 1.55em; transform: translateY(-50%); border-radius: .3em; }
+        .ms-hl > i.s { background: rgba(176,142,82,.3); }
+        .ms-hl > i.e { background: rgba(192,68,60,.16); box-shadow: inset 0 -2px 0 var(--bad); }
+        .ms-hl > i.a { background: rgba(183,121,31,.2); box-shadow: inset 0 -2px 0 var(--warn); }
+        .ms-hl > i.b { background: linear-gradient(to left, rgba(183,121,31,.2), rgba(192,68,60,.16)); box-shadow: inset 0 -2px 0 var(--bad); }
 
         .mus-sep {
           display: flex;
@@ -868,12 +929,7 @@ export default function MushafPreviewPage() {
         .finish-summary b { display: block; color: var(--ink); font-size: 15px; }
         .finish-summary small { display: block; margin-top: 2px; color: var(--ink3); font-size: 10px; }
 
-        .ms-seg.is-selected {
-          background: color-mix(in srgb, var(--brand-soft) 72%, transparent);
-          outline: 2px solid var(--brand-ink); outline-offset: 2px;
-          border-radius: 5px;
-        }
-        .ms-seg:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+        .ms-seg:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 4px; }
 
         .preview-sheet-backdrop { position: fixed; inset: 0; z-index: 65; background: var(--overlay); }
         .preview-sheet {
@@ -897,6 +953,41 @@ export default function MushafPreviewPage() {
         .mark-secondary { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
         .mark-secondary .u-btn { flex: 1 1 150px; }
         .mark-delete-alert { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+        /* شاشة كاملة بلا تمرير (المسمّع والمشرف) — على نمط مصحف المحراب */
+        .mushaf-card.mus-full {
+          position: fixed; inset: 0; z-index: 60; height: 100dvh; max-width: none; margin: 0;
+          border: 0; border-radius: 0; box-shadow: none;
+          padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+        }
+        .mus-full .mus-band {
+          flex-shrink: 0; min-height: 46px; padding: 4px 104px 0 96px;
+          background: transparent; color: var(--mus-gold); border-bottom: 0;
+        }
+        .mus-full .mus-band .mus-sura { font-size: 14px; color: var(--mus-gold); }
+        .mus-full .mus-band .mus-orn { font-size: 11px; }
+        .mus-exit {
+          position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+          width: 40px; height: 40px; border: 0; border-radius: 12px; background: none;
+          color: var(--mus-gold); display: grid; place-items: center; cursor: pointer;
+        }
+        .mus-exit:active { background: color-mix(in srgb, var(--mus-gold) 16%, transparent); }
+        .mus-exit svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+        .mus-full .mus-band-timer { right: 44px; padding: 0; background: none; border: 0; box-shadow: none; }
+        .mus-full .mus-band-timer button:disabled { display: none; }
+        .mus-full .mus-band-timer time { min-width: 0; color: var(--mus-gold); font-size: 13px; }
+        .mus-full .mus-band-counts { left: 10px; flex-direction: column; align-items: flex-end; gap: 0; }
+        .mus-full .mus-band-count { padding: 0; border: 0; background: none; font-size: 11px; line-height: 1.35; }
+        .mus-full .mus-band-count.error { color: var(--bad); }
+        .mus-full .mus-band-count.alert { color: var(--warn); }
+        .mus-full .mus-text {
+          flex: 1; min-height: 0; overflow: hidden; padding: 4px 14px;
+          display: flex; flex-direction: column; justify-content: space-evenly; line-height: 1.75;
+        }
+        .mus-full .mus-pagination { flex-shrink: 0; padding: 2px 8px 6px; border-top: 0; background: transparent; }
+        .mus-full .mus-page-button { min-height: 40px; border: 0; background: none; color: var(--mus-gold); }
+        .mus-full .mus-progress { color: var(--mus-gold); }
+        .mus-full.mus-viewer .mus-session-end { display: none; }
+        .mus-full .mus-session-end { flex-shrink: 0; padding: 0 10px 8px; background: transparent; }
         @media (min-width: 768px) {
           .preview-sheet { right: auto; left: 50%; width: min(520px, calc(100vw - 32px)); transform: translateX(-50%); }
         }
@@ -1033,7 +1124,7 @@ export default function MushafPreviewPage() {
 
       {showMushaf && !loading && !error && page && (
         <div
-          className="mushaf-card preview-workspace mus-swipe-zone"
+          className={`mushaf-card preview-workspace mus-swipe-zone${isReciterPreview ? ' mus-full' : ''}${viewerMode ? ' mus-viewer' : ''}`}
           ref={mushafCardRef}
           onPointerDown={handleSwipeStart}
           onPointerMove={handleSwipeMove}
@@ -1041,6 +1132,16 @@ export default function MushafPreviewPage() {
           onPointerCancel={() => { swipeRef.current.moved = false; }}
         >
           <div className="mus-band">
+            {isReciterPreview && (
+              <button
+                type="button"
+                className="mus-exit"
+                aria-label={viewerMode ? 'العودة للرصد' : 'إنهاء الجلسة'}
+                onClick={() => { if (viewerMode) router.push(recordPath); else setFinishConfirmOpen(true); }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
+            )}
             <div className={`mus-band-timer ${timerRunning ? 'running' : ''}`} aria-label="مؤقت التسميع">
               <button
                 type="button"
@@ -1076,31 +1177,25 @@ export default function MushafPreviewPage() {
             ref={mushafTextRef}
             style={{ fontFamily: pageFontFamily }}
           >
-            {page.startsWithBismillah && (
-              <div className="mus-bism">
-                بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
-              </div>
-            )}
-            {linesWithBanners.map((item, idx) => {
-              if (item.kind === 'banner') {
-                const b = item.data;
+            {page.lines.map((line) => {
+              if (line.kind === 'title') {
                 return (
-                  <div key={`banner-${b.surahNumber}-${idx}`}>
-                    <div className="mus-sep">
-                      <i /> سورة {b.surahName} <i />
-                    </div>
-                    {b.surahNumber !== 9 && (
-                      <div className="mus-bism">
-                        بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
-                      </div>
-                    )}
+                  <div key={`title-${line.lineNumber}`} className="mus-sep">
+                    <i /> سورة {line.name} <i />
                   </div>
                 );
               }
-              const line: Line = item.data;
+              if (line.kind === 'bism') {
+                return (
+                  <div key={`bism-${line.lineNumber}`} className="mus-bism qb" style={{ fontFamily: `"${qcfFamily(1)}", 'Amiri Quran', serif` }}>
+                    {BISM_GLYPHS.map((g) => <span key={g}>{g}</span>)}
+                  </div>
+                );
+              }
               return (
-                <div key={`line-${line.lineNumber}`} className="msline">
-                  {line.segments.map((seg, si) => {
+                <div key={`line-${line.lineNumber}`} className="msline" data-center={line.center ? '1' : undefined}>
+                  <span className="ms-hl" aria-hidden="true" />
+                  {(line.segments || []).flatMap((seg, si) => {
                     const ms = marksFor(seg.surah, seg.ayah);
                     const hasErr = ms.some((m) => m.type === 'error');
                     const hasAlt = ms.some((m) => m.type === 'alert');
@@ -1111,18 +1206,20 @@ export default function MushafPreviewPage() {
                       hasErr && !hasAlt && 'm-error',
                       hasAlt && !hasErr && 'm-alert'
                     ].filter(Boolean).join(' ');
-                    const segText = seg.codes.join('') + (seg.endMarker && seg.endCode ? seg.endCode : '');
-                    return (
+                    const words = seg.endMarker && seg.endCode ? [...seg.codes, seg.endCode] : seg.codes;
+                    const label = `سورة ${page.surahsOnPage.find((s) => s.number === seg.surah)?.name || seg.surah}، الآية ${seg.ayah}`;
+                    const open = () => {
+                      if (Date.now() < suppressAyahTapUntilRef.current) return;
+                      setSheetFor({ surah: seg.surah, ayah: seg.ayah });
+                    };
+                    return words.map((w, wi) => (
                       <span
-                        key={`seg-${line.lineNumber}-${si}`}
-                        className={cls}
-                        onClick={() => {
-                          if (Date.now() < suppressAyahTapUntilRef.current) return;
-                          setSheetFor({ surah: seg.surah, ayah: seg.ayah });
-                        }}
+                        key={`w-${line.lineNumber}-${si}-${wi}`}
+                        className={wi === words.length - 1 && seg.endMarker ? `${cls} ms-num` : wi === 0 && seg.hizbMark ? `${cls} ms-hizb` : cls}
+                        onClick={open}
                         role="button"
-                        tabIndex={0}
-                        aria-label={`سورة ${page.surahsOnPage.find((s) => s.number === seg.surah)?.name || seg.surah}، الآية ${seg.ayah}`}
+                        tabIndex={wi === 0 ? 0 : -1}
+                        aria-label={wi === 0 ? label : undefined}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
@@ -1130,9 +1227,9 @@ export default function MushafPreviewPage() {
                           }
                         }}
                       >
-                        {segText}
+                        {w}
                       </span>
-                    );
+                    ));
                   })}
                 </div>
               );

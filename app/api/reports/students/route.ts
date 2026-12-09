@@ -29,6 +29,8 @@ export async function GET(req: NextRequest) {
       .from(students)
       .leftJoin(circles, eq(students.circleId, circles.id))
       .leftJoin(committees, eq(students.committeeId, committees.id))
+      // المشرف يشوف طلاب لجنته فقط (فيها أرقام الهوية وجوالات أولياء الأمور)
+      .where(g.session.role === 'supervisor' ? eq(students.committeeId, g.session.committeeId ?? -1) : undefined)
       .orderBy(students.name),
     db.select({
       studentId: studentHizbs.studentId,

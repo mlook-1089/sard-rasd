@@ -4,7 +4,8 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'منصة رصد — برنامج السرد',
   description: 'منصة تتبع إنجاز طلاب تحفيظ القرآن الكريم',
-  themeColor: '#013856'
+  themeColor: '#013856',
+  appleWebApp: { capable: true, title: 'رصد السرد', statusBarStyle: 'default' }
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -23,6 +24,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link
           href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
           rel="stylesheet"
+        />
+
+        {/* بعد كل نشر تتغير ملفات الصفحات؛ الصفحة المفتوحة القديمة تطلب ملفًا انحذف فتبيضّ.
+            هنا نحدّث الصفحة تلقائيًا مرة واحدة (حالة التسميع الجاري محفوظة في الجوال وترجع). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){
+  function stale(m){ m=String(m||''); return /ChunkLoadError|Loading chunk [\\w-]+ failed|Loading CSS chunk|Failed to fetch dynamically imported module/i.test(m); }
+  function heal(){
+    try{ var k='sard_chunk_reload', t=+sessionStorage.getItem(k)||0; if(Date.now()-t<15000) return; sessionStorage.setItem(k,String(Date.now())); }catch(e){}
+    location.reload();
+  }
+  window.addEventListener('error',function(e){ if(stale(e&&e.message)||stale(e&&e.error&&(e.error.name+' '+e.error.message))) heal(); },true);
+  window.addEventListener('unhandledrejection',function(e){ var r=e&&e.reason; if(stale(r&&(r.name+' '+r.message))) heal(); });
+})();`
+          }}
         />
 
         {/* Tailwind Play CDN — same approach as ibn-kathir prior to compilation. */}

@@ -1,0 +1,663 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import PageLoading from '@/components/PageLoading';
+import { withViewTransition } from '@/lib/viewTransition';
+
+type Student = {
+  id: number; name: string; level: string | null; status: string;
+  circleId: number | null; committeeId: number | null;
+  circleName: string | null; committeeName: string | null;
+};
+type ReportRow = {
+  id: number; target: number; memorized: number; completionNum: number;
+  avgScore: number; scoredCount: number;
+};
+type SessRow = {
+  id: number; startedAt: string; durationSeconds: number | null;
+  hizbNumber: number; errors: number; alerts: number; score: number | null;
+  passed: boolean | null; reciterName: string; programId?: number | null;
+};
+
+type SortKey = 'name' | 'circleName' | 'target' | 'memorized' | 'left' | 'avgScore';
+type SortDir = 'asc' | 'desc';
+
+type Combined = Student & {
+  target: number;
+  memorized: number;
+  completionNum: number;
+  avgScore: number;
+  scoredCount: number;
+};
+
+function fmtDate(d: string | null) {
+  if (!d) return '—';
+  try { return new Date(d).toLocaleDateString('ar', { year: 'numeric', month: 'short', day: 'numeric' }); }
+  catch { return d; }
+}
+
+// Color tier based on the AVERAGE SCORE, aligned with the grading thresholds (pass = 60)
+// تدرّج عشر درجات (نفس ألوان موقع الاختبارات)
+const TONES = ['#C22F2B', '#D9551F', '#E1761F', '#DE9223', '#CBAA26', '#A8B12B', '#7FAE33', '#55A03C', '#2F8F45', '#14804A'];
+function pctColor(p: number): string {
+  if (!p) return 'var(--ink3)';
+  return TONES[Math.min(10, Math.max(1, Math.ceil(p / 10))) - 1];
+}
+
+// آخر بيانات محمّلة: إذا رجعت للصفحة تظهر فورًا وتتحدث بالخلفية
+const reportCache = new Map<string, Combined[]>();
+
+export default function StudentsReport({ committeeId, title, backHref, onClose }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void } = {}) {
+  const cacheKey = String(committeeId ?? 'own');
+  const cached = reportCache.get(cacheKey) ?? null;
+  const [students, setStudents] = useState<Combined[]>(cached ?? []);
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState<Combined | null>(null);
+  const listScroll = useRef(0);
+  const scroller = () => (typeof document !== 'undefined' ? document.querySelector<HTMLElement>('.sr-modal-body') : null);
+  const scrollTo = (y: number) => { const el = scroller(); if (el) el.scrollTop = y; else window.scrollTo(0, y); };
+  function openDetail(s: Combined) { const el = scroller(); listScroll.current = el ? el.scrollTop : window.scrollY; withViewTransition(() => { setSel(s); scrollTo(0); }); }
+  function closeDetail() { withViewTransition(() => { setSel(null); scrollTo(listScroll.current); }); }
+  const [loading, setLoading] = useState(!cached);
+  const [fresh, setFresh] = useState(() => !cached);
+  useEffect(() => { if (!fresh || loading) return; const t = setTimeout(() => setFresh(false), 600); return () => clearTimeout(t); }, [fresh, loading]);
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [fil, setFil] = useState<'all' | 'done' | 'left' | 'none'>('all');
+
+  useEffect(() => {
+    // Isolated requests: a failed aggregates endpoint must NOT hide the student list.
+    const safeJson = (url: string) =>
+      fetch(url)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+
+    Promise.all([
+      safeJson('/api/students'),
+      safeJson('/api/reports/students?format=json')
+    ])
+      .then(([stData, repData]) => {
+        const activeStudents: Student[] = ((stData?.rows || []) as any[])
+          .filter((s) => s.status === 'active' && (committeeId == null || s.committeeId === committeeId));
+        const repMap = new Map<number, ReportRow>();
+        for (const r of (repData?.rows || [])) {
+          repMap.set(r.id, {
+            id: r.id,
+            target: Number(r.target || 0),
+            memorized: Number(r.memorized || 0),
+            completionNum: Number(r.completionNum || 0),
+            avgScore: Number(r.avgScore || 0),
+            scoredCount: Number(r.scoredCount || 0)
+          });
+        }
+        const combined: Combined[] = activeStudents.map((s) => {
+          const rep = repMap.get(s.id);
+          return {
+            ...s,
+            target: rep?.target ?? 0,
+            memorized: rep?.memorized ?? 0,
+            completionNum: rep?.completionNum ?? 0,
+            avgScore: rep?.avgScore ?? 0,
+            scoredCount: rep?.scoredCount ?? 0
+          };
+        });
+        reportCache.set(cacheKey, combined);
+        setStudents(combined);
+      })
+      .finally(() => setLoading(false));
+  }, [committeeId, cacheKey]);
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { setSortKey(key); setSortDir(key === 'name' || key === 'circleName' ? 'asc' : 'desc'); }
+  }
+
+  function sortGlyph(key: SortKey) {
+    if (sortKey !== key) return <span className="st-sort">▼</span>;
+    return <span className="st-sort on">{sortDir === 'asc' ? '▲' : '▼'}</span>;
+  }
+
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const list = students.filter((s) => {
+      if (fil === 'done' && !(s.target > 0 && s.memorized >= s.target)) return false;
+      if (fil === 'left' && !(s.memorized > 0 && s.memorized < s.target)) return false;
+      if (fil === 'none' && s.memorized > 0) return false;
+      if (!query) return true;
+      return (
+        (s.name || '').toLowerCase().includes(query) ||
+        (s.level || '').toLowerCase().includes(query) ||
+        (s.circleName || '').toLowerCase().includes(query)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'name' || sortKey === 'circleName') {
+        cmp = ((a[sortKey] || '') as string).localeCompare((b[sortKey] || '') as string, 'ar');
+      } else if (sortKey === 'left') {
+        cmp = Math.max(0, a.target - a.memorized) - Math.max(0, b.target - b.memorized);
+      } else {
+        cmp = (a[sortKey] as number) - (b[sortKey] as number);
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [students, q, sortKey, sortDir, fil]);
+
+  if (sel) return <StudentDetail student={sel} onBack={closeDetail} />;
+  if (loading && students.length === 0) return <PageLoading />;
+
+  return (
+    <div className={fresh ? 'u-page pg-enter data-in' : 'u-page pg-enter'}>
+      <style dangerouslySetInnerHTML={{ __html: `
+        .st-rpt-card {
+          background: var(--card);
+          border: 1px solid var(--line);
+          border-radius: 18px;
+          overflow: hidden;
+          box-shadow: var(--shadow);
+        }
+        .st-rpt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .st-rpt-scroll::-webkit-scrollbar { height: 4px; }
+        .st-rpt-scroll::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 4px; }
+        .st-rpt-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 14px 16px;
+          gap: 10px;
+          background: var(--brand);
+        }
+        .st-rpt-title { font-weight: 800; font-size: 15.5px; color: #fff; }
+        .st-rpt-count {
+          color: rgba(255,255,255,.7);
+          font-weight: 800;
+          font-size: 12.5px;
+          font-variant-numeric: tabular-nums;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        .st-rpt-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .st-rpt-table th, .st-rpt-table td { padding: 9px 12px; text-align: start; border-bottom: 1px solid var(--line); white-space: nowrap; }
+        .st-rpt-table th {
+          font-size: 11.5px; letter-spacing: .6px; font-weight: 700; color: var(--ink3);
+          background: var(--card2); position: sticky; top: 0; cursor: pointer; user-select: none;
+        }
+        .st-rpt-table th:hover { color: var(--brand); }
+        .st-rpt-table .n { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+        /* إزاحة الأعمدة لليمين بطلب عمر (العنوان والقيم معًا) */
+        .st-rpt-table .c-t { padding-inline: 8px 16px; }
+        .st-rpt-table .c-m { padding-inline: 9px 15px; }
+        .st-rpt-table .c-l { padding-inline: 10px 14px; }
+        .st-rpt-table .rk { width: 1%; color: var(--ink3); font-weight: 600; font-variant-numeric: tabular-nums; cursor: default; }
+        .st-rpt-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--brand) 5%, var(--card)); }
+        .st-rpt-table tbody tr:hover { background: color-mix(in srgb, var(--brand) 10%, var(--card)); }
+        .st-rpt-table tr:last-child td { border-bottom: 0; }
+        .st-rpt-table td.cc { color: var(--ink2); }
+        .st-rpt-link { background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; text-align: start; color: var(--ink); font-size: 14px; font-weight: 800; }
+        .st-rpt-link:hover { color: var(--brand); }
+        .st-pct { font-weight: 800; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+        .st-sort { display: inline-block; margin-inline-start: 4px; font-size: 9px; opacity: .35; }
+        .st-sort.on { opacity: 1; color: var(--gold); }
+        .st-circle-sub { font-size: 11.5px; color: var(--ink3); display: none; margin-top: 2px; }
+
+        /* === Mobile (≤ 640px): switch to per-student cards === */
+        .st-desktop-view { display: block; }
+        .st-mobile-view { display: none; }
+        @media (max-width: 640px) {
+          .st-rpt-head { padding: 12px 14px; }
+          .st-rpt-table th, .st-rpt-table td { padding: 8px 3px; font-size: 13px; }
+          .st-rpt-table th { font-size: 10.5px; letter-spacing: 0; }
+          .st-sort { margin-inline-start: 1px; font-size: 7px; }
+          .st-rpt-table .c-t { padding-inline: 0 8px; }
+          .st-rpt-table .c-m { padding-inline: 0 6px; }
+          .st-rpt-table .c-l { padding-inline: 1px 5px; }
+          .st-rpt-table .rk { display: none; }
+          .st-rpt-table td.nm, .st-rpt-table th.nm { padding-inline-start: 10px; }
+          .st-rpt-table td.nm .st-rpt-link { display: block; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .st-rpt-table .cc { display: none; }
+          .st-circle-sub { display: block; font-size: 11px; margin-top: 1px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .st-rpt-table th:last-child, .st-rpt-table td:last-child { padding-inline-end: 10px; }
+          .st-rpt-link { font-size: 13px; }
+          .st-pct { font-size: 14px; }
+        }
+
+        .st-cards-list { display: flex; flex-direction: column; }
+        .st-stu-card {
+          background: var(--card);
+          padding: 12px 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+          border-bottom: 1px solid var(--line);
+        }
+        .st-stu-card:last-child { border-bottom: 0; }
+        .st-stu-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .st-stu-name {
+          background: none; border: 0;
+          color: var(--brand-ink); font-weight: 800; font-size: 15px;
+          text-align: start; padding: 0;
+          text-decoration: underline;
+          text-decoration-color: color-mix(in srgb, var(--brand-ink) 40%, transparent);
+          text-underline-offset: 3px;
+          flex: 1; min-width: 0;
+          overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+          font-family: inherit; cursor: pointer;
+        }
+        .st-stu-pct {
+          font-weight: 800; font-size: 14.5px;
+          font-variant-numeric: tabular-nums;
+          flex-shrink: 0;
+          padding: 4px 11px;
+          border-radius: 99px;
+          background: color-mix(in srgb, currentColor 12%, transparent);
+          border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+        }
+        .st-stu-sub { color: var(--ink3); font-size: 12px; margin-top: -2px; }
+        .st-stu-meta { color: var(--ink2); font-size: 12.5px; display: flex; gap: 10px; flex-wrap: wrap; }
+        .st-stu-meta .sep { color: var(--ink3); opacity: .5; }
+        .st-stu-meta b { color: var(--ink); font-weight: 700; margin-inline-start: 3px; }
+        .sr-info { padding: 12px 14px; border-radius: 14px; color: #fff; background: var(--brand); margin-bottom: 12px; }
+        .sr-info .t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+        .sr-info .t span { font-size: 13px; font-weight: 800; }
+        .sr-info .t small { font-size: 11.5px; font-weight: 600; opacity: .72; }
+        .sr-info .ks { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .sr-info .ks > div { text-align: center; padding: 0 4px; }
+        .sr-info .ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .sr-info .ks b { display: block; font-size: 22px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .sr-info .ks small { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .sr-info .pg { margin-top: 11px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.16); overflow: hidden; } .sr-info .pg i { display: block; height: 100%; background: #4BE08A; border-radius: 6px; transition: width .6s ease; }
+        .sr-flt { display: flex; gap: 4px; background: var(--card2); border-radius: 10px; padding: 3px; margin-bottom: 10px; }
+        .sr-flt button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 7px 2px; font-family: inherit; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; transition: background .2s; }
+        .sr-flt button b { font-size: 11px; color: var(--ink3); margin-inline-start: 3px; }
+        .sr-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+        .sr-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center; width: 100%; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; }
+        .sr-row:last-child { border-bottom: 0; }
+        .sr-row .n { font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sr-row .p { font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .sr-row .m { font-size: 12px; color: var(--ink3); font-weight: 600; } .sr-row .m b { color: var(--ink2); font-variant-numeric: tabular-nums; }
+        .sr-row .bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; } .sr-row .bar i { display: block; height: 100%; background: var(--ok); border-radius: 4px; }
+      ` }} />
+
+      {(title || backHref) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+          {backHref && <a href={backHref} className="u-icon-btn" aria-label="رجوع" style={{ textDecoration: 'none' }}>→</a>}
+          {title && <h1 style={{ margin: 0, flex: 1, fontSize: 19, fontWeight: 800, color: 'var(--ink)' }}>{title}</h1>}
+          {onClose && <button type="button" onClick={onClose} className="u-icon-btn" aria-label="إغلاق" style={{ fontSize: 18 }}>✕</button>}
+        </div>
+      )}
+
+      {!loading && students.length > 0 && (() => {
+        const tgt = students.reduce((a, x) => a + x.target, 0);
+        const mem = students.reduce((a, x) => a + x.memorized, 0);
+        const scored = students.filter((x) => x.scoredCount > 0);
+        const avg = scored.length ? Math.round(scored.reduce((a, x) => a + x.avgScore, 0) / scored.length) : 0;
+        const pct = tgt ? Math.round((mem / tgt) * 100) : 0;
+        return (
+          <section className="sr-info">
+            <div className="t"><span>{title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>متوسط الدرجات {avg}%</small></div>
+            <div className="ks">
+              <div><b>{tgt}</b><small>الكل</small></div>
+              <div><b style={{ color: '#8EE3B5' }}>{mem}</b><small>سُمّعت</small></div>
+              <div><b style={{ color: '#FFB4B4' }}>{Math.max(0, tgt - mem)}</b><small>المتبقي</small></div>
+              <div><b>{pct}%</b><small>الإنجاز</small></div>
+            </div>
+            <div className="pg"><i style={{ width: `${pct}%` }} /></div>
+          </section>
+        );
+      })()}
+
+      <div className="sr-flt">
+        {([['all', 'الكل', students.length], ['done', 'أتمّوا', students.filter((x) => x.target > 0 && x.memorized >= x.target).length], ['left', 'باقي عليهم', students.filter((x) => x.memorized > 0 && x.memorized < x.target).length], ['none', 'ما بدأوا', students.filter((x) => x.memorized === 0).length]] as const).map(([v, l, n]) => (
+          <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>{l}<b>{n}</b></button>
+        ))}
+      </div>
+
+      <div className="u-search" style={{ marginBottom: 12 }}>
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الطالب أو الحلقة..." />
+      </div>
+
+      {loading ? (
+        <div className="u-empty">...جاري التحميل</div>
+      ) : students.length === 0 ? (
+        <div className="u-empty">{committeeId != null ? 'لا يوجد طلاب في هذه اللجنة' : 'لا يوجد طلاب في لجنتك'}</div>
+      ) : filtered.length === 0 ? (
+        <div className="u-empty">لا توجد نتائج مطابقة للبحث</div>
+      ) : (
+        <div className="st-rpt-card">
+          <div className="st-rpt-head">
+            <div className="st-rpt-title">تقرير الطلاب التفصيلي</div>
+            <div className="st-rpt-count">{filtered.length}</div>
+          </div>
+          <div className="st-rpt-scroll st-desktop-view">
+          <table className="st-rpt-table">
+            <thead>
+              <tr>
+                <th className="rk">#</th>
+                <th className="nm" onClick={() => toggleSort('name')}>الطالب{sortGlyph('name')}</th>
+                <th className="cc" onClick={() => toggleSort('circleName')}>الحلقة{sortGlyph('circleName')}</th>
+                <th className="n c-t" onClick={() => toggleSort('target')}>الأحزاب{sortGlyph('target')}</th>
+                <th className="n c-m" onClick={() => toggleSort('memorized')}>المرصود{sortGlyph('memorized')}</th>
+                <th className="n c-l" onClick={() => toggleSort('left')}>المتبقي{sortGlyph('left')}</th>
+                <th className="n" onClick={() => toggleSort('avgScore')}>النسبة{sortGlyph('avgScore')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((s, i) => (
+                <tr key={s.id}>
+                  <td className="rk">{i + 1}</td>
+                  <td className="nm">
+                    <button type="button" onClick={() => openDetail(s)} className="st-rpt-link">{s.name}</button>
+                    {s.circleName && <div className="st-circle-sub">{s.circleName}</div>}
+                  </td>
+                  <td className="cc"><span>{s.circleName || '—'}</span></td>
+                  <td className="n c-t" style={{ color: 'var(--ink2)' }}>{s.target}</td>
+                  <td className="n c-m">{s.memorized}</td>
+                  {(() => { const left = Math.max(0, s.target - s.memorized); return (
+                    <td className="n c-l" style={{ color: left > 0 ? 'var(--bad)' : 'var(--ink3)', fontWeight: 800 }}>{left > 0 ? left : '—'}</td>
+                  ); })()}
+                  <td className="n">
+                    <span className="st-pct" style={{ color: pctColor(s.avgScore) }}>
+                      {s.scoredCount > 0 ? `${s.avgScore}%` : '—'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ======================================================
+// Student Detail — hizb grid view with colors + reciter
+// ======================================================
+type HizbStat = {
+  hizb: number;
+  attempts: number;
+  passed: boolean;
+  bestScore: number | null;
+  lastDate: string | null;
+  lastReciter: string | null;
+  isAssigned: boolean;
+  lastScore: number | null;
+  lastErrors: number;
+  lastAlerts: number;
+};
+
+function StudentDetail({ student, onBack }: { student: Combined; onBack: () => void }) {
+  const [rows, setRows] = useState<SessRow[]>([]);
+  const [targetHizbs, setTargetHizbs] = useState<number[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [focusHizb, setFocusHizb] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    Promise.all([
+      fetch(`/api/sessions?studentId=${student.id}`).then((r) => r.json()),
+      fetch(`/api/students/${student.id}`).then((r) => r.json())
+    ])
+      .then(([sessData, stData]) => {
+        setRows(sessData.rows || []);
+        setTargetHizbs(((stData.hizbs || []) as number[]).sort((a, b) => a - b));
+      })
+      .finally(() => setLoading(false));
+  }, [student.id]);
+
+  // Build per-hizb aggregate from BOTH the assigned list and every session the
+  // student has ever had. Any hizb the student has actually recited always
+  // appears in the grid, even if it isn't on their assigned list.
+  const hizbStats: HizbStat[] = useMemo(() => {
+    const assignedSet = new Set(targetHizbs);
+    const byHizb = new Map<number, HizbStat>();
+    for (const h of targetHizbs) {
+      byHizb.set(h, { hizb: h, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: true, lastScore: null, lastErrors: 0, lastAlerts: 0 });
+    }
+    // Chronological order so lastReciter / lastDate reflect the latest session.
+    const sortedRows = [...rows].sort((a, b) =>
+      new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()
+    );
+    for (const r of sortedRows) {
+      let stat = byHizb.get(r.hizbNumber);
+      if (!stat) {
+        stat = { hizb: r.hizbNumber, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: assignedSet.has(r.hizbNumber), lastScore: null, lastErrors: 0, lastAlerts: 0 };
+        byHizb.set(r.hizbNumber, stat);
+      }
+      stat.attempts++;
+      if (r.passed === true) stat.passed = true;
+      if (r.score != null && (stat.bestScore == null || r.score > stat.bestScore)) {
+        stat.bestScore = r.score;
+      }
+      stat.lastDate = r.startedAt;
+      if (r.score != null) { stat.lastScore = r.score; stat.lastErrors = r.errors || 0; stat.lastAlerts = r.alerts || 0; }
+      stat.lastReciter = r.reciterName || stat.lastReciter;
+    }
+    return Array.from(byHizb.values()).sort((a, b) => a.hizb - b.hizb);
+  }, [targetHizbs, rows]);
+
+  // Sessions for the focused hizb (deep dive)
+  const focusSessions = useMemo(() => {
+    if (focusHizb == null) return [];
+    return rows
+      .filter((r) => r.hizbNumber === focusHizb)
+      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+  }, [rows, focusHizb]);
+
+  return (
+    <div className="u-page pg-enter">
+      <style dangerouslySetInnerHTML={{ __html: `
+        .hz-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+          gap: 6px;
+        }
+        .hz-card {
+          background: var(--card);
+          border: 1.5px solid var(--line);
+          border-radius: 11px;
+          padding: 6px 4px 5px;
+          text-align: center;
+          cursor: pointer;
+          transition: transform .12s, border-color .12s;
+          position: relative;
+          overflow: hidden;
+        }
+        .hz-card:active { transform: scale(.96); }
+        .hz-card .hz-num { font-size: 17px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+        .hz-card .hz-label { display: none; }
+        .hz-card .hz-status { display: block; margin-top: 2px; font-size: 10px; font-weight: 700; }
+        .hz-card.passed { background: color-mix(in srgb, var(--ok) 9%, var(--card)); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+        .hz-card.passed .hz-num, .hz-card.passed .hz-status { color: var(--ok); }
+        .hz-card.attempted { background: color-mix(in srgb, var(--warn) 9%, var(--card)); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+        .hz-card.attempted .hz-num, .hz-card.attempted .hz-status { color: var(--warn); }
+        .hz-card.pending .hz-num, .hz-card.pending .hz-status { color: var(--ink3); }
+        .hz-card.extra {
+          border-style: dashed;
+          border-color: color-mix(in srgb, var(--brand-ink) 35%, var(--line));
+        }
+        .hz-score { font-size: 11px; font-weight: 800; margin-top: 1px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+        .hz-reciter { font-size: 9.5px; margin-top: 1px; color: var(--ink3); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .hz-attempts { position: absolute; top: 3px; inset-inline-end: 4px; font-size: 9px; color: var(--ink3); font-weight: 700; }
+        .hz-extra-tag { position: absolute; top: 3px; inset-inline-start: 4px; font-size: 8.5px; color: var(--brand-ink); font-weight: 700; }
+        .hz-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; margin-top: 12px; color: var(--ink2); }
+        .hz-legend .leg { display: inline-flex; align-items: center; gap: 5px; }
+        .hz-legend .dot { width: 10px; height: 10px; border-radius: 50%; }
+        .hz-legend .dot.ok { background: var(--ok); }
+        .hz-legend .dot.warn { background: var(--warn); }
+        .hz-legend .dot.mute { background: var(--ink3); }
+
+        .sess-card {
+          border: 1px solid var(--line);
+          border-radius: 11px;
+          padding: 10px 12px;
+        }
+        .sess-card.passed { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+        .sess-card.failed { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+        .sess-card.open { background: var(--muted-bg); }
+        .sess-reciter {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          background: var(--card);
+          border: 1px solid var(--line);
+          padding: 3px 9px;
+          border-radius: 99px;
+          font-size: 11.5px;
+          font-weight: 700;
+          color: var(--brand-ink);
+          margin-top: 6px;
+        }
+      ` }} />
+
+      <style dangerouslySetInnerHTML={{ __html: `
+        .sd-back { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; margin-bottom: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--brand); font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+        .sd-back:active { transform: scale(.97); }
+        .sd-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .sd { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 0 12px; overflow: hidden; display: grid; gap: 12px; }
+        .sd > *:not(.sd-h) { margin-inline: 12px; }
+        .sd-h { display: flex; align-items: flex-end; gap: 8px; padding: 12px 12px 10px; background: var(--brand); color: #fff; }
+        .sd-h b { display: block; font-size: 15px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sd-h small { display: block; font-size: 11.5px; font-weight: 600; color: rgba(255,255,255,.72); }
+        .sd-pct { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; flex-shrink: 0; line-height: 1; }
+        .sd-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+        .sd-j { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
+        .sd-jl { background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; text-align: center; padding: 3px 4px; }
+        .sd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; }
+        .sd-c { position: relative; min-width: 0; height: 60px; padding: 3px 2px; border-radius: 8px; border: 1.5px dashed #cbd5e1; background: #f8fafc; display: grid; grid-template-rows: 13px 18px 12px; align-content: center; justify-items: center; gap: 1px; font-family: inherit; cursor: pointer; color: #334155; transition: transform .12s ease; }
+        .sd-c:active { transform: scale(.95); }
+        .sd-c small { font-size: 10px; font-weight: 800; }
+        .sd-c b { font-size: 15px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; color: #94a3b8; }
+        .sd-c em { font-style: normal; display: flex; gap: 5px; font-size: 9.5px; line-height: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .sd-c em .e { color: #b91c1c; } .sd-c em .a { color: #d97706; } .sd-c em .x { color: var(--ink3); }
+        .sd-c.ok { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .sd-c.ok b { color: #15803d; }
+        .sd-c.bad { background: #fdecec; border: 1.5px solid #f5c2c7; } .sd-c.bad b { color: #b91c1c; }
+        .sd-c.extra { border-style: dashed; border-color: color-mix(in srgb, var(--brand) 45%, transparent); }
+        .sd-lg { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; font-size: 11px; font-weight: 700; color: var(--ink3); }
+        .sd-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; }
+      ` }} />
+
+      <button type="button" className="sd-back" onClick={onBack}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        رجوع للتقرير
+      </button>
+
+      {(() => {
+        const assigned = hizbStats.filter((h) => h.isAssigned);
+        const done = assigned.filter((h) => h.attempts > 0).length;
+        const earned = assigned.reduce((a, h) => a + (h.bestScore ?? 0), 0);
+        const pct = assigned.length ? Math.round((earned / (assigned.length * 100)) * 1000) / 10 : 0;
+        const juzs = Array.from(new Set(hizbStats.map((h) => Math.ceil(h.hizb / 2))));
+        return (
+          <div className="sd">
+            <div className="sd-h">
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <b>{student.name}</b>
+                <small>{student.circleName || 'بدون حلقة'} · {assigned.length} حزب · تم {done}</small>
+              </div>
+              <span className="sd-pct" dir="ltr" style={{ color: pct >= 70 ? '#8EE3B5' : pct >= 60 ? '#F5D78A' : pct > 0 ? '#FFB4B4' : 'rgba(255,255,255,.55)' }}>
+                {pct % 1 === 0 ? pct.toFixed(0) : pct.toFixed(1)}%
+              </span>
+            </div>
+
+            {loading ? (
+              <div className="u-empty">...جاري التحميل</div>
+            ) : hizbStats.length === 0 ? (
+              <div className="u-empty">لا توجد أحزاب مسندة ولا جلسات مسجّلة لهذا الطالب</div>
+            ) : (
+              <>
+                <div className="sd-g">
+                  {juzs.map((j) => (
+                    <div key={j} className="sd-j">
+                      <div className="sd-jl">الجزء {j}</div>
+                      <div className="sd-pair">
+                        {hizbStats.filter((h) => Math.ceil(h.hizb / 2) === j).map((h) => {
+                          const cls = h.passed ? ' ok' : h.attempts > 0 ? ' bad' : '';
+                          return (
+                            <button
+                              key={h.hizb}
+                              type="button"
+                              className={`sd-c${cls}${!h.isAssigned ? ' extra' : ''}`}
+                              onClick={() => setFocusHizb(h.hizb)}
+                              title={!h.isAssigned ? 'خارج الأحزاب المحددة' : undefined}
+                            >
+                              <small>حزب {h.hizb}</small>
+                              <b>{h.lastScore ?? '—'}</b>
+                              <em>
+                                {h.lastErrors > 0 && <span className="e">{h.lastErrors}</span>}
+                                {h.lastAlerts > 0 && <span className="a">{h.lastAlerts}</span>}
+                                {h.attempts > 1 && <span className="x">×{h.attempts}</span>}
+                              </em>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="sd-lg">
+                  <span><i style={{ background: '#b91c1c' }} />أخطاء</span>
+                  <span><i style={{ background: '#d97706' }} />تنبيهات</span>
+                  <span>×عدد المحاولات</span>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Hizb detail bottom sheet */}
+      <div className={`u-sheet-bg ${focusHizb != null ? 'show' : ''}`} onClick={() => setFocusHizb(null)} />
+      <div className={`u-sheet ${focusHizb != null ? 'show' : ''}`}>
+        <div className="grab" />
+        {focusHizb != null && (
+          <>
+            <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 15, marginBottom: 12 }}>
+              الحزب {focusHizb} · {student.name}
+            </div>
+            {focusSessions.length === 0 ? (
+              <div className="u-empty" style={{ margin: '20px 0' }}>لم يُسمَّع هذا الحزب بعد</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 12 }}>
+                {focusSessions.map((r) => {
+                  const cls = r.passed === true ? 'passed' : r.passed === false ? 'failed' : 'open';
+                  return (
+                    <div key={r.id} className={`sess-card ${cls}`}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
+                        <b style={{ fontSize: 13 }}>{fmtDate(r.startedAt)}</b>
+                        {r.score != null ? (
+                          <span className={`u-pill ${r.passed ? 'ok' : 'bad'}`}>{r.score}</span>
+                        ) : (
+                          <span className="u-pill mute">مفتوحة</span>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 10, fontSize: 12, flexWrap: 'wrap', color: 'var(--ink2)' }}>
+                        <span style={{ color: 'var(--bad)' }}>أخطاء: <b>{r.errors}</b></span>
+                        <span style={{ color: 'var(--warn)' }}>تنبيهات: <b>{r.alerts}</b></span>
+                      </div>
+                      <div>
+                        <span className="sess-reciter">
+                          <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 11V7a2 2 0 10-4 0v4M5 11h14l-1 10H6L5 11z"/>
+                          </svg>
+                          المسمع: {r.reciterName || 'بدون اسم'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <button className="u-btn u-btn-g w sm" onClick={() => setFocusHizb(null)} style={{ marginTop: 6 }}>
+              إغلاق
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

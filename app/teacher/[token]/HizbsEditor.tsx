@@ -696,7 +696,7 @@ export default function HizbsEditor({
             aria-label={`أجزاء ${studentName}`}
             onClick={() => !saving && closeModal()}
           >
-            <style>{`
+            <style dangerouslySetInnerHTML={{ __html: `
               .jz-ov { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .28s ease; }
               .jz-ov.in { opacity: 1; }
               .jz-sheet { width: 100%; max-width: 460px; max-height: 90vh; background: var(--card); border-radius: 22px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); display: flex; flex-direction: column; overflow: hidden; transform: translateY(24px) scale(.98); opacity: 0; transition: transform .34s cubic-bezier(.2,.8,.2,1), opacity .24s ease; }
@@ -736,7 +736,7 @@ export default function HizbsEditor({
               @media (prefers-reduced-motion: reduce) {
                 .jz-ov, .jz-sheet, .jz-c { transition: none; animation: none; }
               }
-            `}</style>
+            ` }} />
             <div className="jz-sheet" onClick={(e) => e.stopPropagation()}>
               <div className="jz-grip" aria-hidden="true" />
               <div className="jz-head">
@@ -910,7 +910,7 @@ function AbsentButton({
     </button>
     {ask && typeof document !== 'undefined' && createPortal(
       <div className={`ab-ov${askShown ? ' in' : ''}`} role="dialog" aria-modal="true" aria-label="تأكيد" onClick={closeAsk}>
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           .ab-ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(0,20,35,.45); opacity: 0; transition: opacity .24s ease; }
           .ab-ov.in { opacity: 1; }
           .ab-box { width: 100%; max-width: 320px; background: var(--card); border-radius: 18px; padding: 18px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); text-align: center; transform: translateY(14px) scale(.97); opacity: 0; transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
@@ -922,7 +922,7 @@ function AbsentButton({
           .ab-acts button:active { transform: scale(.97); }
           .ab-yes { background: var(--warn); color: #fff; }
           .ab-no { background: transparent; color: var(--ink2); box-shadow: inset 0 0 0 1.5px var(--line); }
-        `}</style>
+        ` }} />
         <div className="ab-box" onClick={(e) => e.stopPropagation()}>
           <p>{studentName}<br /><b>لن يحضر؟</b></p>
           <div className="ab-acts">
@@ -1061,7 +1061,7 @@ export function TeacherPortalClient({
   return (
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: var(--brand); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         .tp-info .d { flex: 1; min-width: 0; }
@@ -1103,7 +1103,7 @@ export function TeacherPortalClient({
         .tp-card.reg { border-inline-start-color: var(--ok); }
         .tp-card.absent { border-inline-start-color: var(--warn); }
         .tp-card.none { border-inline-start-color: color-mix(in srgb, var(--bad) 78%, #000); }
-      `}</style>
+      ` }} />
 
       {rows.length === 0 ? (
         <div className="u-empty">لا يوجد طلاب بعد</div>

@@ -58,22 +58,6 @@ function orderColumns(cols: Column[]): Column[] {
   return [...known, ...other];
 }
 
-function StatTile({
-  label, value, suffix = '', icon
-}: { label: string; value: number; suffix?: string; icon: React.ReactNode }) {
-  const v = useCountUp(value);
-  return (
-    <div className="honor-stat">
-      <div className="honor-stat-icon">{icon}</div>
-      <div className="honor-stat-label">{label}</div>
-      <div className="honor-stat-num" dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
-        <bdi>{v.toLocaleString('ar-EG')}{suffix}</bdi>
-      </div>
-    </div>
-  );
-}
-
-// Minimal SVG icons (no external icon font)
 const Icons = {
   book: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v15H6.5A2.5 2.5 0 0 0 4 19.5v-15Z" strokeLinejoin="round"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" strokeLinejoin="round"/><path d="M8 7h8M8 11h6" strokeLinecap="round"/></svg>,
   pages: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 5s-3-2-7-2v15c4 0 7 2 7 2M12 5s3-2 7-2v15c-4 0-7 2-7 2M12 5v17" strokeLinejoin="round"/></svg>,
@@ -86,6 +70,10 @@ const Icons = {
 export default function HonorClient({ initialData = null }: { initialData?: HonorData | null }) {
   const [data, setData] = useState<HonorData | null>(initialData);
   const [updTime, setUpdTime] = useState<string>('');
+  // الوضع النهاري يتذكره الجهاز
+  const [light, setLight] = useState(false);
+  useEffect(() => { try { setLight(localStorage.getItem('sard_honor_light') === '1'); } catch {} }, []);
+  const toggleLight = () => setLight((v) => { try { localStorage.setItem('sard_honor_light', v ? '0' : '1'); } catch {} return !v; });
   const boardRef = useRef<HTMLDivElement | null>(null);
   const hDirRef = useRef<number>(1);
   const vDirRef = useRef<number>(1);
@@ -170,391 +158,207 @@ export default function HonorClient({ initialData = null }: { initialData?: Hono
 
   const orderedColumns = useMemo(() => (data ? orderColumns(data.columns) : []), [data]);
 
-  // Compute a derived overall completion that averages per-student completion
-  // (matches the pasted mockup's logic). Falls back to server-supplied value.
-  const avgCompletion = useMemo(() => {
-    if (!data) return 0;
-    const all = data.columns.flatMap((c) => c.rows);
-    if (!all.length) return data.stats.completion.value;
-    let sum = 0, n = 0;
-    for (const r of all) {
-      const pct = r.target > 0 ? Math.round((r.memorized / r.target) * 100) : 0;
-      sum += pct;
-      n++;
-    }
-    return n > 0 ? Math.round(sum / n) : data.stats.completion.value;
-  }, [data]);
-
   const titleText = (data?.settings?.title || '').trim() || 'لوحة الشرف';
 
   if (!data) {
     return (
       <>
         <HonorStyles />
-        <main className="honor-root">
-          <div className="honor-loading">
-            <div className="honor-spinner" />
-            <p>جاري تحميل لوحة الشرف…</p>
-          </div>
+        <main className="hn">
+          <div className="hn-loading"><div className="hn-spin" /><p>جاري تحميل لوحة الشرف…</p></div>
         </main>
       </>
     );
   }
 
+  const s = data.stats;
   return (
     <>
       <HonorStyles />
-      <main className="honor-root">
-        <a href="/admin" className="honor-back" title="لوحة المدير">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <main className={light ? 'hn light' : 'hn'}>
+        <a href="/admin" className="hn-back" title="رجوع" aria-label="رجوع">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </a>
 
-        <header className="honor-header">
-          <div className="honor-brand">
-            <BrandLogo src={data.settings?.logoUrl || null} />
-          </div>
-          <h1 className="honor-title">{titleText}</h1>
-          <div className="honor-live">
-            <span className="honor-dot" />
-            <span>تحديث مباشر</span>
-          </div>
+        <header className="hn-top">
+          <div className="hn-logo"><BrandLogo src={data.settings?.logoUrl || null} /></div>
+          <h1>{titleText}</h1>
+          <span className="hn-upd"><i />{updTime ? `آخر تحديث ${updTime}` : 'تحديث مباشر'}</span>
+          <button type="button" className="hn-mode" onClick={toggleLight} aria-label={light ? 'الوضع الليلي' : 'الوضع النهاري'} title={light ? 'الوضع الليلي' : 'الوضع النهاري'}>
+            {light
+              ? <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+              : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>}
+          </button>
         </header>
 
-        <div className="honor-stats">
-          <StatTile label={data.stats.hizbs.label} value={data.stats.hizbs.value} icon={Icons.book} />
-          <StatTile label={data.stats.pages.label} value={data.stats.pages.value} icon={Icons.pages} />
-          <StatTile label={data.stats.circles.label} value={data.stats.circles.value} icon={Icons.circles} />
-          <StatTile label={data.stats.students.label} value={data.stats.students.value} icon={Icons.students} />
-          <StatTile label={data.stats.completion.label} value={avgCompletion} suffix="%" icon={Icons.chart} />
-          <StatTile label={data.stats.sessions.label} value={data.stats.sessions.value} icon={Icons.sessions} />
-        </div>
-
-        <div className="honor-board" ref={boardRef}>
-          {orderedColumns.length === 0 ? (
-            <div className="honor-empty-col">لا توجد مستويات مسجلة</div>
-          ) : orderedColumns.map((col) => (
-            <div key={col.level} className="honor-col">
-              <div className="honor-col-head">{col.level}</div>
-              <div className="honor-list">
-                {col.rows.length === 0 ? (
-                  <div className="honor-row-empty">لا يوجد بيانات</div>
-                ) : col.rows.map((r, i) => {
-                  const pct = r.target > 0 ? Math.round((r.memorized / r.target) * 100) : 0;
-                  return (
-                    <div key={r.id} className={`honor-row r${Math.min(i + 1, 3)}`}>
-                      <div className="honor-rank">
-                        {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (
-                          <span className="honor-rank-num">{i + 1}</span>
-                        )}
-                      </div>
-                      <div className="honor-name" title={r.name}>{r.name}</div>
-                      <div className="honor-score">{pct}%</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <footer className="honor-footer">
-          <div>منصة رصد — برنامج السرد</div>
-          <div>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ verticalAlign: '-1px', marginInlineEnd: 4 }}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" strokeLinecap="round"/></svg>
-            آخر تحديث: <bdi dir="ltr">{updTime || '—'}</bdi>
+        <section className="hn-hero">
+          <div className="hn-pct">
+            <small><span className="hn-ic">{Icons.chart}</span>{s.completion.label}</small>
+            <Big value={s.completion.value} suffix="%" />
+            <div className="hn-bar"><i style={{ width: `${Math.min(100, s.completion.value)}%` }} /></div>
           </div>
-        </footer>
+          <div className="hn-nums">
+            <Num label={s.hizbs.label} value={s.hizbs.value} icon={Icons.book} gold />
+            <Num label={s.pages.label} value={s.pages.value} icon={Icons.pages} />
+            <Num label={s.sessions.label} value={s.sessions.value} icon={Icons.sessions} />
+            <Num label={s.students.label} value={s.students.value} icon={Icons.students} />
+            <Num label={s.circles.label} value={s.circles.value} icon={Icons.circles} />
+          </div>
+        </section>
+
+        <div className="hn-board" ref={boardRef}>
+          {orderedColumns.length === 0 ? (
+            <div className="hn-none">لا توجد مستويات مسجلة</div>
+          ) : orderedColumns.map((col) => {
+            const isCircles = col.level === 'ترتيب الحلقات';
+            // لوحة الشرف لمن أنجز فقط: لا نعرض أصحاب الصفر
+            const rows = col.rows.filter((r) => r.memorized > 0);
+            return (
+              <section key={col.level} className={`hn-col${isCircles ? ' cir' : ''}`}>
+                <h2>{col.level}<small>{rows.length ? `${rows.length} ${isCircles ? 'حلقة' : 'طالب'}` : ''}</small></h2>
+                <div className="hn-list honor-list">
+                  {rows.length === 0 ? (
+                    <div className="hn-empty">لم يُسمِّع أحد بعد</div>
+                  ) : rows.map((r, i) => {
+                    const pct = r.target > 0 ? Math.min(100, Math.round((r.memorized / r.target) * 100)) : 0;
+                    return (
+                      <div key={r.id} className={`hn-row${i < 3 ? ` t${i + 1}` : ''}`}>
+                        <span className="hn-rk">{i + 1}</span>
+                        <div className="hn-nm">
+                          <b title={r.name}>{r.name}</b>
+                          <div className="hn-pg"><i style={{ width: `${pct}%` }} /></div>
+                        </div>
+                        <div className="hn-sc">
+                          <b>{pct}%</b>
+                          <small><bdi dir="rtl">{r.memorized}{'\u200F'}/{r.target}</bdi> حزب</small>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        <footer className="hn-foot">منصة رصد — برنامج السرد</footer>
       </main>
     </>
+  );
+}
+
+function Big({ value, suffix = '' }: { value: number; suffix?: string }) {
+  const v = useCountUp(value);
+  return <b className="hn-big"><bdi dir="ltr">{v}{suffix}</bdi></b>;
+}
+
+function Num({ label, value, gold, icon }: { label: string; value: number; gold?: boolean; icon?: React.ReactNode }) {
+  const v = useCountUp(value);
+  return (
+    <div className="hn-num">
+      {icon && <span className="hn-ic">{icon}</span>}
+      <b style={gold ? { color: 'var(--hn-gold)' } : undefined}>{v.toLocaleString('en-US')}</b>
+      <span>{label}</span>
+    </div>
   );
 }
 
 function HonorStyles() {
   return (
     <style dangerouslySetInnerHTML={{ __html: `
-      :root {
-        --honor-bg: #060E1A;
-        --honor-primary: #0A2540;
-        --honor-primary-2: #0066CC;
-        --honor-accent: #F39C12;
-        --honor-card: #0D1F33;
-        --honor-card-2: #0F2944;
-        --honor-gold: #FFD700;
-        --honor-silver: #C0C0C0;
-        --honor-bronze: #CD7F32;
-        --honor-text: #F8FAFC;
-        --honor-muted: rgba(255,255,255,.55);
+      .hn {
+        --hn-bg: #0A2236; --hn-card: #0F2E47; --hn-card2: #133652; --hn-line: rgba(255,255,255,.08);
+        --hn-ink: #F4EFE3; --hn-mute: rgba(244,239,227,.58); --hn-gold: #E2B84A; --hn-gold2: #A8841F;
+        font-family: 'IBM Plex Sans Arabic', sans-serif; background: var(--hn-bg); color: var(--hn-ink);
+        min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; font-variant-numeric: tabular-nums;
       }
+      .hn-ic { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(226,184,74,.12); color: var(--hn-gold); margin-bottom: 4px; }
+      .hn-ic svg { width: 17px; height: 17px; }
+      .hn-pct small { display: flex !important; align-items: center; gap: 8px; }
+      .hn-pct small .hn-ic { margin: 0; }
+      .hn-mode { width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--hn-line); background: rgba(255,255,255,.05); color: var(--hn-ink); cursor: pointer; }
+      .hn.light { --hn-bg: #F6F2E8; --hn-card: #FFFFFF; --hn-card2: #FFFDF7; --hn-line: rgba(11,59,92,.10); --hn-ink: #0B2A42; --hn-mute: rgba(11,42,66,.55); --hn-gold: #9A7514; --hn-gold2: #C29A2E; }
+      .hn.light .hn-col, .hn.light .hn-nums, .hn.light .hn-pct { box-shadow: 0 1px 3px rgba(11,42,66,.06); }
+      .hn.light .hn-bar, .hn.light .hn-pg { background: rgba(11,42,66,.08); }
+      .hn.light .hn-rk { background: rgba(11,42,66,.06); }
+      .hn.light .hn-row.t1 { background: rgba(194,154,46,.09); }
+      .hn.light .hn-back, .hn.light .hn-mode { background: rgba(11,42,66,.05); }
+      .hn.light .hn-col.cir h2 { border-bottom-color: #2F6E9E; }
+      .hn.light .hn-col.cir .hn-pg i { background: #2F6E9E; }
+      .hn-back { position: fixed; top: 12px; inset-inline-end: 12px; z-index: 40; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: var(--hn-ink); background: rgba(255,255,255,.06); opacity: .4; transition: opacity .2s; }
+      .hn-back:hover { opacity: 1; }
+      .hn-top { display: flex; align-items: center; gap: 10px; padding: 14px 18px 6px 58px; }
+      .hn-logo { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; }
+      .hn-logo img, .hn-logo svg { max-width: 40px; max-height: 40px; }
+      .hn-top h1 { margin: 0; flex: 1; white-space: nowrap; font-size: 22px; font-weight: 800; color: var(--hn-gold); letter-spacing: .2px; }
+      .hn-upd { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--hn-mute); white-space: nowrap; }
+      .hn-upd i { width: 7px; height: 7px; border-radius: 50%; background: #4BD08A; animation: hnBlink 2s ease-in-out infinite; }
+      @keyframes hnBlink { 50% { opacity: .3; } }
 
-      .honor-root {
-        font-family: 'IBM Plex Sans Arabic', sans-serif;
-        background: var(--honor-bg);
-        background-image:
-          radial-gradient(ellipse at top, rgba(10,37,64,.8), transparent 70%),
-          radial-gradient(ellipse at bottom, rgba(0,102,204,.15), transparent 70%);
-        color: var(--honor-text);
-        display: flex;
-        flex-direction: column;
-        min-height: 100vh;
-        overflow: hidden;
-      }
+      .hn-hero { margin: 8px 14px 12px; display: grid; gap: 12px; }
+      .hn-pct { background: linear-gradient(135deg, var(--hn-card2), var(--hn-card)); border: 1px solid var(--hn-line); border-radius: 18px; padding: 14px 16px; }
+      .hn-pct small { display: block; font-size: 13px; color: var(--hn-mute); font-weight: 600; }
+      .hn-big { display: block; font-size: 46px; line-height: 1.1; font-weight: 800; color: var(--hn-gold); }
+      .hn-bar { height: 7px; border-radius: 7px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 8px; }
+      .hn-bar i { display: block; height: 100%; border-radius: 7px; background: linear-gradient(90deg, var(--hn-gold2), var(--hn-gold)); transition: width 1s ease; }
+      .hn-nums { display: grid; grid-template-columns: repeat(6, 1fr); background: var(--hn-card); border: 1px solid var(--hn-line); border-radius: 18px; overflow: hidden; }
+      .hn-num { grid-column: span 2; padding: 10px 6px; text-align: center; border-inline-start: 1px solid var(--hn-line); border-top: 1px solid var(--hn-line); }
+      .hn-num:nth-child(-n+3) { border-top: 0; }
+      .hn-num:nth-child(3n+1) { border-inline-start: 0; }
+      .hn-num:nth-child(n+4) { grid-column: span 3; }
+      .hn-num b { display: block; font-size: 21px; font-weight: 800; line-height: 1.25; }
+      .hn-num span { font-size: 11px; color: var(--hn-mute); font-weight: 600; }
 
-      .honor-back {
-        position: fixed;
-        top: 10px;
-        inset-inline-start: 10px;
-        z-index: 40;
-        width: 36px;
-        height: 36px;
-        display: grid;
-        place-items: center;
-        border-radius: 10px;
-        background: rgba(255,255,255,.08);
-        color: #fff;
-        text-decoration: none;
-        opacity: .35;
-        transition: opacity .2s, background .2s;
-        backdrop-filter: blur(4px);
-      }
-      .honor-back:hover { opacity: 1; background: rgba(255,255,255,.18); }
+      .hn-board { display: grid; gap: 12px; padding: 0 14px 14px; }
+      .hn-col { background: var(--hn-card); border: 1px solid var(--hn-line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+      .hn-col h2 { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 14px 10px; font-size: 16px; font-weight: 800; color: var(--hn-ink); border-bottom: 2px solid var(--hn-gold2); }
+      .hn-col h2 small { font-size: 11.5px; font-weight: 600; color: var(--hn-mute); }
+      .hn-col.cir h2 { border-bottom-color: #4B8BBE; }
+      .hn-list { padding: 4px 0; }
+      .hn-empty, .hn-none { padding: 22px 14px; text-align: center; font-size: 13px; color: var(--hn-mute); }
+      .hn-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; }
+      .hn-row + .hn-row { border-top: 1px solid var(--hn-line); }
+      .hn-rk { width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; font-size: 12px; font-weight: 800; color: var(--hn-mute); background: rgba(255,255,255,.05); }
+      .hn-row.t1 .hn-rk { background: #E2B84A; color: #3A2A00; }
+      .hn-row.t2 .hn-rk { background: #C9D1DA; color: #24303C; }
+      .hn-row.t3 .hn-rk { background: #C98B55; color: #3A1F06; }
+      .hn-row.t1 { background: rgba(226,184,74,.07); }
+      .hn-nm { flex: 1; min-width: 0; }
+      .hn-nm b { display: block; font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .hn-pg { height: 4px; border-radius: 4px; background: rgba(255,255,255,.07); margin-top: 5px; overflow: hidden; }
+      .hn-pg i { display: block; height: 100%; border-radius: 4px; background: var(--hn-gold2); }
+      .hn-row.t1 .hn-pg i { background: var(--hn-gold); }
+      .hn-col.cir .hn-pg i { background: #4B8BBE; }
+      .hn-sc { text-align: end; flex-shrink: 0; }
+      .hn-sc b { display: block; font-size: 15px; font-weight: 800; }
+      .hn-sc small { font-size: 10.5px; color: var(--hn-mute); white-space: nowrap; }
+      .hn-foot { margin-top: auto; padding: 8px 16px 14px; text-align: center; font-size: 11px; color: var(--hn-mute); }
+      .hn-loading { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--hn-mute); }
+      .hn-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.1); border-top-color: var(--hn-gold); animation: hnSpin .8s linear infinite; }
+      @keyframes hnSpin { to { transform: rotate(360deg); } }
 
-      .honor-header {
-        padding: 14px 26px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        background: linear-gradient(180deg, rgba(10,37,64,.9), rgba(6,14,26,.4));
-        border-bottom: 1px solid rgba(0,102,204,.25);
-        backdrop-filter: blur(6px);
-        flex-shrink: 0;
+      /* الشاشة الكبيرة (تلفزيون): كل شيء بشاشة وحدة، والقوائم تتمرّر لحالها */
+      @media (min-width: 900px) {
+        .hn { height: 100vh; overflow: hidden; }
+        .hn-top { padding: 18px 28px 8px 64px; }
+        .hn-top h1 { font-size: 30px; }
+        .hn-logo { width: 52px; height: 52px; } .hn-logo img, .hn-logo svg { max-width: 52px; max-height: 52px; }
+        .hn-hero { grid-template-columns: minmax(260px, 1fr) 3fr; margin: 8px 24px 16px; }
+        .hn-big { font-size: 60px; }
+        .hn-nums { grid-template-columns: repeat(5, 1fr); align-items: center; }
+        .hn-num { grid-column: auto !important; border-top: 0 !important; border-inline-start: 1px solid var(--hn-line) !important; padding: 18px 8px; }
+        .hn-num:first-child { border-inline-start: 0 !important; }
+        .hn-num b { font-size: 32px; }
+        .hn-num span { font-size: 13px; }
+        .hn-board { flex: 1; min-height: 0; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr); overflow-x: auto; padding: 0 24px 10px; scrollbar-width: none; }
+        .hn-board::-webkit-scrollbar { display: none; }
+        .hn-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+        .hn-list::-webkit-scrollbar { display: none; }
+        .hn-col h2 { font-size: 19px; padding: 14px 16px 12px; }
+        .hn-row { padding: 11px 16px; }
+        .hn-nm b { font-size: 16px; }
+        .hn-sc b { font-size: 17px; }
       }
-      .honor-brand { display: flex; align-items: center; gap: 14px; flex-shrink: 0; min-width: 70px; }
-      .honor-brand img { width: 180px; height: auto; max-width: 22vw; object-fit: contain; }
-      .honor-brand-mark {
-        width: 52px; height: 52px; border-radius: 14px;
-        background: rgba(243,156,18,.15); color: var(--honor-accent);
-        display: grid; place-items: center; font-size: 28px; font-weight: 800;
-        border: 1px solid rgba(243,156,18,.35);
-      }
-      .honor-title {
-        font-weight: 900;
-        font-size: 24px;
-        color: var(--honor-accent);
-        text-shadow: 0 2px 10px rgba(243,156,18,.25);
-        text-align: center;
-        flex: 1;
-      }
-      .honor-live {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 14px;
-        border-radius: 999px;
-        background: rgba(220,53,69,.12);
-        border: 1px solid rgba(220,53,69,.35);
-        color: #FF8585;
-        font-weight: 700;
-        font-size: 13px;
-        flex-shrink: 0;
-      }
-      .honor-dot {
-        width: 8px; height: 8px; background: #FF6B6B; border-radius: 50%;
-        animation: honor-pulse 1.5s ease-in-out infinite;
-      }
-      @keyframes honor-pulse {
-        0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(255,107,107,.6); }
-        50% { opacity: .5; box-shadow: 0 0 0 6px rgba(255,107,107,0); }
-      }
-
-      .honor-stats {
-        display: grid;
-        grid-template-columns: repeat(6, 1fr);
-        gap: 12px;
-        padding: 14px 26px;
-        flex-shrink: 0;
-      }
-      .honor-stat {
-        position: relative;
-        background: linear-gradient(180deg, var(--honor-card), var(--honor-card-2));
-        border: 1px solid rgba(0,102,204,.18);
-        border-radius: 16px;
-        padding: 16px 10px 14px;
-        text-align: center;
-        overflow: hidden;
-      }
-      .honor-stat::before {
-        content: '';
-        position: absolute;
-        inset: 0 0 auto 0;
-        height: 3px;
-        background: linear-gradient(90deg, var(--honor-accent), var(--honor-primary-2));
-      }
-      .honor-stat-icon {
-        display: inline-flex;
-        color: var(--honor-accent);
-        margin-bottom: 8px;
-        opacity: .9;
-      }
-      .honor-stat-icon svg { width: 28px; height: 28px; }
-      .honor-stat-label { font-weight: 700; font-size: 13px; color: var(--honor-muted); margin-bottom: 6px; }
-      .honor-stat-num { font-weight: 900; font-size: 32px; color: #fff; line-height: 1.1; }
-
-      .honor-board {
-        padding: 4px 26px 24px;
-        flex: 1;
-        display: flex;
-        gap: 14px;
-        overflow-x: auto;
-        scroll-behavior: smooth;
-        scrollbar-width: none;
-      }
-      .honor-board::-webkit-scrollbar { display: none; }
-
-      .honor-col {
-        background: linear-gradient(180deg, var(--honor-card), var(--honor-card-2));
-        border: 1px solid rgba(0,102,204,.15);
-        border-radius: 16px;
-        min-width: 320px;
-        max-width: 360px;
-        flex-shrink: 0;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-      }
-      .honor-col-head {
-        background: linear-gradient(135deg, var(--honor-primary-2), #004a99);
-        padding: 12px;
-        text-align: center;
-        font-weight: 800;
-        font-size: 17px;
-        color: #fff;
-        box-shadow: 0 2px 12px rgba(0,102,204,.3);
-      }
-      .honor-list {
-        padding: 10px;
-        flex: 1;
-        overflow-y: auto;
-        max-height: 62vh;
-      }
-      .honor-list::-webkit-scrollbar { width: 4px; }
-      .honor-list::-webkit-scrollbar-thumb { background: var(--honor-accent); border-radius: 10px; }
-
-      .honor-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        background: rgba(255,255,255,.03);
-        padding: 10px 12px;
-        border-radius: 10px;
-        margin-bottom: 8px;
-        border-inline-end: 3px solid transparent;
-      }
-      .honor-row.r1 { border-inline-end-color: var(--honor-gold); background: rgba(255,215,0,.07); }
-      .honor-row.r2 { border-inline-end-color: var(--honor-silver); background: rgba(192,192,192,.05); }
-      .honor-row.r3 { border-inline-end-color: var(--honor-bronze); background: rgba(205,127,50,.05); }
-      .honor-rank {
-        font-size: 22px;
-        width: 36px;
-        text-align: center;
-        flex-shrink: 0;
-      }
-      .honor-rank-num {
-        display: inline-block;
-        width: 28px; height: 28px; line-height: 28px;
-        border-radius: 50%;
-        background: rgba(255,255,255,.05);
-        color: rgba(255,255,255,.5);
-        font-weight: 800;
-        font-size: 14px;
-      }
-      .honor-name {
-        flex: 1;
-        font-weight: 800;
-        font-size: 15px;
-        color: rgba(255,255,255,.92);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .honor-score {
-        background: var(--honor-accent);
-        color: #111;
-        font-weight: 900;
-        font-size: 14px;
-        padding: 5px 11px;
-        border-radius: 8px;
-        min-width: 56px;
-        text-align: center;
-        font-variant-numeric: tabular-nums;
-        flex-shrink: 0;
-      }
-      .honor-row-empty {
-        text-align: center;
-        color: rgba(255,255,255,.3);
-        padding: 40px 10px;
-        font-weight: 600;
-        font-size: 14px;
-      }
-
-      .honor-empty-col {
-        text-align: center;
-        color: rgba(255,255,255,.4);
-        padding: 60px 20px;
-        margin: auto;
-        width: 100%;
-      }
-
-      .honor-loading {
-        display: grid;
-        place-items: center;
-        gap: 14px;
-        padding: 80px 20px;
-        color: var(--honor-accent);
-        margin: auto;
-      }
-      .honor-spinner {
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
-        border: 3px solid rgba(243,156,18,.2);
-        border-top-color: var(--honor-accent);
-        animation: honor-spin 1s linear infinite;
-      }
-      @keyframes honor-spin {
-        to { transform: rotate(360deg); }
-      }
-
-      .honor-footer {
-        background: var(--honor-card);
-        padding: 8px 26px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-weight: 600;
-        font-size: 12px;
-        color: var(--honor-muted);
-        border-top: 1px solid rgba(0,102,204,.1);
-        flex-shrink: 0;
-      }
-
-      @media (max-width: 1200px) {
-        .honor-stats { grid-template-columns: repeat(3, 1fr); }
-        .honor-stat-num { font-size: 28px; }
-      }
-      @media (max-width: 720px) {
-        .honor-header { padding: 12px 14px; flex-wrap: wrap; gap: 10px; }
-        .honor-title { font-size: 19px; order: 3; width: 100%; }
-        .honor-stats { grid-template-columns: repeat(2, 1fr); padding: 12px 14px; gap: 10px; }
-        .honor-stat { padding: 12px 8px 10px; }
-        .honor-stat-num { font-size: 24px; }
-        .honor-board { padding: 4px 14px 14px; gap: 10px; }
-        .honor-col { min-width: 85vw; max-width: 92vw; }
-        .honor-footer { padding: 8px 14px; font-size: 11px; }
-      }
-
-      /* Load the Plex Arabic font for the honor display even outside the admin app */
-      @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
     ` }} />
   );
 }

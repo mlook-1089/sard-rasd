@@ -328,7 +328,7 @@ export default function RegistrationPage() {
 
   return (
     <div className="u-page">
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .rg-fade { animation: rgFade .35s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes rgFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
         .rg-a { background: none; border: 0; color: var(--brand-ink); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 4px 0; white-space: nowrap; }
@@ -468,7 +468,7 @@ export default function RegistrationPage() {
           .rg-fade, .cal.next, .cal.prev { animation: none; }
           .rg-ov, .rg-modal, .rg-info .pg i, .rg-row .tr span { transition: none; }
         }
-      `}</style>
+      ` }} />
 
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>

@@ -129,29 +129,36 @@ export default function LiveSessionsPanel({
       ) : rows.length === 0 ? (
         <div className="u-empty">لا توجد جلسات نشطة الآن</div>
       ) : (
-        <div className="u-list">
-          {rows.map((r) => {
+        <div className="ls-g">
+          <style dangerouslySetInnerHTML={{ __html: `
+            .ls-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+            .ls-c { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; padding-inline-start: 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+            .ls-c::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--ok); }
+            .ls-c.warn::before { background: var(--warn); }
+            .ls-c.bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+            .ls-c.bad::before { background: var(--bad); }
+            .ls-c b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .ls-c small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .ls-t { flex-shrink: 0; direction: ltr; font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--ink); }
+            .ls-c.warn .ls-t { color: var(--warn); } .ls-c.bad .ls-t { color: var(--bad); }
+            .ls-x { flex-shrink: 0; border: 0; background: none; color: var(--ink3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 6px 2px; }
+          ` }} />
+          {[...rows].sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()).map((r) => {
             const seconds = Math.max(0, Math.floor((Date.now() - new Date(r.startedAt).getTime()) / 1000));
             void tick;
+            const tone = seconds >= 600 ? ' bad' : seconds >= 300 ? ' warn' : '';
             return (
-              <div key={r.id} className="u-item">
-
-                <div className="u-grow">
-                  <div className="u-name">{r.studentName}</div>
-                  <div className="u-muted">
+              <div key={r.id} className={`ls-c${tone}`}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <b>{r.studentName}</b>
+                  <small>
                     الحزب {r.hizbNumber} · {r.reciterName}
                     {r.committeeName ? ` · ${r.committeeName}` : ''}
-                  </div>
+                  </small>
                 </div>
-                <span className="u-num" style={{ fontSize: 16, fontWeight: 800, direction: 'ltr', color: seconds >= 600 ? 'var(--bad)' : seconds >= 300 ? 'var(--warn)' : 'var(--ink)' }}>
-                  {fmt(seconds)}
-                </span>
+                <span className="ls-t">{fmt(seconds)}</span>
                 {allowCancel && (
-                  <button
-                    type="button"
-                    onClick={() => { setCancelError(null); setConfirmRow(r); }}
-                    style={{ border: 0, background: 'none', color: 'var(--ink3)', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: '6px 2px', marginInlineStart: 6 }}
-                  >
+                  <button type="button" className="ls-x" onClick={() => { setCancelError(null); setConfirmRow(r); }}>
                     إلغاء
                   </button>
                 )}

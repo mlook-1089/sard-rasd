@@ -3,12 +3,15 @@ import { getSession } from '@/lib/auth';
 import AppShell from '@/components/AppShell';
 import { icons } from '@/components/icons';
 import ActiveProgramBanner from '@/components/ActiveProgramBanner';
+import AdminNameGate from '@/components/AdminNameGate';
+import { adminName } from '@/lib/actor';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const s = await getSession();
   if (!s || s.role !== 'admin') redirect('/');
+  const me = adminName();
 
   const nav = [
     { href: '/admin', label: 'الرئيسية', icon: icons.home, mobile: true },
@@ -37,13 +40,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       ]
     },
     {
-      href: '/admin/sessions',
+      href: '/admin/record',
       label: 'الرصد والتحضير',
-      icon: icons.list,
+      icon: icons.mic,
       mobile: true,
       sections: [
-        { href: '/admin/sessions', label: 'سجل الرصد', icon: icons.list },
-        { href: '/admin/attendance', label: 'التحضير', icon: icons.checkList }
+        { href: '/admin/record', label: 'رصد التسميع', icon: icons.mic },
+        { href: '/admin/attendance', label: 'التحضير', icon: icons.checkList },
+        { href: '/admin/sessions', label: 'سجل الرصد', icon: icons.list }
       ]
     },
     {
@@ -77,10 +81,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       title="لوحة المدير"
       subtitle="منصة رصد — برنامج السرد"
       role="admin"
-      userName="المدير"
+      userName={me || 'المدير'}
       userRoleLabel="صلاحيات كاملة"
       nav={nav}
     >
+      {!me && <AdminNameGate />}
       <ActiveProgramBanner />
       {children}
     </AppShell>

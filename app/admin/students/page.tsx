@@ -276,7 +276,7 @@ export default function StudentsPage() {
 
   return (
     <div className="u-page">
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .sx-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
         .sx-bar .u-search { flex: 1 1 auto; min-width: 0; margin: 0; }
         .sx-f { position: relative; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); display: grid; place-items: center; cursor: pointer; transition: background .2s, color .2s; }
@@ -293,7 +293,7 @@ export default function StudentsPage() {
         .sx-c .m { grid-column: 2 / -1; font-size: 12px; color: var(--ink3); font-weight: 600; }
         .sx-c .a { grid-column: 2 / -1; display: flex; gap: 4px; margin-top: 4px; }
         .sx-c .a .u-icon-btn { width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important; }
-      `}</style>
+      ` }} />
 
       <div className="sx-bar">
         <div className="u-search">
@@ -426,40 +426,52 @@ export default function StudentsPage() {
       ) : filteredAndSorted.length === 0 ? (
         <div className="u-empty">لا توجد نتائج</div>
       ) : isMobile ? (
-        <div style={{ display: 'grid', gap: 10 }}>
+        <div className="st-rows">
+          <style dangerouslySetInnerHTML={{ __html: `
+            .st-rows { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+            .st-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+            .st-row:first-of-type { border-top: 0; }
+            .st-row:active { background: color-mix(in srgb, var(--brand) 6%, var(--card)); }
+            .st-row.sel { background: color-mix(in srgb, var(--brand) 8%, var(--card)); }
+            .st-row input { flex-shrink: 0; width: 17px; height: 17px; }
+            .st-row .tx { flex: 1; min-width: 0; }
+            .st-row .nm { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .st-row .mt { margin-top: 1px; font-size: 11.5px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .st-row .ct { min-width: 38px; text-align: center; line-height: 1.1; }
+            .st-row .ct b { display: block; font-size: 15px; font-weight: 800; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
+            .st-row .ct b.z { color: var(--ink3); }
+            .st-row .ct small { font-size: 9px; color: var(--ink3); font-weight: 600; }
+            .st-row .wa { flex-shrink: 0; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #1FA855; }
+            .st-row .wa:active { background: rgba(31,168,85,.12); }
+            .st-row .go { flex-shrink: 0; color: var(--line2, #CBD5E1); }
+          ` }} />
           {filteredAndSorted.map((r) => {
             const pill = STATUS_PILL[r.status] || { label: r.status, variant: 'mute' };
             const hizbCount = Array.isArray(r.hizbs) ? r.hizbs.length : (r.hizbsCount ?? 0);
             const hasPhone = Boolean(r.parentPhone && formatSaudiPhone(r.parentPhone));
-            const stColor = pill.variant === 'ok' ? 'var(--ok)' : pill.variant === 'warn' ? 'var(--warn)' : pill.variant === 'info' ? 'var(--brand-ink)' : 'var(--ink3)';
+            const stColor = pill.variant === 'warn' ? 'var(--warn)' : pill.variant === 'info' ? 'var(--brand-ink)' : 'var(--ink3)';
+            const meta = [r.circleName, r.committeeName].filter(Boolean).join(' · ') || '—';
             return (
-              <div key={r.id} className="u-card" style={{ margin: 0, padding: '12px 14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', minWidth: 0 }}>
-                    <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleStudent(r.id)} />
-                    <span className="font-bold" style={{ fontSize: 15 }}>{r.name}</span>
-                  </label>
-                  <span style={{ fontSize: 12, fontWeight: 800, color: stColor, flexShrink: 0 }}>{pill.label}</span>
+              <div key={r.id} className={`st-row${selectedIds.has(r.id) ? ' sel' : ''}`} onClick={() => setEditing(r)} role="button" tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter') setEditing(r); }}>
+                <input type="checkbox" checked={selectedIds.has(r.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleStudent(r.id)} aria-label={`تحديد ${r.name}`} />
+                <div className="tx">
+                  <div className="nm">{r.name}</div>
+                  <div className="mt">
+                    {meta}
+                    {pill.variant !== 'ok' && <span style={{ color: stColor, fontWeight: 700 }}> · {pill.label}</span>}
+                  </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 12px', fontSize: 12.5 }}>
-                  <div><span className="u-muted">الحلقة: </span><span>{r.circleName || '—'}</span></div>
-                  <div><span className="u-muted">اللجنة: </span><span>{r.committeeName || '—'}</span></div>
-                  <div><span className="u-muted">المستوى: </span><span>{r.level || '—'}</span></div>
-                  <div><span className="u-muted">الأحزاب: </span><span className="font-semibold">{hizbCount}{r.hizbsLocked ? ' 🔒' : ''}</span></div>
+                <div className="ct">
+                  <b className={hizbCount ? '' : 'z'}>{hizbCount}{r.hizbsLocked ? '🔒' : ''}</b>
+                  <small>حزب</small>
                 </div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-                  <button type="button" onClick={() => setEditing(r)} className="u-icon-btn u-icon-btn-info" title="تعديل" aria-label="تعديل">
-                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536M4 20h4L19 9a2.5 2.5 0 00-3.536-3.536L4 16v4z"/></svg>
-                  </button>
-                  {hasPhone && (
-                    <a href={buildWhatsAppUrl(r, whatsappTemplate)} target="_blank" rel="noopener noreferrer" className="u-icon-btn u-icon-btn-whatsapp" title={`واتساب — ${r.parentPhone}`} aria-label="إرسال واتساب">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
-                    </a>
-                  )}
-                  <button type="button" onClick={() => setConfirmAction({ kind: 'delete', student: r })} className="u-icon-btn u-icon-btn-bad" title="حذف" aria-label="حذف">
-                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"/></svg>
-                  </button>
-                </div>
+                {hasPhone && (
+                  <a href={buildWhatsAppUrl(r, whatsappTemplate)} target="_blank" rel="noopener noreferrer" className="wa" onClick={(e) => e.stopPropagation()} title={`واتساب — ${r.parentPhone}`} aria-label="إرسال واتساب">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
+                  </a>
+                )}
+                <svg className="go" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
               </div>
             );
           })}
@@ -577,6 +589,7 @@ export default function StudentsPage() {
           circles={circles}
           committees={committees}
           onClose={() => setEditing(null)}
+          onDelete={() => { const st = editing; setEditing(null); setConfirmAction({ kind: 'delete', student: st }); }}
           onSaved={async () => {
             await load();
             setEditing(null);
@@ -683,13 +696,15 @@ function EditModal({
   circles,
   committees,
   onClose,
-  onSaved
+  onSaved,
+  onDelete
 }: {
   row: Row;
   circles: any[];
   committees: any[];
   onClose: () => void;
   onSaved: () => Promise<void>;
+  onDelete?: () => void;
 }) {
   const [name, setName] = useState(row.name);
   const [nationalId, setNationalId] = useState(row.nationalId || '');
@@ -892,6 +907,9 @@ function EditModal({
           {err && <div role="alert" className="u-note bad" style={{ marginTop: 12 }}>{err}</div>}
         </div>
         <div className="shrink-0 flex justify-end gap-2" style={{ padding: 12, borderTop: '1px solid var(--line)', background: 'var(--card)', borderRadius: '0 0 18px 18px' }}>
+          {onDelete && (
+            <button type="button" onClick={onDelete} disabled={saving} className="u-btn u-btn-g" style={{ color: 'var(--bad)', marginInlineEnd: 'auto' }}>حذف الطالب</button>
+          )}
           <button type="button" onClick={onClose} disabled={saving} className="u-btn u-btn-g">إلغاء</button>
           <button type="button" onClick={save} disabled={saving} className="u-btn u-btn-p">
             {saving ? 'جاري الحفظ...' : 'حفظ'}

@@ -53,14 +53,26 @@ type SortKey =
   | 'score'
   | 'durationSeconds';
 
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+function dayLabel(d: Date) {
+  const today = new Date();
+  const y = new Date(); y.setDate(today.getDate() - 1);
+  if (dayKey(d) === dayKey(today)) return 'اليوم';
+  if (dayKey(d) === dayKey(y)) return 'أمس';
+  try {
+    return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+  } catch {
+    return d.toLocaleDateString('ar');
+  }
+}
+const timeOf = (d: Date) => d.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+
 export default function SessionsLogPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [phoneMap, setPhoneMap] = useState<Record<number, string>>({});
   const [q, setQ] = useState('');
   const [committeeFilter, setCommitteeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [sortKey, setSortKey] = useState<SortKey>('startedAt');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [onlyFailed, setOnlyFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any | null>(null);
   const [confirmDeleting, setConfirmDeleting] = useState<any | null>(null);
@@ -77,9 +89,7 @@ export default function SessionsLogPage() {
       const map: Record<number, string> = {};
       const studs = studRes.rows || studRes.students || (Array.isArray(studRes) ? studRes : []);
       for (const s of studs) {
-        if (s && s.id != null && s.parentPhone) {
-          map[Number(s.id)] = String(s.parentPhone);
-        }
+        if (s && s.id != null && s.parentPhone) map[Number(s.id)] = String(s.parentPhone);
       }
       setPhoneMap(map);
     } finally {
@@ -91,300 +101,135 @@ export default function SessionsLogPage() {
 
   const committeesList = useMemo(() => {
     const s = new Set<string>();
-    for (const r of rows) {
-      if (r.committeeName && String(r.committeeName).trim()) {
-        s.add(String(r.committeeName).trim());
-      }
-    }
+    for (const r of rows) if (r.committeeName && String(r.committeeName).trim()) s.add(String(r.committeeName).trim());
     return Array.from(s).sort((a, b) => a.localeCompare(b, 'ar'));
   }, [rows]);
 
-  function toggleSort(key: SortKey) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir(key === 'studentName' || key === 'reciterName' || key === 'committeeName' ? 'asc' : 'desc');
-    }
-  }
-
-  function clearFilters() {
-    setQ('');
-    setCommitteeFilter('');
-    setStatusFilter('all');
-    setSortKey('startedAt');
-    setSortDir('desc');
-  }
-
-  const filteredAndSorted = useMemo(() => {
+  const groups = useMemo(() => {
     const query = q.trim();
-    const list = rows.filter((r) => {
-      if (query) {
-        const hit = [r.studentName, r.reciterName, r.committeeName, String(r.hizbNumber ?? '')]
-          .some((x) => String(x || '').includes(query));
-        if (!hit) return false;
-      }
-      if (committeeFilter && (r.committeeName || '') !== committeeFilter) {
-        return false;
-      }
-      if (statusFilter === 'passed' && !(r.passed === true && !r.cancelled)) return false;
-      if (statusFilter === 'failed' && !(r.passed === false && !r.cancelled)) return false;
-      if (statusFilter === 'ongoing' && !(r.passed == null || r.cancelled)) return false;
-      return true;
-    });
-
-    const dir = sortDir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (sortKey === 'startedAt') {
-        const ta = a.startedAt ? new Date(a.startedAt).getTime() : 0;
-        const tb = b.startedAt ? new Date(b.startedAt).getTime() : 0;
-        return (ta - tb) * dir || ((a.id ?? 0) - (b.id ?? 0)) * dir;
-      }
-      if (sortKey === 'studentName' || sortKey === 'reciterName' || sortKey === 'committeeName') {
-        const sa = String(a[sortKey] || '');
-        const sb = String(b[sortKey] || '');
-        return sa.localeCompare(sb, 'ar') * dir;
-      }
-      const na = Number(a[sortKey] ?? -1);
-      const nb = Number(b[sortKey] ?? -1);
-      return (na - nb) * dir;
-    });
-  }, [rows, q, committeeFilter, statusFilter, sortKey, sortDir]);
-
-  function sortIcon(key: SortKey) {
-    if (sortKey !== key) return <span style={{ opacity: 0.35, marginInlineStart: 4, fontSize: 11 }}>⇅</span>;
-    return <span style={{ marginInlineStart: 4, fontSize: 11 }}>{sortDir === 'asc' ? '▲' : '▼'}</span>;
-  }
+    const list = rows
+      .filter((r) => !query || [r.studentName, r.reciterName, r.committeeName, String(r.hizbNumber ?? '')].some((x) => String(x || '').includes(query)))
+      .filter((r) => !committeeFilter || (r.committeeName || '') === committeeFilter)
+      .filter((r) => !onlyFailed || (r.passed === false && !r.cancelled))
+      .sort((a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime() || (b.id ?? 0) - (a.id ?? 0));
+    const out: { key: string; label: string; items: any[] }[] = [];
+    for (const r of list) {
+      const d = new Date(r.startedAt);
+      const k = dayKey(d);
+      let g = out[out.length - 1];
+      if (!g || g.key !== k) { g = { key: k, label: dayLabel(d), items: [] }; out.push(g); }
+      g.items.push(r);
+    }
+    return out;
+  }, [rows, q, committeeFilter, onlyFailed]);
+  const shown = groups.reduce((n, g) => n + g.items.length, 0);
+  const failedCount = rows.filter((r) => r.passed === false && !r.cancelled && (!committeeFilter || r.committeeName === committeeFilter)).length;
+  const waFor = (r: any) => {
+    const phone = r.parentPhone || phoneMap[Number(r.studentId)] || '';
+    return phone ? buildWhatsAppUrl(phone, buildSessionWhatsAppMessage(r)) : null;
+  };
 
   return (
     <div className="u-page">
-      <div className="u-top" style={{ flexWrap: 'wrap', gap: 8, rowGap: 8 }}>
-        <div><h1>سجل الرصد الشامل</h1></div>
-        <div className="u-actions" style={{ marginTop: 0 }}>
-          <a href="/api/reports/sessions" className="u-btn u-btn-ok sm" style={{ textDecoration: 'none' }}>
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4"/></svg><span>تصدير إكسل</span>
-          </a>
-        </div>
+      <style dangerouslySetInnerHTML={{ __html: `
+        .sl-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .sl-head h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 800; color: var(--ink); }
+        .sl-xl { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ok); font-size: 13px; font-weight: 800; text-decoration: none; }
+        .sl-tools { display: flex; gap: 8px; margin-bottom: 8px; }
+        .sl-tools .u-search { flex: 1 1 0; min-width: 0; margin: 0; }
+        .sl-tools2 { display: flex; gap: 8px; margin-bottom: 4px; }
+        .sl-tools2 select { flex: 1; min-width: 0; height: 38px; }
+        .sl-seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; flex-shrink: 0; }
+        .sl-seg button { border: 0; background: none; font-family: inherit; font-size: 12.5px; font-weight: 800; color: var(--ink3); padding: 0 10px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+        .sl-seg button.on { background: var(--brand); color: #fff; }
+        .sl-day { margin: 14px 4px 6px; display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--ink2); }
+        .sl-day small { font-weight: 700; color: var(--ink3); }
+        .sl-list { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+        .sl-row { width: 100%; display: flex; align-items: center; gap: 11px; padding: 10px 12px; border: 0; border-top: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        .sl-row:first-child { border-top: 0; }
+        .sl-row:active { background: color-mix(in srgb, var(--brand) 6%, var(--card)); }
+        .sl-sc { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .sl-sc.ok { background: color-mix(in srgb, var(--ok) 13%, var(--card)); color: var(--ok); }
+        .sl-sc.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); color: var(--bad); }
+        .sl-sc.na { background: var(--card2, #F1F5F9); color: var(--ink3); font-size: 11px; }
+        .sl-tx { flex: 1; min-width: 0; }
+        .sl-tx b { display: block; font-size: 14px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sl-tx span { display: block; margin-top: 1px; font-size: 11.5px; color: var(--ink3); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sl-tx .e { color: var(--bad); font-style: normal; } .sl-tx .a { color: var(--warn); font-style: normal; }
+        .sl-tm { flex-shrink: 0; display: grid; justify-items: end; gap: 1px; font-size: 11px; color: var(--ink3); font-weight: 700; }
+      ` }} />
+
+      <div className="sl-head">
+        <h1>سجل الرصد الشامل</h1>
+        <a href="/api/reports/sessions" className="sl-xl">
+          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4"/></svg>
+          إكسل
+        </a>
       </div>
 
-      <style>{`
-        @media (max-width: 540px) {
-          .u-page > .u-top { flex-direction: column; align-items: stretch; }
-          .u-page > .u-top .u-actions { margin-top: 8px; }
-        }
-        .sess-th-btn {
-          cursor: pointer;
-          user-select: none;
-          white-space: nowrap;
-        }
-        .sess-th-btn:hover {
-          background: rgba(15, 118, 110, 0.08);
-        }
-        .sess-mobile-list {
-          display: none;
-        }
-        @media (max-width: 767px) {
-          .sess-desktop-table {
-            display: none !important;
-          }
-          .sess-mobile-list {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-          }
-        }
-      `}</style>
+      {err && <div role="alert" className="u-note bad" style={{ position: 'sticky', top: 8, zIndex: 20, boxShadow: 'var(--shadow-lg)' }}>⚠ {err}</div>}
 
-      {err && <div className="u-note bad" style={{ position: 'sticky', top: 8, zIndex: 20, boxShadow: 'var(--shadow-lg)' }}>⚠ {err}</div>}
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-        <div className="u-search" style={{ flex: '1 1 220px', marginBottom: 0 }}>
+      <div className="sl-tools">
+        <div className="u-search">
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="بحث بالاسم / الحزب / المسمع / اللجنة..."
-          />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="طالب، مسمّع، أو رقم حزب" />
         </div>
-
-        <select
-          className="u-select"
-          style={{ width: 'auto', minWidth: 140 }}
-          value={committeeFilter}
-          onChange={(e) => setCommitteeFilter(e.target.value)}
-          aria-label="فلتر اللجنة"
-        >
+      </div>
+      <div className="sl-tools2">
+        <select className="u-select" value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)} aria-label="فلتر اللجنة">
           <option value="">كل اللجان</option>
-          {committeesList.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
+          {committeesList.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-
-        <select
-          className="u-select"
-          style={{ width: 'auto', minWidth: 150 }}
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="فلتر النتيجة"
-        >
-          <option value="all">الكل (جميع النتائج)</option>
-          <option value="passed">ناجح</option>
-          <option value="failed">راسب</option>
-          <option value="ongoing">جارية / غير مكتملة</option>
-        </select>
-
-        <button
-          type="button"
-          onClick={clearFilters}
-          className="u-btn u-btn-g sm"
-          style={{ whiteSpace: 'nowrap' }}
-        >
-          ✕ مسح الفلتر
-        </button>
+        <div className="sl-seg" role="group" aria-label="تصفية النتائج">
+          <button type="button" className={!onlyFailed ? 'on' : ''} onClick={() => setOnlyFailed(false)}>الكل</button>
+          <button type="button" className={onlyFailed ? 'on' : ''} onClick={() => setOnlyFailed(true)}>راسب {failedCount > 0 ? failedCount : ''}</button>
+        </div>
       </div>
 
-      <div className="u-card">
-        {loading ? (
-          <div className="u-empty">...جاري التحميل</div>
-        ) : filteredAndSorted.length === 0 ? (
-          <div className="u-empty">لا توجد سجلات</div>
-        ) : (
-          <>
-            <div className="th-rpt-table-wrap sess-desktop-table">
-              <table className="th-rpt-table">
-                <thead>
-                  <tr>
-                    <th className="sess-th-btn" onClick={() => toggleSort('startedAt')}>التاريخ{sortIcon('startedAt')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('studentName')}>الطالب{sortIcon('studentName')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('hizbNumber')}>الحزب{sortIcon('hizbNumber')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('reciterName')}>المسمع{sortIcon('reciterName')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('committeeName')}>اللجنة{sortIcon('committeeName')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('errors')}>الأخطاء{sortIcon('errors')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('alerts')}>التنبيهات{sortIcon('alerts')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('score')}>الدرجة{sortIcon('score')}</th>
-                    <th className="sess-th-btn" onClick={() => toggleSort('durationSeconds')}>المدة{sortIcon('durationSeconds')}</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAndSorted.map((r) => {
-                    const phone = r.parentPhone || phoneMap[Number(r.studentId)] || '';
-                    const waHref = buildWhatsAppUrl(phone, buildSessionWhatsAppMessage(r));
-                    return (
-                      <tr key={r.id}>
-                        <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.startedAt)}</td>
-                        <td><b>{r.studentName}</b></td>
-                        <td>{r.hizbNumber}</td>
-                        <td>{r.reciterName}</td>
-                        <td>{r.committeeName || '—'}</td>
-                        <td style={{ color: 'var(--bad)' }}>{r.errors}</td>
-                        <td style={{ color: 'var(--warn)' }}>{r.alerts}</td>
-                        <td>
-                          {r.score != null ? (
-                            <span className={`u-pill ${r.passed ? 'ok' : 'bad'}`}>{r.score}</span>
-                          ) : (
-                            <span className="u-pill">جارية</span>
-                          )}
-                        </td>
-                        <td>{fmtDur(r.durationSeconds)}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
-                            <a
-                              href={waHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="u-btn u-btn-ok sm"
-                              style={{ textDecoration: 'none' }}
-                              title="إرسال التقرير عبر واتساب"
-                            >
-                              📱 واتساب
-                            </a>
-                            <button onClick={() => setEditing(r)} className="u-btn u-btn-s sm">تعديل</button>
-                            <button onClick={() => setConfirmDeleting(r)} className="u-btn u-btn-bad sm">حذف</button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="sess-mobile-list">
-              {filteredAndSorted.map((r) => {
-                const phone = r.parentPhone || phoneMap[Number(r.studentId)] || '';
-                const waHref = buildWhatsAppUrl(phone, buildSessionWhatsAppMessage(r));
+      {loading ? (
+        <div className="u-card"><div className="u-empty">...جاري التحميل</div></div>
+      ) : shown === 0 ? (
+        <div className="u-card"><div className="u-empty">{rows.length === 0 ? 'لا توجد سجلات' : 'لا توجد نتائج'}</div></div>
+      ) : (
+        groups.map((g) => (
+          <section key={g.key}>
+            <div className="sl-day"><span>{g.label}</span><small>{g.items.length} تسميع</small></div>
+            <div className="sl-list">
+              {g.items.map((r) => {
+                const d = new Date(r.startedAt);
+                const cls = r.score == null ? 'na' : r.passed ? 'ok' : 'bad';
                 return (
-                  <div
-                    key={r.id}
-                    style={{
-                      border: '1px solid var(--line)',
-                      borderRadius: 14,
-                      padding: 12,
-                      background: 'var(--card)'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <div>
-                        <b style={{ fontSize: 15 }}>{r.studentName}</b>
-                        <div className="u-muted" style={{ fontSize: 12 }}>{fmtDate(r.startedAt)}</div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <span className="u-pill brand">حزب {r.hizbNumber}</span>
-                        {r.score != null ? (
-                          <span className={`u-pill ${r.passed ? 'ok' : 'bad'}`}>{r.score}</span>
-                        ) : (
-                          <span className="u-pill">جارية</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6, fontSize: 13, marginBottom: 10 }}>
-                      <div><span className="u-muted">المسمع: </span><b>{r.reciterName || '—'}</b></div>
-                      <div><span className="u-muted">اللجنة: </span><b>{r.committeeName || '—'}</b></div>
-                      <div><span className="u-muted">الأخطاء: </span><b style={{ color: 'var(--bad)' }}>{r.errors}</b></div>
-                      <div><span className="u-muted">التنبيهات: </span><b style={{ color: 'var(--warn)' }}>{r.alerts}</b></div>
-                      <div><span className="u-muted">المدة: </span><b>{fmtDur(r.durationSeconds)}</b></div>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid var(--line)' }}>
-                      <a
-                        href={waHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="u-btn u-btn-ok sm"
-                        style={{ textDecoration: 'none', flex: 1, justifyContent: 'center' }}
-                      >
-                        📱 واتساب
-                      </a>
-                      <button
-                        onClick={() => setEditing(r)}
-                        className="u-btn u-btn-s sm"
-                        style={{ flex: 1, justifyContent: 'center' }}
-                      >
-                        تعديل
-                      </button>
-                      <button
-                        onClick={() => setConfirmDeleting(r)}
-                        className="u-btn u-btn-bad sm"
-                        style={{ flex: 1, justifyContent: 'center' }}
-                      >
-                        حذف
-                      </button>
-                    </div>
-                  </div>
+                  <button key={r.id} type="button" className="sl-row" onClick={() => setEditing(r)}>
+                    <span className={`sl-sc ${cls}`}>{r.score ?? 'جارية'}</span>
+                    <span className="sl-tx">
+                      <b>{r.studentName}</b>
+                      <span>
+                        حزب {r.hizbNumber}
+                        {Number(r.errors) > 0 && <> · <i className="e">{r.errors} خطأ</i></>}
+                        {Number(r.alerts) > 0 && <> · <i className="a">{r.alerts} تنبيه</i></>}
+                        {r.committeeName ? ` · ${r.committeeName}` : ''}
+                        {r.reciterName ? ` · ${r.reciterName}` : ''}
+                      </span>
+                    </span>
+                    <span className="sl-tm">
+                      <span>{timeOf(d)}</span>
+                      {r.durationSeconds ? <span>{fmtDur(r.durationSeconds)}</span> : null}
+                    </span>
+                  </button>
                 );
               })}
             </div>
-          </>
-        )}
-      </div>
+          </section>
+        ))
+      )}
 
       {editing && (
         <EditRecordModal
           row={editing}
+          waHref={waFor(editing)}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
+          onDelete={() => { const r = editing; setEditing(null); setConfirmDeleting(r); }}
           onError={(m) => { setErr(m); setTimeout(() => setErr(null), 3200); }}
         />
       )}
@@ -466,10 +311,12 @@ function ConfirmDeleteModal({ row, onClose, onDeleted, onError }: {
   );
 }
 
-function EditRecordModal({ row, onClose, onSaved, onError }: {
+function EditRecordModal({ row, waHref, onClose, onSaved, onDelete, onError }: {
   row: any;
+  waHref: string | null;
   onClose: () => void;
   onSaved: () => void;
+  onDelete: () => void;
   onError: (m: string) => void;
 }) {
   const [errors, setErrors] = useState<string>(String(row.errors ?? 0));
@@ -478,7 +325,6 @@ function EditRecordModal({ row, onClose, onSaved, onError }: {
   const firstInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    firstInputRef.current?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -518,23 +364,28 @@ function EditRecordModal({ row, onClose, onSaved, onError }: {
     >
       <div className="u-card" style={{ margin: 0, width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', maxHeight: '90vh' }}>
         <div className="u-card-h" style={{ marginBottom: 10 }}>
-          <h3>تعديل الأخطاء والتنبيهات</h3>
+          <h3>تعديل التسميع</h3>
           <button onClick={onClose} className="u-icon-btn" aria-label="إغلاق" disabled={saving}>
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
         <div style={{ overflowY: 'auto', flex: 1 }}>
-          <div className="u-muted" style={{ marginBottom: 10 }}>الطالب: <b>{row.studentName}</b> · الحزب <b>{row.hizbNumber}</b></div>
+          <div className="u-muted" style={{ marginBottom: 10 }}>الطالب: <b>{row.studentName}</b> · الحزب <b>{row.hizbNumber}</b>{row.committeeName ? <> · {row.committeeName}</> : null}{row.reciterName ? <> · المسمّع: <b>{row.reciterName}</b></> : null}</div>
           <div className="u-field">
             <label>عدد الأخطاء</label>
-            <input ref={firstInputRef} type="number" min={0} step={1} value={errors} onChange={(e) => setErrors(e.target.value)} className="u-input" autoFocus />
+            <input ref={firstInputRef} type="number" min={0} step={1} value={errors} onChange={(e) => setErrors(e.target.value)} className="u-input" />
           </div>
           <div className="u-field">
             <label>عدد التنبيهات</label>
             <input type="number" min={0} step={1} value={alerts} onChange={(e) => setAlerts(e.target.value)} className="u-input" />
           </div>
+          {waHref && (
+            <a href={waHref} target="_blank" rel="noopener noreferrer" className="u-btn u-btn-g" style={{ width: '100%', justifyContent: 'center', color: '#1FA855', textDecoration: 'none', marginTop: 4 }}>إرسال النتيجة لولي الأمر (واتساب)</a>
+          )}
+          <div className="u-muted" style={{ fontSize: 12, marginTop: 8 }}>تعديل الأعداد يعيد حساب الدرجة تلقائيًا.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+          <button onClick={onDelete} className="u-btn u-btn-g" disabled={saving} style={{ color: 'var(--bad)', marginInlineEnd: 'auto' }}>حذف السجل</button>
           <button onClick={onClose} className="u-btn u-btn-g" disabled={saving}>إلغاء</button>
           <button onClick={save} className="u-btn u-btn-p" disabled={saving}>{saving ? 'جاري الحفظ...' : 'حفظ'}</button>
         </div>
