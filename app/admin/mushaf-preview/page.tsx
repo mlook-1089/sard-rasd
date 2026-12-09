@@ -993,9 +993,12 @@ export default function MushafPreviewPage() {
         .mus-top { display: none; }
         .mus-full .mus-top {
           display: flex; flex-shrink: 0; justify-content: space-between; align-items: center;
-          padding: 6px clamp(12px, 3.4vw, 30px) 0; height: 26px;
+          padding: 10px clamp(12px, 3.4vw, 30px) 4px; height: 40px;
           font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 12.5px; font-weight: 700; color: var(--mus-gold);
         }
+        .mus-full .mus-top span { flex: 1; }
+        .mus-full .mus-top span:last-child { text-align: left; }
+        .mus-full .mus-top b { font-weight: 800; color: var(--mus-ink); opacity: .75; white-space: nowrap; }
         .mus-bar { display: none; }
         .mus-full .mus-bar {
           display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 6px 10px 8px;
@@ -1302,6 +1305,7 @@ export default function MushafPreviewPage() {
             /* فوق: السورة والصفحة فقط (مثل المحراب وآية) */
             <div className="mus-top">
               <span>سورة {page.primarySurah.name}</span>
+              <b>الحزب {toArabicDigits(hizb)} · {toArabicDigits(pageIndex + 1)} من {toArabicDigits(pages.length || 1)}</b>
               <span>صفحة {toArabicDigits(page.pageNumber)}</span>
             </div>
           ) : (
