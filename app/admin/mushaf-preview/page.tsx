@@ -190,6 +190,22 @@ export default function MushafPreviewPage() {
 
     setCommitteeId(setupCommitteeId);
     setReciterName(setupReciterName);
+    // عرض جلسة جارية: افتح الحزب فورًا من الجهاز، والتحقق من الخادم يكمل بالخلفية
+    if (isSessionViewer) {
+      try {
+        const a = JSON.parse(localStorage.getItem('rasd_active_session') || 'null');
+        if (a?.sessionId && a.hizbNumber) {
+          const pausedAt = a.isPaused && a.pausedAt ? Number(a.pausedAt) : Date.now();
+          setHizb(Number(a.hizbNumber));
+          setElapsedSeconds(Math.max(0, Math.floor((pausedAt - new Date(a.startedAt).getTime() - Math.max(0, Number(a.pausedMs) || 0)) / 1000)) || 0);
+          setViewerCounts({ errors: Math.max(0, Math.floor(Number(a.errors) || 0)), alerts: Math.max(0, Math.floor(Number(a.alerts) || 0)) });
+          setMarks(Array.isArray(a.marks) ? a.marks : []);
+          setViewerMode(true);
+          setSessionStarted(true);
+          setTimerRunning(!a.isPaused);
+        }
+      } catch {}
+    }
     if (!setupCommitteeId || !setupReciterName) {
       setSetupMissing(true);
       setStudentsLoading(false);
@@ -312,8 +328,9 @@ export default function MushafPreviewPage() {
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
   }, [isReciterPreview, activeSession]);
 
-  // Fetch pages + fonts for selected hizb
+  // Fetch pages + fonts for selected hizb (only once the session started in record mode)
   useEffect(() => {
+    if (isReciterPreview && !sessionStarted) return;
     let abort = false;
     setLoading(true);
     setError(null);
@@ -358,7 +375,7 @@ export default function MushafPreviewPage() {
     })();
 
     return () => { abort = true; };
-  }, [hizb]);
+  }, [hizb, isReciterPreview, sessionStarted]);
 
   const page = pages[pageIndex] || null;
 
@@ -694,7 +711,7 @@ export default function MushafPreviewPage() {
 
   const canPrev = pageIndex > 0;
   const canNext = pageIndex < pages.length - 1;
-  const showMushaf = previewReady && (!isReciterPreview || sessionStarted);
+  const showMushaf = (previewReady || viewerMode) && (!isReciterPreview || sessionStarted);
 
   // المصحف شاشة كاملة للمسمّع: امنع تمرير الصفحة خلفه.
   const fullscreenOn = isReciterPreview && showMushaf;

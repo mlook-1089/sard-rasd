@@ -158,7 +158,7 @@ export default function StudentsPage() {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir('asc');
+      setSortDir(key === 'hizbs' ? 'desc' : 'asc');
     }
   }
 
@@ -435,6 +435,13 @@ export default function StudentsPage() {
             .st-rows { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
             .st-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); cursor: pointer; -webkit-tap-highlight-color: transparent; }
             .st-row:first-of-type { border-top: 0; }
+            .st-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--brand); color: #fff; font-size: 12.5px; font-weight: 800; }
+            .st-head button { background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+            .st-head button.on { color: #F3D98B; }
+            .st-head .h-n { flex: 1; min-width: 0; text-align: start; }
+            .st-head .h-c { min-width: 38px; justify-content: center; }
+            .st-head .h-sp { width: 17px; flex-shrink: 0; }
+            .st-head .h-end { width: 57px; flex-shrink: 0; }
             .st-row:active { background: color-mix(in srgb, var(--brand) 6%, var(--card)); }
             .st-row.sel { background: color-mix(in srgb, var(--brand) 8%, var(--card)); }
             .st-row input { flex-shrink: 0; width: 17px; height: 17px; }
@@ -449,6 +456,17 @@ export default function StudentsPage() {
             .st-row .wa:active { background: rgba(31,168,85,.12); }
             .st-row .go { flex-shrink: 0; color: var(--line2, #CBD5E1); }
           ` }} />
+          {/* صف العناوين: اضغط العنوان للترتيب به، ومرة ثانية يعكس */}
+          <div className="st-head">
+            <span className="h-sp" />
+            <span className="h-n">
+              <button type="button" className={sortKey === 'name' ? 'on' : ''} onClick={() => toggleSort('name')}>الاسم{sortKey === 'name' ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+              <span style={{ opacity: .5, margin: '0 6px' }}>·</span>
+              <button type="button" className={sortKey === 'committeeName' ? 'on' : ''} onClick={() => toggleSort('committeeName')}>اللجنة{sortKey === 'committeeName' ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+            </span>
+            <button type="button" className={`h-c${sortKey === 'hizbs' ? ' on' : ''}`} onClick={() => toggleSort('hizbs')}>الأحزاب{sortKey === 'hizbs' ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+            <span className="h-end" />
+          </div>
           {filteredAndSorted.map((r) => {
             const pill = STATUS_PILL[r.status] || { label: r.status, variant: 'mute' };
             const hizbCount = Array.isArray(r.hizbs) ? r.hizbs.length : (r.hizbsCount ?? 0);
@@ -483,7 +501,7 @@ export default function StudentsPage() {
       ) : (
         <div className="u-card" style={{ overflowX: 'auto' }}>
           <table className="w-full text-sm">
-            <thead>
+            <thead style={{ background: 'var(--brand)', color: '#fff' }}>
               <tr className="text-right">
                 <th className="py-2 px-2" style={{ width: 36 }}>
                   <input

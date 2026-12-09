@@ -3,6 +3,20 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import SelectMenu from '@/components/SelectMenu';
 import Link from 'next/link';
 import { withViewTransition } from '@/lib/viewTransition';
+import { pagesForHizb } from '@/lib/hizbPages';
+
+// أول ما يبدأ التسميع: نسخّن صفحات هذا الحزب وخطوطه بالخلفية فقط، فيفتح المصحف فورًا
+function warmHizb(hizb: number) {
+  try {
+    const idle = (window as any).requestIdleCallback || ((fn: () => void) => setTimeout(fn, 300));
+    idle(() => {
+      for (const p of pagesForHizb(hizb)) {
+        fetch(`/data/mushaf/page-${p}.json`).catch(() => {});
+        fetch(`https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4/woff2/p${p}.woff2`, { mode: 'cors' }).catch(() => {});
+      }
+    });
+  } catch {}
+}
 
 type AttendanceStatus = 'present' | 'absent' | 'unset';
 
@@ -598,6 +612,7 @@ export default function RecordFlow({
         studentId: selected.id,
         hizbNumber: targetHizb
       });
+      warmHizb(targetHizb);
       setErrors(0);
       setAlerts(0);
       setActionHistory([]);
