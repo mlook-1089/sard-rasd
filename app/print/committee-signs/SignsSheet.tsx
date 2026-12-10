@@ -71,7 +71,7 @@ const CSS = `
 .sg-head .title-wrap { width: 92mm; display: flex; flex-direction: column; align-items: center; }
 .sg-head .title-crop { width: 100%; aspect-ratio: 2641 / 618; overflow: hidden; }
 .sg-head .title-crop img { width: 100%; display: block; }
-.sg-head .title-year { display: flex; align-items: center; gap: 4mm; color: #062A4A; font: 700 13pt/1 'Cairo'; }
+.sg-head .title-year { display: flex; align-items: center; gap: 4mm; margin-top: 2.5mm; color: #062A4A; font: 700 13pt/1 'Cairo'; }
 .sg-head .title-year i { display: block; width: 16mm; border-top: .35mm solid #062A4A; }
 .sg-title { margin: 10mm 0 0; font: 700 120pt/1.1 'Sakkal Majalla', 'Amiri', serif; color: #12263F; outline: none; }
 .sg-num { display: flex; align-items: center; gap: 16mm; margin-top: 4mm; font: 700 120pt/1 'Sakkal Majalla', 'Amiri', serif; color: #12263F; }
