@@ -35,7 +35,7 @@ type Style = {
 };
 
 const DEFAULT_STYLE: Style = {
-  paper: 'letter',
+  paper: 'a4',
   bodyFont: 'Cairo',
   titleFont: 'Sakkal Majalla',
   tableSize: 10,
@@ -68,11 +68,11 @@ const PAPER = {
 } as const;
 const MARGIN_MM = 12.7;
 
-const DRAFT_KEY = 'sard-committee-sheets-draft-v3';
+const DRAFT_KEY = 'sard-committee-sheets-draft-v4';
 const HIJRI_YEAR = '١٤٤٨ هـ';
 // Smallest auto-fit scale: table text ≈ 72% of the chosen size (10pt → ~7.2pt).
 const FIT_MIN = 0.5;
-const STYLE_KEY = 'sard-committee-sheets-style-v3';
+const STYLE_KEY = 'sard-committee-sheets-style-v4';
 
 // أرقام العنوان بالهندية مثل النموذج الأصلي
 function arNum(n: number | string) { return String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
@@ -118,7 +118,7 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
   <div class="sheet-head" contenteditable="false">
     <img class="logo logo-r" src="/print/logo-right.png" alt="" />
     <div class="title-wrap">
-      <div class="title-crop"><img class="title-img" src="/print/sard-title.png" alt="برنامج السرد" /></div>
+      <div class="title-crop"><img class="title-img" src="/print/sard-title-only.png" alt="برنامج السرد" /></div>
       <div class="title-year"><i></i><span contenteditable="true">${HIJRI_YEAR}</span><i></i></div>
     </div>
     <img class="logo logo-l" src="/print/logo-left.png" alt="" />
@@ -587,7 +587,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
             <section>
               <h3>الورق</h3>
               <div className="seg">
-                {(['letter', 'a4'] as const).map((p) => (
+                {(['a4', 'letter'] as const).map((p) => (
                   <button key={p} type="button" className={style.paper === p ? 'on' : ''} onClick={() => set('paper', p)}>{PAPER[p].label}</button>
                 ))}
               </div>

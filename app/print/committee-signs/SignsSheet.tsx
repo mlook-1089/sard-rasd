@@ -32,7 +32,7 @@ export default function SignsSheet({ signs }: { signs: Sign[] }) {
             <div className="sg-head">
               <img className="logo-r" src="/print/logo-right.png" alt="" />
               <div className="title-wrap">
-                <div className="title-crop"><img src="/print/sard-title.png" alt="برنامج السرد" /></div>
+                <div className="title-crop"><img src="/print/sard-title-only.png" alt="برنامج السرد" /></div>
                 <div className="title-year"><i /><span contentEditable suppressContentEditableWarning>{HIJRI_YEAR}</span><i /></div>
               </div>
               <img className="logo-l" src="/print/logo-left.png" alt="" />
@@ -65,8 +65,8 @@ const CSS = `
 .sg-empty { text-align: center; padding: 40px; }
 .sg-doc { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 18px 10px 40px; }
 
-/* ورقة Letter بالعرض مثل النموذج */
-.sg-page { width: 279.4mm; height: 215.9mm; background: #fff; box-shadow: 0 6px 24px rgba(15,27,45,.12); display: flex; flex-direction: column; align-items: center; padding: 9mm 14mm 12mm; box-sizing: border-box; overflow: hidden; }
+/* ورقة A4 بالعرض */
+.sg-page { width: 297mm; height: 210mm; background: #fff; box-shadow: 0 6px 24px rgba(15,27,45,.12); display: flex; flex-direction: column; align-items: center; padding: 9mm 14mm 12mm; box-sizing: border-box; overflow: hidden; }
 .sg-head { width: 100%; display: flex; align-items: center; justify-content: space-between; }
 .sg-head .logo-r { width: 46mm; height: auto; }
 .sg-head .logo-l { width: 50mm; height: auto; }
@@ -84,7 +84,7 @@ const CSS = `
 .sg-root [contenteditable]:hover { box-shadow: inset 0 0 0 1px rgba(11,59,92,.25); }
 
 @media print {
-  @page { size: letter landscape; margin: 0; }
+  @page { size: A4 landscape; margin: 0; }
   .no-print { display: none !important; }
   .sg-root { background: #fff; }
   .sg-doc { padding: 0; gap: 0; }
