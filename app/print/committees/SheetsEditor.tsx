@@ -226,6 +226,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [panel, setPanel] = useState(true);
+  const [pickRow, setPickRow] = useState<HTMLTableRowElement | null>(null);
   const [hoverRow, setHoverRow] = useState<{ top: number; left: number; row: HTMLTableRowElement } | null>(null);
   const [selSize, setSelSize] = useState('');
   const [selFont, setSelFont] = useState('');
@@ -358,7 +359,14 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
 
   function onDocClick(e: React.MouseEvent) {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
-    if (!btn) return;
+    if (!btn) {
+      // الضغط على صف يحدده، ويطلع لون الصف في الشريط
+      const tr = (e.target as HTMLElement).closest<HTMLTableRowElement>('tbody tr');
+      docRef.current?.querySelectorAll('tr.picked').forEach((r) => r.classList.remove('picked'));
+      if (tr) tr.classList.add('picked');
+      setPickRow(tr);
+      return;
+    }
     e.preventDefault();
     const sheet = btn.closest<HTMLElement>('.sheet');
     if (!sheet) return;
@@ -385,6 +393,16 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
     const tr2 = table.getBoundingClientRect();
     const hr = host.getBoundingClientRect();
     setHoverRow({ row: tr, top: rr.top - hr.top + host.scrollTop + rr.height / 2, left: tr2.left - hr.left + host.scrollLeft });
+  }
+
+  function paintRow(color: string | null) {
+    const tr = pickRow;
+    if (!tr || !tr.isConnected) return;
+    tr.querySelectorAll<HTMLElement>('td:not(.c-att)').forEach((td) => {
+      td.style.background = color || '';
+      td.style.setProperty('-webkit-print-color-adjust', 'exact');
+    });
+    afterEdit();
   }
 
   function rowAction(kind: 'above' | 'below' | 'delete') {
@@ -488,10 +506,6 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
             <button type="button" title="إعادة (Ctrl+Y)" onMouseDown={keep} onClick={() => exec('redo')}>↷</button>
           </div>
           <div className="grp">
-            <select aria-label="خط النص المحدد" value={FONTS.includes(selFont) ? selFont : ''} onChange={(e) => applySelFont(e.target.value)} className="w-font">
-              <option value="" disabled>الخط</option>
-              {FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
-            </select>
             <select aria-label="حجم النص المحدد" value={SIZES.includes(Number(selSize)) ? selSize : ''} onChange={(e) => applySelSize(Number(e.target.value))}>
               <option value="" disabled>{selSize || 'الحجم'}</option>
               {SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
@@ -499,8 +513,6 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
           </div>
           <div className="grp">
             <button type="button" title="غامق (Ctrl+B)" onMouseDown={keep} onClick={() => exec('bold')}><b>B</b></button>
-            <button type="button" title="مائل (Ctrl+I)" onMouseDown={keep} onClick={() => exec('italic')}><i style={{ fontFamily: 'serif' }}>I</i></button>
-            <button type="button" title="تسطير (Ctrl+U)" onMouseDown={keep} onClick={() => exec('underline')}><u>U</u></button>
             <label className="clr" title="لون الخط" onMouseDown={() => restoreSel()}>
               <span style={{ borderBottomColor: style.accent }}>A</span>
               <input type="color" defaultValue="#17365D" onChange={(e) => exec('foreColor', e.target.value)} />
@@ -511,18 +523,15 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
             </label>
             <button type="button" title="إزالة التنسيق" onMouseDown={keep} onClick={() => exec('removeFormat')}>⌫</button>
           </div>
-          <div className="grp">
-            <button type="button" title="محاذاة لليمين" onMouseDown={keep} onClick={() => exec('justifyRight')}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M10 12h10M4 18h16" /></svg>
-            </button>
-            <button type="button" title="توسيط" onMouseDown={keep} onClick={() => exec('justifyCenter')}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M7 12h10M4 18h16" /></svg>
-            </button>
-            <button type="button" title="محاذاة لليسار" onMouseDown={keep} onClick={() => exec('justifyLeft')}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h10M4 18h16" /></svg>
-            </button>
-          </div>
-          <div className="grp hint">انقر على أي نص في الكشف لتعديله مباشرة</div>
+          {pickRow && pickRow.isConnected && (
+            <div className="grp">
+              <label className="clr" title="لون الصف">
+                <span className="hl" style={{ color: '#444' }}>صف</span>
+                <input type="color" defaultValue="#E8F1FA" onChange={(e) => paintRow(e.target.value)} />
+              </label>
+              <button type="button" title="إزالة لون الصف" onMouseDown={keep} onClick={() => paintRow(null)}>بدون</button>
+            </div>
+          )}
         </div>
 
         {restoredAt && (
@@ -808,6 +817,9 @@ body { margin: 0; }
 .sheet-table td:focus, .sheet-title h2:focus { outline: none; }
 .ps-doc [contenteditable="true"] :is(td, th, h2, .badge):hover { box-shadow: inset 0 0 0 1px rgba(11,59,92,.25); }
 
+.ps-doc tr.picked td { box-shadow: inset 0 0 0 9999px rgba(11,59,92,.06); }
+.ps-doc tr.picked { outline: 1.5px solid #2E6B9E; outline-offset: -1px; }
+@media print { .ps-doc tr.picked { outline: none; } .ps-doc tr.picked td { box-shadow: none; } }
 .row-float { position: absolute; transform: translate(calc(-100% - 8px), -50%); display: flex; gap: 2px; background: #fff; border: 1px solid var(--ui-line); border-radius: 8px; padding: 2px; box-shadow: 0 4px 14px rgba(15,27,45,.12); z-index: 5; }
 .row-float button { width: 28px; height: 26px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; font: 700 12px var(--ui); color: var(--ui-ink); }
 .row-float button:hover { background: #EEF2F7; }
