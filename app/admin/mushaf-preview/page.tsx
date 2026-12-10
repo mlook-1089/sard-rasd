@@ -109,6 +109,7 @@ function paintHighlights(root: HTMLElement | null) {
 }
 
 const pageCache = new Map<number, Page>();
+type PageFit = { fs: number; lh: number | null; centers: number[] };
 async function fetchPage(pageNum: number): Promise<Page> {
   if (pageCache.has(pageNum)) return pageCache.get(pageNum)!;
   const r = await fetch(`/data/mushaf/page-${pageNum}.json`);
@@ -135,6 +136,10 @@ export default function MushafPreviewPage() {
   const [sheetFor, setSheetFor] = useState<{ surah: number; ayah: number; w?: string } | null>(null);
   const [showJson, setShowJson] = useState(false);
   const [fitReady, setFitReady] = useState(false);
+  const fitCacheRef = useRef(new Map<number, PageFit>());
+  const [fitVer, setFitVer] = useState(0);
+  const prevTextRef = useRef<HTMLDivElement | null>(null);
+  const nextTextRef = useRef<HTMLDivElement | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
   const [previewStudents, setPreviewStudents] = useState<PreviewStudent[]>([]);
@@ -395,83 +400,91 @@ export default function MushafPreviewPage() {
     return () => window.clearInterval(timer);
   }, [timerRunning]);
 
-  // Fast fit: measure ONCE at large font, calc exact scale, apply once.
+  // مقاس كل صفحة يُحسب مرة ويُحفظ، وينحسب للصفحتين المجاورتين قبل ما توصل لهن،
+  // فالصفحة تظهر بمقاسها الصحيح من أول لحظة بلا قفزة
+  const measurePage = async (el: HTMLElement, pageNum: number): Promise<PageFit | null> => {
+    try { await document.fonts.load(`80px "${qcfFamily(pageNum)}"`); } catch {}
+    if (!el.isConnected) return null;
+    const lines = Array.from(el.querySelectorAll<HTMLElement>('.msline'));
+    const cs = getComputedStyle(el);
+    const containerW = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    if (lines.length === 0 || containerW < 60) return null;
+    const full = Boolean(el.closest('.mus-full'));
+    const BASE = 80;
+    const prevFs = el.style.fontSize;
+    el.classList.add('measuring');
+    el.style.fontSize = `${BASE}px`;
+    void el.offsetWidth;
+    const natural = new Map<HTMLElement, number>();
+    let maxW = 0;
+    for (const l of lines) {
+      let w = 0;
+      // طبقة التظليل (ms-hl) بعرض السطر كله، فلا تُحسب
+      for (const c of Array.from(l.querySelectorAll<HTMLElement>(':scope > .ms-seg'))) w += c.offsetWidth;
+      natural.set(l, w);
+      if (w > maxW) maxW = w;
+    }
+    el.classList.remove('measuring');
+    el.style.fontSize = prevFs;
+    if (maxW <= 0) return null;
+    let fs = Math.max(12, BASE * (containerW / maxW) * 0.995);
+    let lh: number | null = null;
+    // شاشة كاملة مثل المحراب: ارتفاع السطر = ارتفاع الشاشة ÷ ١٥، والخط أكبر ما يسمح به العرض
+    if (full) {
+      const availH = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+      lh = Math.max(20, availH / Math.max(15, el.children.length));
+      fs = Math.max(12, Math.min(fs, lh / 1.7));
+    }
+    fs = Math.floor(fs * 10) / 10;
+    // السطر الممتلئ تتوزع كلماته على العرض، والقصير (أواخر السور) في الوسط
+    const centers: number[] = [];
+    lines.forEach((l) => {
+      const w = (natural.get(l) || 0) * fs / BASE;
+      if (l.dataset.center === '1' || w < containerW * 0.8) centers.push(Number(l.dataset.ln));
+    });
+    return { fs, lh, centers };
+  };
+
   useEffect(() => {
     if (!page || (isReciterPreview && !sessionStarted)) return;
-    const el = mushafTextRef.current;
-    if (!el) return;
-
     let cancelled = false;
-    setFitReady(false);
-
-    const run = async () => {
-      const famStr = `"${qcfFamily(page.pageNumber)}"`;
-      try { await document.fonts.load(`80px ${famStr}`); } catch {}
-      if (cancelled) return;
-
-      const lines = Array.from(el.querySelectorAll<HTMLElement>('.msline'));
-      if (lines.length === 0) { setFitReady(true); return; }
-      const cs = getComputedStyle(el);
-      const containerW = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-      const full = Boolean(el.closest('.mus-full'));
-      if (containerW < 60) { setFitReady(true); return; }
-
-      const BASE = 80;
-      // قياس العرض الطبيعي لكل سطر (كلماته متلاصقة) على خط كبير
-      el.classList.add('measuring');
-      el.style.fontSize = `${BASE}px`;
-      void el.offsetWidth;
-      const natural = new Map<HTMLElement, number>();
-      let maxW = 0;
-      for (const l of lines) {
-        let w = 0;
-        // طبقة التظليل (ms-hl) بعرض السطر كله، فلا تُحسب
-        for (const c of Array.from(l.querySelectorAll<HTMLElement>(':scope > .ms-seg'))) w += c.offsetWidth;
-        natural.set(l, w);
-        if (w > maxW) maxW = w;
+    const jobs: [HTMLElement | null, Page | null][] = [
+      [mushafTextRef.current, page],
+      [nextTextRef.current, pages[pageIndex + 1] || null],
+      [prevTextRef.current, pages[pageIndex - 1] || null]
+    ];
+    (async () => {
+      let changed = false;
+      for (const [el, pg] of jobs) {
+        if (!el || !pg || fitCacheRef.current.has(pg.pageNumber)) continue;
+        const fit = await measurePage(el, pg.pageNumber);
+        if (cancelled) return;
+        if (fit) { fitCacheRef.current.set(pg.pageNumber, fit); changed = true; }
       }
-      if (maxW <= 0) { el.classList.remove('measuring'); setFitReady(true); return; }
+      if (changed) setFitVer((v) => v + 1);
+      if (!fitCacheRef.current.has(page.pageNumber)) setFitReady(true);
+    })();
+    return () => { cancelled = true; };
+  }, [page, pages, pageIndex, isReciterPreview, sessionStarted, fitVer]);
 
-      let target = Math.max(12, Math.floor(BASE * (containerW / maxW) * 0.995));
-      el.style.fontSize = `${target}px`;
-      void el.offsetWidth;
+  useEffect(() => {
+    setFitReady(Boolean(page && fitCacheRef.current.has(page.pageNumber)));
+  }, [page, fitVer]);
 
-      // شاشة كاملة مثل المحراب: ارتفاع السطر = ارتفاع الشاشة ÷ ١٥، والخط أكبر ما يسمح به العرض
-      const stage = stageRef.current;
-      if (full) {
-        const availH = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
-        const lh = Math.max(20, availH / Math.max(15, el.children.length));
-        target = Math.max(12, Math.min(target, lh / 1.7));
-        el.style.fontSize = `${target}px`;
-        stage?.style.setProperty('--lh', `${lh}px`);
-      }
-      stage?.style.setProperty('--fs', `${target}px`);
-      el.classList.remove('measuring');
-
-      // السطر الممتلئ تتوزع كلماته على العرض، والقصير (أواخر السور) في الوسط
-      lines.forEach((l) => {
-        const w = (natural.get(l) || 0) * target / BASE;
-        l.classList.toggle('center', l.dataset.center === '1' || w < containerW * 0.8);
-      });
-      paintHighlights(el);
-      setFitReady(true);
+  // تغيّر مقاس الشاشة: نعيد حساب كل المقاسات
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const onResize = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { fitCacheRef.current.clear(); setFitVer((v) => v + 1); }, 150);
     };
+    window.addEventListener('resize', onResize);
+    return () => { if (t) clearTimeout(t); window.removeEventListener('resize', onResize); };
+  }, []);
 
-    const r = requestAnimationFrame(run);
-    const onResize = () => { setFitReady(false); run(); };
-    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-    const debouncedResize = () => {
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(onResize, 120);
-    };
-    window.addEventListener('resize', debouncedResize);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(r);
-      if (resizeTimer) clearTimeout(resizeTimer);
-      window.removeEventListener('resize', debouncedResize);
-    };
-  }, [page, isReciterPreview, sessionStarted]);
+  useEffect(() => {
+    if (fitReady) paintHighlights(mushafTextRef.current);
+  }, [fitReady, fitVer]);
 
   // بعد التقليب بالسحب: الصفحة الجديدة صارت بالوسط، نرجّع المسار لمكانه قبل الرسم
   useLayoutEffect(() => {
@@ -784,6 +797,11 @@ export default function MushafPreviewPage() {
   // الصفحتان المجاورتان تُرسمان بجنب الصفحة، فتظهر الصفحة الثانية وأنت تسحب (مثل المحراب)
   const nextPage = pages[pageIndex + 1] || null;
   const prevPage = pages[pageIndex - 1] || null;
+  const fitStyle = (pg: Page | null): React.CSSProperties => {
+    const f = pg ? fitCacheRef.current.get(pg.pageNumber) : undefined;
+    if (!f) return {};
+    return { fontSize: `${f.fs}px`, ...(f.lh ? { ['--lh' as any]: `${f.lh}px`, lineHeight: `${f.lh}px` } : {}) };
+  };
   const renderLines = (pg: Page, live: boolean) => pg.lines.map((line) => {
               if (line.kind === 'title') {
                 return (
@@ -800,7 +818,7 @@ export default function MushafPreviewPage() {
                 );
               }
               return (
-                <div key={`line-${line.lineNumber}`} className="msline" data-center={line.center ? '1' : undefined}>
+                <div key={`line-${line.lineNumber}`} className={`msline${(line.center || fitCacheRef.current.get(pg.pageNumber)?.centers.includes(line.lineNumber)) ? ' center' : ''}`} data-center={line.center ? '1' : undefined} data-ln={line.lineNumber}>
                   <span className="ms-hl" aria-hidden="true" />
                   {(line.segments || []).flatMap((seg, si) => {
                     const words = seg.endMarker && seg.endCode ? [...seg.codes, seg.endCode] : seg.codes;
@@ -1066,7 +1084,7 @@ export default function MushafPreviewPage() {
         .mus-stage { position: relative; overflow: hidden; display: flex; flex-direction: column; }
         .mus-track { position: relative; display: flex; flex: 1; min-height: 0; will-change: transform; }
         .mus-track > .mus-text { flex: 1; min-width: 0; width: 100%; }
-        .mus-ghost { position: absolute; inset: 0; font-size: var(--fs, 24px); pointer-events: none; }
+        .mus-ghost { position: absolute; inset: 0; pointer-events: none; }
         .mus-ghost.next { transform: translateX(-100%); }
         .mus-ghost.prev { transform: translateX(100%); }
         .mus-stage[data-turn="1"] .mus-text.fitting { opacity: 1; }
@@ -1369,19 +1387,19 @@ export default function MushafPreviewPage() {
           <div className="mus-stage" ref={stageRef}>
             <div className="mus-track" ref={trackRef}>
                 {prevPage && (
-                  <div className="mus-text mus-ghost prev" aria-hidden="true" style={{ fontFamily: `"${qcfFamily(prevPage.pageNumber)}", 'Amiri Quran', serif` }}>
+                  <div ref={prevTextRef} className="mus-text mus-ghost prev" aria-hidden="true" style={{ fontFamily: `"${qcfFamily(prevPage.pageNumber)}", 'Amiri Quran', serif`, ...fitStyle(prevPage) }}>
                     {renderLines(prevPage, false)}
                   </div>
                 )}
               <div
                 className={`mus-text ${fitReady ? 'ready' : 'fitting'}`}
                 ref={mushafTextRef}
-                style={{ fontFamily: pageFontFamily }}
+                style={{ fontFamily: pageFontFamily, ...fitStyle(page) }}
               >
                 {renderLines(page, true)}
               </div>
                 {nextPage && (
-                  <div className="mus-text mus-ghost next" aria-hidden="true" style={{ fontFamily: `"${qcfFamily(nextPage.pageNumber)}", 'Amiri Quran', serif` }}>
+                  <div ref={nextTextRef} className="mus-text mus-ghost next" aria-hidden="true" style={{ fontFamily: `"${qcfFamily(nextPage.pageNumber)}", 'Amiri Quran', serif`, ...fitStyle(nextPage) }}>
                     {renderLines(nextPage, false)}
                   </div>
                 )}
