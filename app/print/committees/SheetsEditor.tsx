@@ -496,7 +496,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
         rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Noto+Kufi+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&display=swap"
       />
-      <style dangerouslySetInnerHTML={{ __html: CSS + `@media print { @page { size: ${paper.css}; margin: ${MARGIN_MM}mm; } }` }} />
+      <style dangerouslySetInnerHTML={{ __html: CSS + `@media print { @page { size: ${paper.css}; margin: ${MARGIN_MM}mm 5mm; } }` }} />
 
       <header className="ps-bar no-print">
         <div className="ps-bar-row">
@@ -801,10 +801,10 @@ body { margin: 0; }
 .no-logos .sheet-title { padding-top: calc(var(--pm) + 2mm); }
 
 .sheet-title { display: flex; align-items: center; justify-content: center; gap: 6mm; margin: calc(5mm * var(--fit, 1)) 0; min-height: calc(18mm * (0.5 + 0.5 * var(--fit, 1))); position: relative; }
-.tbl-wrap .badge { position: absolute; top: 0; left: calc(100% + 2.5mm); width: 22mm; height: 22mm; border-radius: 4mm;
+.tbl-wrap .badge { position: absolute; top: 0; left: calc(100% + 2.5mm); width: 17.5mm; height: 17.5mm; border-radius: 3.5mm;
   background: var(--accent); color: #fff; display: grid; place-items: center;
   box-shadow: inset 0 0 0 0.7mm #fff, 0 0 0 0.3mm var(--accent); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.tbl-wrap .badge b { font: 800 50pt/1 'Cairo', 'Calibri', sans-serif; }
+.tbl-wrap .badge b { font: 800 40pt/1 'Cairo', 'Calibri', sans-serif; }
 .no-badge .tbl-wrap .badge { display: none; }
 .sheet-title h2 { margin: 0; font: 700 calc(var(--hsize) * (0.6 + 0.4 * var(--fit, 1)))/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 0; text-wrap: balance; }
 .no-badge .sheet-title h2 { padding-inline: 0; }
@@ -812,7 +812,7 @@ body { margin: 0; }
 .sheet-title [data-stat] { font-weight: 700; }
 
 .tbl-wrap { position: relative; width: 81.3%; margin: 0 auto; }
-.ps-root:not(.no-badge) .tbl-wrap { margin-right: 25mm; margin-left: auto; }
+.ps-root:not(.no-badge) .tbl-wrap { margin-right: 13mm; margin-left: auto; }
 .sheet-table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; font: 700 calc(var(--tsize) * (0.45 + 0.55 * var(--fit, 1)))/1.45 var(--body-font); color: #000; }
 .sheet-table col.c-att { width: 11.2%; }
 .sheet-table col.c-name { width: 40.5%; }
@@ -853,7 +853,7 @@ body { margin: 0; }
   .no-print, .sheet-tools, .row-float { display: none !important; }
   .ps-root, .ps-body, .ps-stage { display: block; padding: 0; margin: 0; overflow: visible; min-height: 0; }
   .ps-doc { zoom: 1; display: block; }
-  .sheet { width: auto; min-height: calc(var(--ph) - 2 * var(--pm) - 4mm); padding: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .sheet { width: auto; min-height: calc(var(--ph) - 2 * var(--pm) - 4mm); padding: 0 calc(var(--pm) - 5mm); box-shadow: none; break-after: page; page-break-after: always; }
   .sheet-foot { break-inside: avoid; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .sheet-head { padding-top: 0; }
