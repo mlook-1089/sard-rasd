@@ -433,7 +433,7 @@ export default function MushafPreviewPage() {
     if (full) {
       const availH = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
       lh = Math.max(20, availH / Math.max(15, el.children.length));
-      fs = Math.max(12, Math.min(fs, lh / 1.7));
+      fs = Math.max(12, Math.min(fs, lh / 1.95));
     }
     fs = Math.floor(fs * 10) / 10;
     // السطر الممتلئ تتوزع كلماته على العرض، والقصير (أواخر السور) في الوسط
@@ -1102,11 +1102,14 @@ export default function MushafPreviewPage() {
 
         .ms-seg:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 4px; }
 
-        .preview-sheet-backdrop { position: fixed; inset: 0; z-index: 65; background: var(--overlay); }
+        .preview-sheet-backdrop { position: fixed; inset: 0; z-index: 65; background: rgba(15,27,45,.55); animation: ps-fade .22s ease-out; }
+        @keyframes ps-fade { from { opacity: 0; } }
+        @keyframes ps-up { from { transform: translateY(100%); } }
         .preview-sheet {
           position: fixed; right: 0; left: 0; bottom: 0; z-index: 66;
           max-height: 86dvh; overflow-y: auto; padding: 8px 14px calc(16px + env(safe-area-inset-bottom));
           border-radius: 24px 24px 0 0; background: var(--card); box-shadow: var(--shadow-lg);
+          animation: ps-up .28s cubic-bezier(.2,.8,.2,1);
         }
         .preview-sheet .grab { width: 42px; height: 4px; border-radius: 99px; background: var(--line2); margin: 3px auto 12px; }
         .mark-sheet-head { text-align: center; margin-bottom: 12px; }
@@ -1116,11 +1119,13 @@ export default function MushafPreviewPage() {
         .mark-action {
           min-height: 76px; border: 0; border-radius: 16px; display: flex; flex-direction: column;
           align-items: center; justify-content: center; gap: 6px; font-family: inherit; font-size: 14px;
-          font-weight: 800; cursor: pointer;
+          font-weight: 800; cursor: pointer; color: #fff; transition: transform .12s ease, filter .12s ease;
+          -webkit-tap-highlight-color: transparent;
         }
+        .mark-action:active { transform: scale(.96); filter: brightness(.92); }
         .mark-action svg { width: 25px; height: 25px; }
-        .mark-action.error { background: var(--bad-soft); color: var(--bad); }
-        .mark-action.alert { background: var(--warn-soft); color: var(--warn); }
+        .mark-action.error { background: #A3242C; }
+        .mark-action.alert { background: #B26B00; }
         .mark-secondary { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
         .mark-secondary .u-btn { flex: 1 1 150px; }
         .mark-delete-alert { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
@@ -1177,7 +1182,7 @@ export default function MushafPreviewPage() {
         .mus-session-end.save button.ask { background: #1F7A4D; border-color: #1F7A4D; }
         .mus-full .mus-session-end { flex-shrink: 0; padding: 0 10px 8px; background: transparent; }
         @media (min-width: 768px) {
-          .preview-sheet { right: auto; left: 50%; width: min(520px, calc(100vw - 32px)); transform: translateX(-50%); }
+          .preview-sheet { right: auto; left: 50%; width: min(520px, calc(100vw - 32px)); translate: -50% 0; }
         }
         @media (max-width: 520px) {
           .mus-band { padding: 8px 122px 8px 102px; }
@@ -1323,7 +1328,7 @@ export default function MushafPreviewPage() {
             /* فوق: السورة والصفحة فقط (مثل المحراب وآية) */
             <div className="mus-top">
               <span>سورة {page.primarySurah.name}</span>
-              <b>الحزب {toArabicDigits(hizb)} · {toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</b>
+              <b>الحزب {toArabicDigits(hizb)} · {toArabicDigits(pageIndex + 1)}{'‏/‏'}{toArabicDigits(pages.length || 1)}</b>
               <span>صفحة {toArabicDigits(page.pageNumber)}</span>
             </div>
           ) : (
