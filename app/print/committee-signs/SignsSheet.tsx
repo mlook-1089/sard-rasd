@@ -80,7 +80,7 @@ const CSS = `
 .sg-num { display: flex; align-items: center; gap: 16mm; margin-top: 4mm; font: 700 120pt/1 'Sakkal Majalla', 'Amiri', serif; color: #12263F; }
 .sg-num .pr { font: 400 150pt/.8 'Cairo', sans-serif; color: #A9D3EA; }
 .sg-num b { outline: none; font-weight: 800; }
-.sg-sup { margin-bottom: 4mm; min-width: 40mm; padding: 1.5mm 5mm; border: .35mm solid #12263F; border-radius: 1.5mm; font: 700 20pt/1.5 'Amiri', 'Cairo', serif; color: #000; text-align: center; outline: none; }
+.sg-sup { margin-bottom: 4mm; min-width: 40mm; padding: 1.5mm 5mm; border: .35mm solid #12263F; border-radius: 1.5mm; font: 700 17pt/1.5 'Amiri', 'Cairo', serif; color: #12263F; text-align: center; outline: none; }
 .sg-root [contenteditable]:hover { box-shadow: inset 0 0 0 1px rgba(11,59,92,.25); }
 
 @media print {

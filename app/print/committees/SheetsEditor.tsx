@@ -72,7 +72,7 @@ const DRAFT_KEY = 'sard-committee-sheets-draft-v3';
 const HIJRI_YEAR = '١٤٤٨ هـ';
 // Smallest auto-fit scale: table text ≈ 72% of the chosen size (10pt → ~7.2pt).
 const FIT_MIN = 0.5;
-const STYLE_KEY = 'sard-committee-sheets-style-v2';
+const STYLE_KEY = 'sard-committee-sheets-style-v3';
 
 // أرقام العنوان بالهندية مثل النموذج الأصلي
 function arNum(n: number | string) { return String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
@@ -419,6 +419,13 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
   }
 
   const set = <K extends keyof Style>(k: K, v: Style[K]) => setStyle((s) => ({ ...s, [k]: v }));
+  // كل شي يرجع مثل أول مرة: التنسيق وخيارات المحتوى والنصوص من بيانات المنصة
+  const resetAll = () => {
+    if (dirty && !window.confirm('بترجع الكشوف لوضعها الافتراضي وتنلغي التعديلات اليدوية. متابعة؟')) return;
+    setStyle(DEFAULT_STYLE);
+    setBuild(DEFAULT_BUILD);
+    rebuild(DEFAULT_BUILD);
+  };
   const keep = (e: React.MouseEvent) => e.preventDefault();
 
   const sheetCount = sheets.length;
@@ -538,7 +545,6 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
           <aside className="ps-panel no-print" aria-label="إعدادات الكشوف">
             <section>
               <h3>المحتوى</h3>
-              <p className="sub">يعيد بناء الكشوف من بيانات المنصة</p>
               <label className="f">
                 <span>عمود الكمية</span>
                 <select value={build.unit} onChange={(e) => onRebuild({ ...build, unit: e.target.value as Unit })}>
@@ -561,44 +567,21 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
                   <option value="name">اسم اللجنة في المنصة</option>
                 </select>
               </label>
-              <button type="button" className="ps-btn ghost w" onClick={() => onRebuild(build)}>إعادة البناء من البيانات</button>
             </section>
 
             <section>
-              <h3>الخطوط</h3>
-              <label className="f">
-                <span>خط الجدول</span>
-                <select value={style.bodyFont} onChange={(e) => set('bodyFont', e.target.value)}>
-                  {FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
-                </select>
-              </label>
-              <label className="f">
-                <span>خط العنوان</span>
-                <select value={style.titleFont} onChange={(e) => set('titleFont', e.target.value)}>
-                  {FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
-                </select>
-              </label>
-              <Stepper label="حجم خط الجدول" value={style.tableSize} unit="pt" min={7} max={18} step={0.5} onChange={(v) => set('tableSize', v)} />
-              <Stepper label="حجم العنوان" value={style.titleSize} unit="pt" min={12} max={40} step={1} onChange={(v) => set('titleSize', v)} />
+              <h3>المقاسات</h3>
+              <Stepper label="خط الجدول" value={style.tableSize} unit="pt" min={7} max={18} step={0.5} onChange={(v) => set('tableSize', v)} />
+              <Stepper label="خط العنوان" value={style.titleSize} unit="pt" min={12} max={40} step={1} onChange={(v) => set('titleSize', v)} />
               <Stepper label="ارتفاع الصفوف" value={style.rowPad} unit="mm" min={0.4} max={4} step={0.2} onChange={(v) => set('rowPad', Math.round(v * 10) / 10)} />
-            </section>
-
-            <section>
-              <h3>الألوان</h3>
-              <ColorRow label="رأس الجدول" value={style.headBg} onChange={(v) => set('headBg', v)} />
-              <ColorRow label="لون العنوان" value={style.accent} onChange={(v) => set('accent', v)} />
-              <ColorRow label="مربع الرقم" value={style.badgeBg} onChange={(v) => set('badgeBg', v)} />
-              <ColorRow label="خانة التحضير" value={style.attShade} onChange={(v) => set('attShade', v)} />
             </section>
 
             <section>
               <h3>العناصر</h3>
               <Toggle label="ترويسة الشعارات" on={style.showLogos} onChange={(v) => set('showLogos', v)} />
-              <Toggle label="مربع رقم اللجنة" on={style.showBadge} onChange={(v) => set('showBadge', v)} />
               <Toggle label="عمود التحضير" on={style.showAtt} onChange={(v) => set('showAtt', v)} />
               <Toggle label="عمود الترقيم (م)" on={style.showIdx} onChange={(v) => set('showIdx', v)} />
-              <Toggle label="تظليل الصفوف بالتناوب" on={style.zebra} onChange={(v) => set('zebra', v)} />
-              <Toggle label="ضغط كل لجنة لتكفي صفحة واحدة" on={style.autoFit} onChange={(v) => set('autoFit', v)} />
+              <Toggle label="كل لجنة في صفحة واحدة" on={style.autoFit} onChange={(v) => set('autoFit', v)} />
             </section>
 
             <section>
@@ -608,8 +591,10 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
                   <button key={p} type="button" className={style.paper === p ? 'on' : ''} onClick={() => set('paper', p)}>{PAPER[p].label}</button>
                 ))}
               </div>
-              <Stepper label="التكبير على الشاشة" value={Math.round(style.zoom * 100)} unit="%" min={50} max={150} step={10} onChange={(v) => set('zoom', v / 100)} />
-              <button type="button" className="ps-btn ghost w" onClick={() => setStyle(DEFAULT_STYLE)}>استعادة التنسيق الافتراضي</button>
+            </section>
+
+            <section>
+              <button type="button" className="ps-btn ghost w" onClick={resetAll}>رجوع للوضع الافتراضي</button>
             </section>
           </aside>
         )}
