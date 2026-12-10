@@ -39,7 +39,7 @@ const DEFAULT_STYLE: Style = {
   bodyFont: 'Cairo',
   titleFont: 'Sakkal Majalla',
   tableSize: 10,
-  titleSize: 24,
+  titleSize: 20,
   rowPad: 1.4,
   headBg: '#444444',
   accent: '#17365D',
@@ -68,11 +68,11 @@ const PAPER = {
 } as const;
 const MARGIN_MM = 12.7;
 
-const DRAFT_KEY = 'sard-committee-sheets-draft-v2';
+const DRAFT_KEY = 'sard-committee-sheets-draft-v3';
 const HIJRI_YEAR = '١٤٤٨ هـ';
 // Smallest auto-fit scale: table text ≈ 72% of the chosen size (10pt → ~7.2pt).
 const FIT_MIN = 0.5;
-const STYLE_KEY = 'sard-committee-sheets-style-v1';
+const STYLE_KEY = 'sard-committee-sheets-style-v2';
 
 // أرقام العنوان بالهندية مثل النموذج الأصلي
 function arNum(n: number | string) { return String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
