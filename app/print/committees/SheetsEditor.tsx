@@ -46,7 +46,7 @@ const DEFAULT_STYLE: Style = {
   badgeBg: '#C6D9F1',
   attShade: '#D9D9D9',
   showLogos: true,
-  showBadge: true,
+  showBadge: false,
   showAtt: true,
   showIdx: false,
   zebra: false,
@@ -74,6 +74,8 @@ const HIJRI_YEAR = '١٤٤٨ هـ';
 const FIT_MIN = 0.5;
 const STYLE_KEY = 'sard-committee-sheets-style-v1';
 
+// أرقام العنوان بالهندية مثل النموذج الأصلي
+function arNum(n: number | string) { return String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
 function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
@@ -102,7 +104,7 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
       return coll.compare(a.name, b.name);
     });
     const num = i + 1;
-    const title = o.titleMode === 'number' ? `اللجنة رقم (${num})` : esc(c.name);
+    const title = o.titleMode === 'number' ? `اللجنة رقم (${arNum(num)})` : esc(c.name);
     const body = rows.map((r) => rowHtml(r.name, r.circle, fmtAmount(r.hizbs, o.unit))).join('');
     return `<section class="sheet" data-committee="${c.id}">
   <div class="sheet-tools" contenteditable="false">
@@ -123,7 +125,7 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
   </div>
   <div class="sheet-title">
     <div class="badge">${num}</div>
-    <h2><span class="t-main">${title}</span> <span class="t-meta">| الطلاب: <b data-stat="count" contenteditable="false">${rows.length}</b> | مجموع ${unitWord}: <b data-stat="sum" contenteditable="false">0</b></span></h2>
+    <h2><span class="t-main">${title}</span> <span class="t-meta">| الطلاب: <b data-stat="count" contenteditable="false">${arNum(rows.length)}</b> | مجموع ${unitWord}: <b data-stat="sum" contenteditable="false">0</b></span></h2>
   </div>
   <table class="sheet-table">
     <colgroup><col class="c-idx" /><col class="c-att" /><col class="c-name" /><col class="c-circle" /><col class="c-amt" /></colgroup>
@@ -160,8 +162,8 @@ function refreshStats(root: HTMLElement, pageHeightPx: number, autoFit: boolean)
     });
     const c = sheet.querySelector('[data-stat="count"]');
     const s = sheet.querySelector('[data-stat="sum"]');
-    if (c && c.textContent !== String(count)) c.textContent = String(count);
-    const sumTxt = Number.isInteger(sum) ? String(sum) : sum.toFixed(1);
+    if (c && c.textContent !== arNum(count)) c.textContent = arNum(count);
+    const sumTxt = arNum(Number.isInteger(sum) ? String(sum) : sum.toFixed(1).replace('.', '٫'));
     if (s && s.textContent !== sumTxt) s.textContent = sumTxt;
     const tools = sheet.querySelector<HTMLElement>('.sheet-tools');
     // The sheet has a page-tall min-height, so measure its real content instead of scrollHeight.
@@ -463,6 +465,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
             <span>{sheetCount} لجنة · {studentCount} طالب{dirty ? ' · معدَّل' : ''}</span>
           </div>
           <div className="ps-grow" />
+          <a href="/print/committee-signs" className="ps-btn ghost" style={{ textDecoration: 'none' }}>لوحات اللجان</a>
           <button type="button" className="ps-btn ghost" onClick={() => setPanel((p) => !p)}>
             {panel ? 'إخفاء الإعدادات' : 'إعدادات الصفحة'}
           </button>

@@ -436,7 +436,7 @@ export default function MushafPreviewPage() {
     if (full) {
       const availH = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
       lh = Math.max(20, availH / Math.max(15, el.children.length));
-      fs = Math.max(12, Math.min(fs, lh / 1.76));
+      fs = Math.max(12, Math.min(fs, lh / 1.7));
     }
     fs = Math.floor(fs * 10) / 10;
     // السطر الممتلئ تتوزع كلماته على العرض، والقصير (أواخر السور) في الوسط
@@ -1334,9 +1334,9 @@ export default function MushafPreviewPage() {
           {isReciterPreview ? (
             /* فوق: السورة والصفحة فقط (مثل المحراب وآية) */
             <div className="mus-top">
-              <span>سورة {page.primarySurah.name}</span>
+              <span>{toArabicDigits(page.pageNumber)}</span>
               <b>الحزب {toArabicDigits(hizb)} · <span dir="ltr">{toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</span></b>
-              <span>صفحة {toArabicDigits(page.pageNumber)}</span>
+              <span>سورة {page.primarySurah.name}</span>
             </div>
           ) : (
             <div className="mus-band">
