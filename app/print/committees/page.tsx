@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
 import SheetsEditor, { type SheetData } from './SheetsEditor';
-import { lastFirst } from '@/lib/committeeOrder';
+import { sortCommittees } from '@/lib/committeeOrder';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +38,7 @@ export default async function CommitteeSheetsPage() {
     byCommittee.set(r.committee_id, list);
   }
 
-  const sheets: SheetData[] = lastFirst(committeeRows.rows as Array<{ id: number; name: string; supervisor: string | null }>).map((c) => ({
+  const sheets: SheetData[] = sortCommittees(committeeRows.rows as Array<{ id: number; name: string; supervisor: string | null }>).map((c) => ({
     id: c.id,
     name: c.name,
     supervisor: c.supervisor ?? '',
