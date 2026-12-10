@@ -68,7 +68,7 @@ const PAPER = {
 } as const;
 const MARGIN_MM = 12.7;
 
-const DRAFT_KEY = 'sard-committee-sheets-draft-v5';
+const DRAFT_KEY = 'sard-committee-sheets-draft-v6';
 const HIJRI_YEAR = '١٤٤٨ هـ';
 // Smallest auto-fit scale: table text ≈ 72% of the chosen size (10pt → ~7.2pt).
 const FIT_MIN = 0.5;
@@ -124,14 +124,16 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
     <img class="logo logo-l" src="/print/logo-left.png" alt="" />
   </div>
   <div class="sheet-title">
-    <div class="badge" contenteditable="false"><small>اللجنة</small><b>${arNum(num)}</b></div>
     <h2><span class="t-main">${title}</span> <span class="t-meta">| الطلاب: <b data-stat="count" contenteditable="false">${arNum(rows.length)}</b> | مجموع ${unitWord}: <b data-stat="sum" contenteditable="false">0</b></span></h2>
   </div>
+  <div class="tbl-wrap">
+  <div class="badge" contenteditable="false"><b>${num}</b></div>
   <table class="sheet-table">
     <colgroup><col class="c-idx" /><col class="c-att" /><col class="c-name" /><col class="c-circle" /><col class="c-amt" /></colgroup>
     <thead><tr><th class="c-idx">م</th><th class="c-att">التحضير</th><th class="c-name">اسم الطالب</th><th class="c-circle">الحلقة</th><th class="c-amt">عدد ${unitWord}</th></tr></thead>
     <tbody>${body}</tbody>
   </table>
+  </div>
   <div class="sheet-foot">
     <span class="sf-label" contenteditable="false">مشرف اللجنة:</span>
     <span class="sf-name">${c.supervisor ? esc(c.supervisor) : ''}</span>
@@ -785,18 +787,18 @@ body { margin: 0; }
 .no-logos .sheet-title { padding-top: calc(var(--pm) + 2mm); }
 
 .sheet-title { display: flex; align-items: center; justify-content: center; gap: 6mm; margin: calc(5mm * var(--fit, 1)) 0; min-height: calc(18mm * (0.5 + 0.5 * var(--fit, 1))); position: relative; }
-.sheet-title .badge { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 20mm; height: 20mm; border-radius: 4mm;
-  background: var(--accent); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  box-shadow: inset 0 0 0 0.8mm #fff, 0 0 0 0.35mm var(--accent); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.sheet-title .badge small { font: 700 7.5pt/1 'Cairo', sans-serif; opacity: .85; margin-bottom: 0.6mm; }
-.sheet-title .badge b { font: 700 28pt/0.95 var(--title-font); }
-.no-badge .sheet-title .badge { display: none; }
-.sheet-title h2 { margin: 0; font: 700 calc(var(--hsize) * (0.6 + 0.4 * var(--fit, 1)))/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 23mm 0; text-wrap: balance; }
+.tbl-wrap .badge { position: absolute; top: 0; left: calc(100% + 2.5mm); width: 14.5mm; height: 14.5mm; border-radius: 3mm;
+  background: var(--accent); color: #fff; display: grid; place-items: center;
+  box-shadow: inset 0 0 0 0.7mm #fff, 0 0 0 0.3mm var(--accent); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tbl-wrap .badge b { font: 700 30pt/1 'Cairo', 'Calibri', sans-serif; }
+.no-badge .tbl-wrap .badge { display: none; }
+.sheet-title h2 { margin: 0; font: 700 calc(var(--hsize) * (0.6 + 0.4 * var(--fit, 1)))/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 0; text-wrap: balance; }
 .no-badge .sheet-title h2 { padding-inline: 0; }
 .sheet-title .t-main { color: var(--accent); }
 .sheet-title [data-stat] { font-weight: 700; }
 
-.sheet-table { width: 81.3%; margin: 0 auto; border-collapse: collapse; table-layout: fixed; font: 700 calc(var(--tsize) * (0.45 + 0.55 * var(--fit, 1)))/1.45 var(--body-font); color: #000; }
+.tbl-wrap { position: relative; width: 81.3%; margin: 0 auto; }
+.sheet-table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; font: 700 calc(var(--tsize) * (0.45 + 0.55 * var(--fit, 1)))/1.45 var(--body-font); color: #000; }
 .sheet-table col.c-att { width: 11.2%; }
 .sheet-table col.c-name { width: 40.5%; }
 .sheet-table col.c-circle { width: 32.4%; }
