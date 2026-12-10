@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useState } from 'react';
 
 type Sign = { id: number; name: string; supervisor: string };
 
@@ -7,6 +8,14 @@ const ar = (n: number) => String(n).replace(/\d/g, (d) => AR[Number(d)]);
 const HIJRI_YEAR = '١٤٤٨ هـ';
 
 export default function SignsSheet({ signs }: { signs: Sign[] }) {
+  // على الجوال تصغر اللوحة لين تجي على عرض الشاشة
+  const [zoom, setZoom] = useState(1);
+  useEffect(() => {
+    const calc = () => setZoom(Math.min(1, (window.innerWidth - 20) / ((297 * 96) / 25.4)));
+    calc();
+    window.addEventListener('resize', calc);
+    return () => window.removeEventListener('resize', calc);
+  }, []);
   return (
     <div className="sg-root" dir="rtl">
       <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,7 +35,7 @@ export default function SignsSheet({ signs }: { signs: Sign[] }) {
 
       {signs.length === 0 && <p className="sg-empty no-print">لا توجد لجان بعد.</p>}
 
-      <main className="sg-doc">
+      <main className="sg-doc" style={{ zoom } as React.CSSProperties}>
         {signs.map((c, i) => (
           <section key={c.id} className="sg-page">
             <div className="sg-head">
@@ -87,7 +96,7 @@ const CSS = `
   @page { size: A4 landscape; margin: 0; }
   .no-print { display: none !important; }
   .sg-root { background: #fff; }
-  .sg-doc { padding: 0; gap: 0; }
+  .sg-doc { padding: 0; gap: 0; zoom: 1 !important; }
   .sg-page { box-shadow: none; break-after: page; }
   .sg-page:last-child { break-after: auto; }
   .sg-root [contenteditable]:hover { box-shadow: none; }
