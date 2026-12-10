@@ -6,8 +6,9 @@
 1. انسخ المشروع لمسار **إنجليزي** (Vercel CLI يخرب مع المسارات العربية):
    `git clone https://github.com/mlook-1089/sard-rasd.git C:\dev\sard-rasd`
    ثم `git checkout <آخر فرع شغال عليه>` (اسأل `git branch -r` — آخر فرع: `ui/mushaf-no-jump`).
-2. ملفا الأسرار ليسا في git. عمر يجيبهم على فلاشة: `.env.local` (قاعدة الإنتاج) و`.env.test` (قاعدة التجربة).
-   اسأله وين الفلاشة وانسخهم لجذر المشروع.
+2. ملفات الأسرار مو في git، وتنجاب من Vercel بعد خطوة 5 (بدون فلاشة):
+   `npx vercel@latest env pull .env.test --environment=production --yes` (قاعدة التجربة، وهي اللي نشتغل عليها).
+   `.env.local` (قاعدة الإنتاج) ما يلزم إلا لترحيل الإنتاج إذا تغيّر schema؛ وقتها اطلبه من عمر.
 3. `npm install`
 4. أنشئ `.claude/launch.json` بإعداد التجربة المحلي (لا تشغّل `npm run dev` أبدًا: يستخدم قاعدة الإنتاج):
    ```json
