@@ -1,4 +1,5 @@
 'use client';
+import { useSessionHeartbeat } from '@/lib/useSessionHeartbeat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { pagesForHizb } from '@/lib/hizbPages';
@@ -150,6 +151,7 @@ export default function MushafPreviewPage() {
   const [committeeId, setCommitteeId] = useState(0);
   const [reciterName, setReciterName] = useState('');
   const [activeSession, setActiveSession] = useState<ActiveMushafSession | null>(null);
+  const [viewerSid, setViewerSid] = useState<number | null>(null);
   const [startingSession, setStartingSession] = useState(false);
   const [savingSession, setSavingSession] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
@@ -206,6 +208,7 @@ export default function MushafPreviewPage() {
           setElapsedSeconds(Math.max(0, Math.floor((pausedAt - new Date(a.startedAt).getTime() - Math.max(0, Number(a.pausedMs) || 0)) / 1000)) || 0);
           setViewerCounts({ errors: Math.max(0, Math.floor(Number(a.errors) || 0)), alerts: Math.max(0, Math.floor(Number(a.alerts) || 0)) });
           setMarks(Array.isArray(a.marks) ? a.marks : []);
+          setViewerSid(Number(a.sessionId));
           setViewerMode(true);
           setSessionStarted(true);
           setTimerRunning(!a.isPaused);
@@ -433,7 +436,7 @@ export default function MushafPreviewPage() {
     if (full) {
       const availH = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
       lh = Math.max(20, availH / Math.max(15, el.children.length));
-      fs = Math.max(12, Math.min(fs, lh / 1.95));
+      fs = Math.max(12, Math.min(fs, lh / 1.82));
     }
     fs = Math.floor(fs * 10) / 10;
     // السطر الممتلئ تتوزع كلماته على العرض، والقصير (أواخر السور) في الوسط
@@ -721,6 +724,9 @@ export default function MushafPreviewPage() {
       setSavingSession(false);
     }
   };
+
+  // المسمع وهو بالمصحف: الجلسة تبقى «مباشرة» والشاشة ما تنطفي
+  useSessionHeartbeat(activeSession?.id || (viewerMode ? viewerSid : null));
 
   const formattedTime = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
 
