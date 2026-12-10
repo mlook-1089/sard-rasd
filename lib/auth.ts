@@ -25,7 +25,7 @@ export async function sign(session: Session): Promise<string> {
   return await new SignJWT({ ...session })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('30d')
+    .setExpirationTime('365d')
     .sign(secret());
 }
 
@@ -51,7 +51,7 @@ export async function setSessionCookie(session: Session) {
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: 60 * 60 * 24 * 30
+    maxAge: 60 * 60 * 24 * 365
   });
 }
 
