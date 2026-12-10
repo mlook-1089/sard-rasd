@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
 import SignsSheet from './SignsSheet';
+import { lastFirst } from '@/lib/committeeOrder';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ export default async function CommitteeSignsPage() {
     FROM committees c ORDER BY c.id
   `);
 
-  const signs = (rows.rows as Array<{ id: number; name: string; supervisor: string | null }>).map((c) => ({
+  const signs = lastFirst(rows.rows as Array<{ id: number; name: string; supervisor: string | null }>).map((c) => ({
     id: c.id,
     name: c.name,
     supervisor: c.supervisor ?? ''
