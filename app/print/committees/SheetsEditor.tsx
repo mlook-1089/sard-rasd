@@ -46,10 +46,10 @@ const DEFAULT_STYLE: Style = {
   badgeBg: '#C6D9F1',
   attShade: '#D9D9D9',
   showLogos: true,
-  showBadge: false,
+  showBadge: true,
   showAtt: true,
   showIdx: false,
-  zebra: false,
+  zebra: true,
   autoFit: true,
   zoom: 1
 };
@@ -68,11 +68,11 @@ const PAPER = {
 } as const;
 const MARGIN_MM = 12.7;
 
-const DRAFT_KEY = 'sard-committee-sheets-draft-v4';
+const DRAFT_KEY = 'sard-committee-sheets-draft-v5';
 const HIJRI_YEAR = '١٤٤٨ هـ';
 // Smallest auto-fit scale: table text ≈ 72% of the chosen size (10pt → ~7.2pt).
 const FIT_MIN = 0.5;
-const STYLE_KEY = 'sard-committee-sheets-style-v4';
+const STYLE_KEY = 'sard-committee-sheets-style-v5';
 
 // أرقام العنوان بالهندية مثل النموذج الأصلي
 function arNum(n: number | string) { return String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
@@ -124,7 +124,7 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
     <img class="logo logo-l" src="/print/logo-left.png" alt="" />
   </div>
   <div class="sheet-title">
-    <div class="badge">${num}</div>
+    <div class="badge" contenteditable="false"><small>اللجنة</small><b>${arNum(num)}</b></div>
     <h2><span class="t-main">${title}</span> <span class="t-meta">| الطلاب: <b data-stat="count" contenteditable="false">${arNum(rows.length)}</b> | مجموع ${unitWord}: <b data-stat="sum" contenteditable="false">0</b></span></h2>
   </div>
   <table class="sheet-table">
@@ -578,10 +578,19 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
 
             <section>
               <h3>العناصر</h3>
+              <Toggle label="مربع رقم اللجنة" on={style.showBadge} onChange={(v) => set('showBadge', v)} />
               <Toggle label="ترويسة الشعارات" on={style.showLogos} onChange={(v) => set('showLogos', v)} />
               <Toggle label="عمود التحضير" on={style.showAtt} onChange={(v) => set('showAtt', v)} />
               <Toggle label="عمود الترقيم (م)" on={style.showIdx} onChange={(v) => set('showIdx', v)} />
+              <Toggle label="تظليل الصفوف بالتناوب" on={style.zebra} onChange={(v) => set('zebra', v)} />
               <Toggle label="كل لجنة في صفحة واحدة" on={style.autoFit} onChange={(v) => set('autoFit', v)} />
+            </section>
+
+            <section>
+              <h3>الألوان</h3>
+              <ColorRow label="رأس الجدول" value={style.headBg} onChange={(v) => set('headBg', v)} />
+              <ColorRow label="لون العنوان" value={style.accent} onChange={(v) => set('accent', v)} />
+              <ColorRow label="خانة التحضير" value={style.attShade} onChange={(v) => set('attShade', v)} />
             </section>
 
             <section>
@@ -767,8 +776,11 @@ body { margin: 0; }
 .no-logos .sheet-title { padding-top: calc(var(--pm) + 2mm); }
 
 .sheet-title { display: flex; align-items: center; justify-content: center; gap: 6mm; margin: calc(5mm * var(--fit, 1)) 0; min-height: calc(18mm * (0.5 + 0.5 * var(--fit, 1))); position: relative; }
-.sheet-title .badge { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 19mm; height: 19mm; border-radius: 3.5mm; background: var(--badge-bg); color: var(--accent);
-  display: grid; place-items: center; font: 700 30pt 'Calibri', 'Cairo', sans-serif; box-shadow: 0 1.2mm 2mm rgba(0,0,0,.18); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet-title .badge { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 20mm; height: 20mm; border-radius: 4mm;
+  background: var(--accent); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  box-shadow: inset 0 0 0 0.8mm #fff, 0 0 0 0.35mm var(--accent); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet-title .badge small { font: 700 7.5pt/1 'Cairo', sans-serif; opacity: .85; margin-bottom: 0.6mm; }
+.sheet-title .badge b { font: 700 28pt/0.95 var(--title-font); }
 .no-badge .sheet-title .badge { display: none; }
 .sheet-title h2 { margin: 0; font: 700 calc(var(--hsize) * (0.6 + 0.4 * var(--fit, 1)))/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 23mm 0; text-wrap: balance; }
 .no-badge .sheet-title h2 { padding-inline: 0; }
