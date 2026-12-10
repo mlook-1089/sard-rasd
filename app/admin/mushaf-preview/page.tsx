@@ -1017,8 +1017,9 @@ export default function MushafPreviewPage() {
         .mus-top { display: none; }
         .mus-full .mus-top {
           display: flex; flex-shrink: 0; justify-content: space-between; align-items: center;
-          padding: 10px clamp(12px, 3.4vw, 30px) 4px; height: 40px;
-          font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 12.5px; font-weight: 700; color: var(--mus-gold);
+          /* يتناسب مع طول الشاشة: أقصر وأصغر على الجوالات القصيرة */
+          padding: clamp(4px, 1vh, 8px) clamp(12px, 3.4vw, 30px) 0; height: clamp(26px, 4.2vh, 34px);
+          font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: clamp(10.5px, 1.45vh, 12px); font-weight: 700; color: var(--mus-gold);
         }
         .mus-full .mus-top span { flex: 1; }
         .mus-full .mus-top span:last-child { text-align: left; }
@@ -1333,9 +1334,9 @@ export default function MushafPreviewPage() {
           {isReciterPreview ? (
             /* فوق: السورة والصفحة فقط (مثل المحراب وآية) */
             <div className="mus-top">
-              <span>{toArabicDigits(page.pageNumber)}</span>
-              <b>الحزب {toArabicDigits(hizb)} · <span dir="ltr">{toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</span></b>
               <span>سورة {page.primarySurah.name}</span>
+              <b>الحزب {toArabicDigits(hizb)} · <span dir="ltr">{toArabicDigits(pageIndex + 1)}/{toArabicDigits(pages.length || 1)}</span></b>
+              <span>صفحة {toArabicDigits(page.pageNumber)}</span>
             </div>
           ) : (
             <div className="mus-band">
