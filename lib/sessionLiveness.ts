@@ -15,7 +15,8 @@
  * these same constants, so there is one source of truth.
  */
 export const HEARTBEAT_INTERVAL_MS = 30_000;
-export const STALE_PING_MS = 3 * 60_000;       // 3 minutes without a ping → dead
+// الجوال يوقف النبض إذا قفلت شاشته أو تحوّل لتطبيق ثاني، فنعطيه مهلة كافية
+export const STALE_PING_MS = 10 * 60_000;      // 10 minutes without a ping → dead
 export const GRACE_START_MS = 3 * 60_000;      // first 3 min after start, before any ping lands
 export const HARD_STALE_MS = 2 * 60 * 60_000;  // 2 hours absolute ceiling (legacy)
 

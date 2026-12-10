@@ -35,11 +35,11 @@ type Style = {
 };
 
 const DEFAULT_STYLE: Style = {
-  paper: 'letter',
+  paper: 'a4',
   bodyFont: 'Cairo',
   titleFont: 'Sakkal Majalla',
   tableSize: 10,
-  titleSize: 24,
+  titleSize: 20,
   rowPad: 1.4,
   headBg: '#444444',
   accent: '#17365D',
@@ -49,7 +49,7 @@ const DEFAULT_STYLE: Style = {
   showBadge: true,
   showAtt: true,
   showIdx: false,
-  zebra: false,
+  zebra: true,
   autoFit: true,
   zoom: 1
 };
@@ -68,12 +68,14 @@ const PAPER = {
 } as const;
 const MARGIN_MM = 12.7;
 
-const DRAFT_KEY = 'sard-committee-sheets-draft-v2';
+const DRAFT_KEY = 'sard-committee-sheets-draft-v6';
 const HIJRI_YEAR = '١٤٤٨ هـ';
 // Smallest auto-fit scale: table text ≈ 72% of the chosen size (10pt → ~7.2pt).
 const FIT_MIN = 0.5;
-const STYLE_KEY = 'sard-committee-sheets-style-v1';
+const STYLE_KEY = 'sard-committee-sheets-style-v5';
 
+// أرقام العنوان بالهندية مثل النموذج الأصلي
+function arNum(n: number | string) { return String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
 function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
@@ -102,7 +104,7 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
       return coll.compare(a.name, b.name);
     });
     const num = i + 1;
-    const title = o.titleMode === 'number' ? `اللجنة رقم (${num})` : esc(c.name);
+    const title = o.titleMode === 'number' ? `اللجنة رقم (${arNum(num)})` : esc(c.name);
     const body = rows.map((r) => rowHtml(r.name, r.circle, fmtAmount(r.hizbs, o.unit))).join('');
     return `<section class="sheet" data-committee="${c.id}">
   <div class="sheet-tools" contenteditable="false">
@@ -116,20 +118,22 @@ function buildHtml(sheets: SheetData[], o: BuildOpts) {
   <div class="sheet-head" contenteditable="false">
     <img class="logo logo-r" src="/print/logo-right.png" alt="" />
     <div class="title-wrap">
-      <div class="title-crop"><img class="title-img" src="/print/sard-title.png" alt="برنامج السرد" /></div>
+      <div class="title-crop"><img class="title-img" src="/print/sard-title-only.png" alt="برنامج السرد" /></div>
       <div class="title-year"><i></i><span contenteditable="true">${HIJRI_YEAR}</span><i></i></div>
     </div>
     <img class="logo logo-l" src="/print/logo-left.png" alt="" />
   </div>
   <div class="sheet-title">
-    <div class="badge">${num}</div>
-    <h2><span class="t-main">${title}</span> <span class="t-meta">| الطلاب: <b data-stat="count" contenteditable="false">${rows.length}</b> | مجموع ${unitWord}: <b data-stat="sum" contenteditable="false">0</b></span></h2>
+    <h2><span class="t-main">${title}</span> <span class="t-meta">| الطلاب: <b data-stat="count" contenteditable="false">${arNum(rows.length)}</b> | مجموع ${unitWord}: <b data-stat="sum" contenteditable="false">0</b></span></h2>
   </div>
+  <div class="tbl-wrap">
+  <div class="badge" contenteditable="false"><b>${num}</b></div>
   <table class="sheet-table">
     <colgroup><col class="c-idx" /><col class="c-att" /><col class="c-name" /><col class="c-circle" /><col class="c-amt" /></colgroup>
     <thead><tr><th class="c-idx">م</th><th class="c-att">التحضير</th><th class="c-name">اسم الطالب</th><th class="c-circle">الحلقة</th><th class="c-amt">عدد ${unitWord}</th></tr></thead>
     <tbody>${body}</tbody>
   </table>
+  </div>
   <div class="sheet-foot">
     <span class="sf-label" contenteditable="false">مشرف اللجنة:</span>
     <span class="sf-name">${c.supervisor ? esc(c.supervisor) : ''}</span>
@@ -160,8 +164,8 @@ function refreshStats(root: HTMLElement, pageHeightPx: number, autoFit: boolean)
     });
     const c = sheet.querySelector('[data-stat="count"]');
     const s = sheet.querySelector('[data-stat="sum"]');
-    if (c && c.textContent !== String(count)) c.textContent = String(count);
-    const sumTxt = Number.isInteger(sum) ? String(sum) : sum.toFixed(1);
+    if (c && c.textContent !== arNum(count)) c.textContent = arNum(count);
+    const sumTxt = arNum(Number.isInteger(sum) ? String(sum) : sum.toFixed(1).replace('.', '٫'));
     if (s && s.textContent !== sumTxt) s.textContent = sumTxt;
     const tools = sheet.querySelector<HTMLElement>('.sheet-tools');
     // The sheet has a page-tall min-height, so measure its real content instead of scrollHeight.
@@ -224,11 +228,26 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [panel, setPanel] = useState(true);
+  // على الجوال: الإعدادات مقفلة أول ما تفتح، والورقة تصغر لين تجي على عرض الشاشة
+  const [fitZoom, setFitZoom] = useState(1);
+  useLayoutEffect(() => { if (window.innerWidth < 760) setPanel(false); }, []);
+  const [pickRow, setPickRow] = useState<HTMLTableRowElement | null>(null);
   const [hoverRow, setHoverRow] = useState<{ top: number; left: number; row: HTMLTableRowElement } | null>(null);
   const [selSize, setSelSize] = useState('');
   const [selFont, setSelFont] = useState('');
 
   const paper = PAPER[style.paper];
+  useEffect(() => {
+    const calc = () => {
+      const stage = docRef.current?.parentElement;
+      if (!stage) return;
+      const pagePx = (paper.w * 96) / 25.4;
+      setFitZoom(Math.min(1, Math.max(0.3, (stage.clientWidth - 20) / pagePx)));
+    };
+    calc();
+    window.addEventListener('resize', calc);
+    return () => window.removeEventListener('resize', calc);
+  }, [paper.w, panel]);
   const pageHeightPx = (paper.h * 96) / 25.4;
 
   const refresh = useCallback(() => {
@@ -356,7 +375,14 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
 
   function onDocClick(e: React.MouseEvent) {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
-    if (!btn) return;
+    if (!btn) {
+      // الضغط على صف يحدده، ويطلع لون الصف في الشريط
+      const tr = (e.target as HTMLElement).closest<HTMLTableRowElement>('tbody tr');
+      docRef.current?.querySelectorAll('tr.picked').forEach((r) => r.classList.remove('picked'));
+      if (tr) tr.classList.add('picked');
+      setPickRow(tr);
+      return;
+    }
     e.preventDefault();
     const sheet = btn.closest<HTMLElement>('.sheet');
     if (!sheet) return;
@@ -383,6 +409,16 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
     const tr2 = table.getBoundingClientRect();
     const hr = host.getBoundingClientRect();
     setHoverRow({ row: tr, top: rr.top - hr.top + host.scrollTop + rr.height / 2, left: tr2.left - hr.left + host.scrollLeft });
+  }
+
+  function paintRow(color: string | null) {
+    const tr = pickRow;
+    if (!tr || !tr.isConnected) return;
+    tr.querySelectorAll<HTMLElement>('td:not(.c-att)').forEach((td) => {
+      td.style.background = color || '';
+      td.style.setProperty('-webkit-print-color-adjust', 'exact');
+    });
+    afterEdit();
   }
 
   function rowAction(kind: 'above' | 'below' | 'delete') {
@@ -417,6 +453,13 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
   }
 
   const set = <K extends keyof Style>(k: K, v: Style[K]) => setStyle((s) => ({ ...s, [k]: v }));
+  // كل شي يرجع مثل أول مرة: التنسيق وخيارات المحتوى والنصوص من بيانات المنصة
+  const resetAll = () => {
+    if (dirty && !window.confirm('بترجع الكشوف لوضعها الافتراضي وتنلغي التعديلات اليدوية. متابعة؟')) return;
+    setStyle(DEFAULT_STYLE);
+    setBuild(DEFAULT_BUILD);
+    rebuild(DEFAULT_BUILD);
+  };
   const keep = (e: React.MouseEvent) => e.preventDefault();
 
   const sheetCount = sheets.length;
@@ -435,7 +478,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
     '--accent': style.accent,
     '--badge-bg': style.badgeBg,
     '--att': style.attShade,
-    '--zoom': String(style.zoom)
+    '--zoom': String(style.zoom * fitZoom)
   } as React.CSSProperties;
 
   const rootCls = [
@@ -453,7 +496,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
         rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Noto+Kufi+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&display=swap"
       />
-      <style dangerouslySetInnerHTML={{ __html: CSS + `@media print { @page { size: ${paper.css}; margin: ${MARGIN_MM}mm; } }` }} />
+      <style dangerouslySetInnerHTML={{ __html: CSS + `@media print { @page { size: ${paper.css}; margin: ${MARGIN_MM}mm 5mm; } }` }} />
 
       <header className="ps-bar no-print">
         <div className="ps-bar-row">
@@ -463,6 +506,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
             <span>{sheetCount} لجنة · {studentCount} طالب{dirty ? ' · معدَّل' : ''}</span>
           </div>
           <div className="ps-grow" />
+          <a href="/print/committee-signs" className="ps-btn ghost" style={{ textDecoration: 'none' }}>لوحات اللجان</a>
           <button type="button" className="ps-btn ghost" onClick={() => setPanel((p) => !p)}>
             {panel ? 'إخفاء الإعدادات' : 'إعدادات الصفحة'}
           </button>
@@ -478,10 +522,6 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
             <button type="button" title="إعادة (Ctrl+Y)" onMouseDown={keep} onClick={() => exec('redo')}>↷</button>
           </div>
           <div className="grp">
-            <select aria-label="خط النص المحدد" value={FONTS.includes(selFont) ? selFont : ''} onChange={(e) => applySelFont(e.target.value)} className="w-font">
-              <option value="" disabled>الخط</option>
-              {FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
-            </select>
             <select aria-label="حجم النص المحدد" value={SIZES.includes(Number(selSize)) ? selSize : ''} onChange={(e) => applySelSize(Number(e.target.value))}>
               <option value="" disabled>{selSize || 'الحجم'}</option>
               {SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
@@ -489,8 +529,6 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
           </div>
           <div className="grp">
             <button type="button" title="غامق (Ctrl+B)" onMouseDown={keep} onClick={() => exec('bold')}><b>B</b></button>
-            <button type="button" title="مائل (Ctrl+I)" onMouseDown={keep} onClick={() => exec('italic')}><i style={{ fontFamily: 'serif' }}>I</i></button>
-            <button type="button" title="تسطير (Ctrl+U)" onMouseDown={keep} onClick={() => exec('underline')}><u>U</u></button>
             <label className="clr" title="لون الخط" onMouseDown={() => restoreSel()}>
               <span style={{ borderBottomColor: style.accent }}>A</span>
               <input type="color" defaultValue="#17365D" onChange={(e) => exec('foreColor', e.target.value)} />
@@ -501,18 +539,15 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
             </label>
             <button type="button" title="إزالة التنسيق" onMouseDown={keep} onClick={() => exec('removeFormat')}>⌫</button>
           </div>
-          <div className="grp">
-            <button type="button" title="محاذاة لليمين" onMouseDown={keep} onClick={() => exec('justifyRight')}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M10 12h10M4 18h16" /></svg>
-            </button>
-            <button type="button" title="توسيط" onMouseDown={keep} onClick={() => exec('justifyCenter')}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M7 12h10M4 18h16" /></svg>
-            </button>
-            <button type="button" title="محاذاة لليسار" onMouseDown={keep} onClick={() => exec('justifyLeft')}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h10M4 18h16" /></svg>
-            </button>
-          </div>
-          <div className="grp hint">انقر على أي نص في الكشف لتعديله مباشرة</div>
+          {pickRow && pickRow.isConnected && (
+            <div className="grp">
+              <label className="clr" title="لون الصف">
+                <span className="hl" style={{ color: '#444' }}>صف</span>
+                <input type="color" defaultValue="#E8F1FA" onChange={(e) => paintRow(e.target.value)} />
+              </label>
+              <button type="button" title="إزالة لون الصف" onMouseDown={keep} onClick={() => paintRow(null)}>بدون</button>
+            </div>
+          )}
         </div>
 
         {restoredAt && (
@@ -535,7 +570,6 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
           <aside className="ps-panel no-print" aria-label="إعدادات الكشوف">
             <section>
               <h3>المحتوى</h3>
-              <p className="sub">يعيد بناء الكشوف من بيانات المنصة</p>
               <label className="f">
                 <span>عمود الكمية</span>
                 <select value={build.unit} onChange={(e) => onRebuild({ ...build, unit: e.target.value as Unit })}>
@@ -558,55 +592,43 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
                   <option value="name">اسم اللجنة في المنصة</option>
                 </select>
               </label>
-              <button type="button" className="ps-btn ghost w" onClick={() => onRebuild(build)}>إعادة البناء من البيانات</button>
             </section>
 
             <section>
-              <h3>الخطوط</h3>
-              <label className="f">
-                <span>خط الجدول</span>
-                <select value={style.bodyFont} onChange={(e) => set('bodyFont', e.target.value)}>
-                  {FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
-                </select>
-              </label>
-              <label className="f">
-                <span>خط العنوان</span>
-                <select value={style.titleFont} onChange={(e) => set('titleFont', e.target.value)}>
-                  {FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
-                </select>
-              </label>
-              <Stepper label="حجم خط الجدول" value={style.tableSize} unit="pt" min={7} max={18} step={0.5} onChange={(v) => set('tableSize', v)} />
-              <Stepper label="حجم العنوان" value={style.titleSize} unit="pt" min={12} max={40} step={1} onChange={(v) => set('titleSize', v)} />
+              <h3>المقاسات</h3>
+              <Stepper label="خط الجدول" value={style.tableSize} unit="pt" min={7} max={18} step={0.5} onChange={(v) => set('tableSize', v)} />
+              <Stepper label="خط العنوان" value={style.titleSize} unit="pt" min={12} max={40} step={1} onChange={(v) => set('titleSize', v)} />
               <Stepper label="ارتفاع الصفوف" value={style.rowPad} unit="mm" min={0.4} max={4} step={0.2} onChange={(v) => set('rowPad', Math.round(v * 10) / 10)} />
+            </section>
+
+            <section>
+              <h3>العناصر</h3>
+              <Toggle label="مربع رقم اللجنة" on={style.showBadge} onChange={(v) => set('showBadge', v)} />
+              <Toggle label="ترويسة الشعارات" on={style.showLogos} onChange={(v) => set('showLogos', v)} />
+              <Toggle label="عمود التحضير" on={style.showAtt} onChange={(v) => set('showAtt', v)} />
+              <Toggle label="عمود الترقيم (م)" on={style.showIdx} onChange={(v) => set('showIdx', v)} />
+              <Toggle label="تظليل الصفوف بالتناوب" on={style.zebra} onChange={(v) => set('zebra', v)} />
+              <Toggle label="كل لجنة في صفحة واحدة" on={style.autoFit} onChange={(v) => set('autoFit', v)} />
             </section>
 
             <section>
               <h3>الألوان</h3>
               <ColorRow label="رأس الجدول" value={style.headBg} onChange={(v) => set('headBg', v)} />
               <ColorRow label="لون العنوان" value={style.accent} onChange={(v) => set('accent', v)} />
-              <ColorRow label="مربع الرقم" value={style.badgeBg} onChange={(v) => set('badgeBg', v)} />
               <ColorRow label="خانة التحضير" value={style.attShade} onChange={(v) => set('attShade', v)} />
-            </section>
-
-            <section>
-              <h3>العناصر</h3>
-              <Toggle label="ترويسة الشعارات" on={style.showLogos} onChange={(v) => set('showLogos', v)} />
-              <Toggle label="مربع رقم اللجنة" on={style.showBadge} onChange={(v) => set('showBadge', v)} />
-              <Toggle label="عمود التحضير" on={style.showAtt} onChange={(v) => set('showAtt', v)} />
-              <Toggle label="عمود الترقيم (م)" on={style.showIdx} onChange={(v) => set('showIdx', v)} />
-              <Toggle label="تظليل الصفوف بالتناوب" on={style.zebra} onChange={(v) => set('zebra', v)} />
-              <Toggle label="ضغط كل لجنة لتكفي صفحة واحدة" on={style.autoFit} onChange={(v) => set('autoFit', v)} />
             </section>
 
             <section>
               <h3>الورق</h3>
               <div className="seg">
-                {(['letter', 'a4'] as const).map((p) => (
+                {(['a4', 'letter'] as const).map((p) => (
                   <button key={p} type="button" className={style.paper === p ? 'on' : ''} onClick={() => set('paper', p)}>{PAPER[p].label}</button>
                 ))}
               </div>
-              <Stepper label="التكبير على الشاشة" value={Math.round(style.zoom * 100)} unit="%" min={50} max={150} step={10} onChange={(v) => set('zoom', v / 100)} />
-              <button type="button" className="ps-btn ghost w" onClick={() => setStyle(DEFAULT_STYLE)}>استعادة التنسيق الافتراضي</button>
+            </section>
+
+            <section>
+              <button type="button" className="ps-btn ghost w" onClick={resetAll}>رجوع للوضع الافتراضي</button>
             </section>
           </aside>
         )}
@@ -764,28 +786,34 @@ body { margin: 0; }
 .sheet-head .title-wrap { width: calc(74mm * (0.6 + 0.4 * var(--fit, 1))); display: flex; flex-direction: column; align-items: center; }
 .sheet-head .title-crop { width: 100%; aspect-ratio: 2641 / 618; overflow: hidden; }
 .sheet-head .title-img { width: 100%; height: auto; display: block; }
-.sheet-head .title-year { display: flex; align-items: center; gap: 3.2mm; margin-top: -1mm; color: #062A4A; font: 700 11pt/1 'Cairo', var(--body-font); }
+.sheet-head .title-year { display: flex; align-items: center; gap: 3.2mm; margin-top: 2mm; color: #062A4A; font: 700 11pt/1 'Cairo', var(--body-font); }
 .sheet-head .title-year i { display: block; width: 11mm; border-top: 0.35mm solid #062A4A; }
 .sheet-head .title-year span { outline: none; min-width: 6mm; text-align: center; }
 
 .sheet { display: flex; flex-direction: column; }
-.sheet-foot { margin-top: auto; padding-top: calc(6mm * var(--fit, 1)); display: flex; justify-content: center; align-items: baseline; gap: 2.5mm; font: 700 calc(var(--tsize) + 3pt)/1.4 var(--body-font); color: #000; }
+.sheet-foot { margin-top: auto; padding-top: calc(6mm * var(--fit, 1)); display: flex; justify-content: center; align-items: baseline; gap: 1.2mm; font: 700 calc(var(--tsize) + 3pt)/1.4 var(--body-font); color: #000; }
 .sheet-foot .sf-label { color: var(--accent); }
-.sheet-foot .sf-name { min-width: 55mm; text-align: center; padding: 0 2mm 0.6mm; border-bottom: 0.3mm dotted #555; outline: none; }
+.sheet-foot .sf-name { padding: 0; outline: none; }
+.sheet-foot .sf-name:empty { min-width: 30mm; border-bottom: 0.3mm dotted #999; }
+@media print { .sheet-foot .sf-name:empty { border-bottom-color: #555; } }
 .sheet-head .logo-l { width: calc(52mm * (0.6 + 0.4 * var(--fit, 1))); height: auto; margin-inline-end: -4mm; }
 .no-logos .sheet-head { display: none; }
 .no-logos .sheet-title { padding-top: calc(var(--pm) + 2mm); }
 
 .sheet-title { display: flex; align-items: center; justify-content: center; gap: 6mm; margin: calc(5mm * var(--fit, 1)) 0; min-height: calc(18mm * (0.5 + 0.5 * var(--fit, 1))); position: relative; }
-.sheet-title .badge { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 19mm; height: 19mm; border-radius: 3.5mm; background: var(--badge-bg); color: var(--accent);
-  display: grid; place-items: center; font: 700 30pt 'Calibri', 'Cairo', sans-serif; box-shadow: 0 1.2mm 2mm rgba(0,0,0,.18); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.no-badge .sheet-title .badge { display: none; }
-.sheet-title h2 { margin: 0; font: 700 calc(var(--hsize) * (0.6 + 0.4 * var(--fit, 1)))/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 23mm 0; text-wrap: balance; }
+.tbl-wrap .badge { position: absolute; top: 0; left: calc(100% + 2.5mm); width: 20.5mm; height: 20.5mm; border-radius: 4mm;
+  background: var(--accent); color: #fff; display: grid; place-items: center;
+  box-shadow: inset 0 0 0 0.7mm #fff, 0 0 0 0.3mm var(--accent); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tbl-wrap .badge b { font: 800 47pt/1 'Cairo', 'Calibri', sans-serif; }
+.no-badge .tbl-wrap .badge { display: none; }
+.sheet-title h2 { margin: 0; font: 700 calc(var(--hsize) * (0.6 + 0.4 * var(--fit, 1)))/1.3 var(--title-font); color: #000; text-align: center; padding-inline: 0; text-wrap: balance; }
 .no-badge .sheet-title h2 { padding-inline: 0; }
 .sheet-title .t-main { color: var(--accent); }
 .sheet-title [data-stat] { font-weight: 700; }
 
-.sheet-table { width: 81.3%; margin: 0 auto; border-collapse: collapse; table-layout: fixed; font: 700 calc(var(--tsize) * (0.45 + 0.55 * var(--fit, 1)))/1.45 var(--body-font); color: #000; }
+.tbl-wrap { position: relative; width: 81.3%; margin: 0 auto; }
+.ps-root:not(.no-badge) .tbl-wrap { margin-right: 17mm; margin-left: auto; }
+.sheet-table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; font: 700 calc(var(--tsize) * (0.45 + 0.55 * var(--fit, 1)))/1.45 var(--body-font); color: #000; }
 .sheet-table col.c-att { width: 11.2%; }
 .sheet-table col.c-name { width: 40.5%; }
 .sheet-table col.c-circle { width: 32.4%; }
@@ -806,6 +834,9 @@ body { margin: 0; }
 .sheet-table td:focus, .sheet-title h2:focus { outline: none; }
 .ps-doc [contenteditable="true"] :is(td, th, h2, .badge):hover { box-shadow: inset 0 0 0 1px rgba(11,59,92,.25); }
 
+.ps-doc tr.picked td { box-shadow: inset 0 0 0 9999px rgba(11,59,92,.06); }
+.ps-doc tr.picked { outline: 1.5px solid #2E6B9E; outline-offset: -1px; }
+@media print { .ps-doc tr.picked { outline: none; } .ps-doc tr.picked td { box-shadow: none; } }
 .row-float { position: absolute; transform: translate(calc(-100% - 8px), -50%); display: flex; gap: 2px; background: #fff; border: 1px solid var(--ui-line); border-radius: 8px; padding: 2px; box-shadow: 0 4px 14px rgba(15,27,45,.12); z-index: 5; }
 .row-float button { width: 28px; height: 26px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; font: 700 12px var(--ui); color: var(--ui-ink); }
 .row-float button:hover { background: #EEF2F7; }
@@ -822,7 +853,7 @@ body { margin: 0; }
   .no-print, .sheet-tools, .row-float { display: none !important; }
   .ps-root, .ps-body, .ps-stage { display: block; padding: 0; margin: 0; overflow: visible; min-height: 0; }
   .ps-doc { zoom: 1; display: block; }
-  .sheet { width: auto; min-height: calc(var(--ph) - 2 * var(--pm) - 4mm); padding: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .sheet { width: auto; min-height: calc(var(--ph) - 2 * var(--pm) - 4mm); padding: 0 calc(var(--pm) - 5mm); box-shadow: none; break-after: page; page-break-after: always; }
   .sheet-foot { break-inside: avoid; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .sheet-head { padding-top: 0; }
