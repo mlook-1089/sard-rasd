@@ -108,6 +108,7 @@ export const supervisors = pgTable('supervisors', {
   committeeId: integer('committee_id').references(() => committees.id, { onDelete: 'set null' }),
   canEditRecords: boolean('can_edit_records').default(true).notNull(),
   canDeleteRecords: boolean('can_delete_records').default(true).notNull(),
+  sortOrder: integer('sort_order'),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, (t) => ({
   usernameIdx: index('supervisors_username_idx').on(t.username)

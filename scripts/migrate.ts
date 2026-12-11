@@ -44,6 +44,8 @@ async function main() {
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
   )`;
   // v3: capacity constraints for auto-assign
+  // ترتيب المشرفين في صفحة المستخدمين (يحدده المدير)
+  await sql`ALTER TABLE supervisors ADD COLUMN IF NOT EXISTS sort_order INTEGER`;
   await sql`ALTER TABLE committees ADD COLUMN IF NOT EXISTS max_students INTEGER`;
   await sql`ALTER TABLE committees ADD COLUMN IF NOT EXISTS min_students INTEGER`;
   await sql`ALTER TABLE committees ADD COLUMN IF NOT EXISTS max_hizbs INTEGER`;

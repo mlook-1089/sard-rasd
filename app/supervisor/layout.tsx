@@ -31,7 +31,8 @@ export default async function SupervisorLayout({ children }: { children: React.R
     { href: '/supervisor/record', label: 'رصد التسميع', icon: icons.mic, mobile: true },
     { href: '/supervisor/attendance', label: 'التحضير', icon: icons.checkList, mobile: true },
     { href: '/supervisor/students', label: 'تقارير الطلاب', icon: icons.chart, mobile: true },
-    { href: '/supervisor/sessions', label: 'سجل اللجنة', icon: icons.list }
+    { href: '/supervisor/sessions', label: 'سجل اللجنة', icon: icons.list },
+    { href: '/supervisor/qr', label: 'باركود المسمع', icon: icons.grid }
   ];
 
   return (

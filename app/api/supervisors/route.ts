@@ -15,6 +15,7 @@ export async function GET() {
     id: supervisors.id, username: supervisors.username, displayName: supervisors.displayName,
     committeeId: supervisors.committeeId, canEditRecords: supervisors.canEditRecords,
     canDeleteRecords: supervisors.canDeleteRecords,
+    sortOrder: supervisors.sortOrder,
     committeeName: committees.name
   })
     .from(supervisors)
