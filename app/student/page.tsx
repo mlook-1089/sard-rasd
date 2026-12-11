@@ -225,36 +225,44 @@ export default async function StudentPage() {
                   </div>
                   <div className="student-session-footer">
                     <span>المسمّع: <b>{s.reciterName || '—'}</b></span>
-                    <div>
-                        {(marksBySession.get(s.id) || []).length > 0 ? (
-                          <details className="student-marks-details">
-                            <summary>
-                              {s.recordingMode === 'mushaf' ? 'تفاصيل الرصد' : 'مواضع الملاحظات'}
-                              <span>{(marksBySession.get(s.id) || []).length}</span>
-                            </summary>
-                            <div className="student-marks-popover">
-                              {(marksBySession.get(s.id) || []).map((mark, index) => (
-                                <div className={`student-mark-row ${mark.type}`} key={`${s.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`}>
-                                  <span>
-                                    {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
-                                  </span>
-                                  {mark.resolved && (
-                                    <MarkWordChip
-                                      words={mark.resolved.words}
-                                      kind={mark.type === 'error' ? 'error' : 'alert'}
-                                      truncatedBefore={mark.resolved.truncatedBefore}
-                                      truncatedAfter={mark.resolved.truncatedAfter}
-                                    />
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </details>
-                        ) : (
-                          <span className="student-no-marks">لا توجد ملاحظات مفصلة</span>
-                        )}
-                    </div>
+                    <span className="student-marks-hint">
+                      {(marksBySession.get(s.id) || []).length > 0
+                        ? `${(marksBySession.get(s.id) || []).length} ملاحظات مسجلة`
+                        : 'لا توجد ملاحظات مفصلة'}
+                    </span>
                   </div>
+                  {(marksBySession.get(s.id) || []).length > 0 && (
+                    <details className="student-marks-details">
+                      <summary>
+                        <span className="student-marks-summary-label">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 4h12v16H6z"/><path d="M9 8h6m-6 4h6m-6 4h3"/></svg>
+                          {s.recordingMode === 'mushaf' ? 'تفاصيل الرصد' : 'مواضع الملاحظات'}
+                          <i>{(marksBySession.get(s.id) || []).length}</i>
+                        </span>
+                        <span className="student-marks-toggle">
+                          عرض التفاصيل
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+                        </span>
+                      </summary>
+                      <div className="student-marks-inline">
+                        {(marksBySession.get(s.id) || []).map((mark, index) => (
+                          <div className={`student-mark-row ${mark.type}`} key={`${s.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`}>
+                            <span>
+                              {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
+                            </span>
+                            {mark.resolved && (
+                              <MarkWordChip
+                                words={mark.resolved.words}
+                                kind={mark.type === 'error' ? 'error' : 'alert'}
+                                truncatedBefore={mark.resolved.truncatedBefore}
+                                truncatedAfter={mark.resolved.truncatedAfter}
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                 </article>
               ))}
             </div>
