@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
     db.select({
       studentId: sessions.studentId,
       passedCount: sql<number>`COALESCE(SUM(CASE WHEN ${sessions.passed} = TRUE THEN 1 ELSE 0 END), 0)`,
+      // المرصود: كل حزب انقرأ وانحسبت له نتيجة (مجتاز أو راسب)، بدون تكرار إعادة الراسب
+      recordedCount: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} IS NOT NULL THEN ${sessions.hizbNumber} END)`,
       sumErr: sql<number>`COALESCE(SUM(${sessions.errors}), 0)`,
       sumAlt: sql<number>`COALESCE(SUM(${sessions.alerts}), 0)`,
       avgScore: sql<number>`COALESCE(AVG(${sessions.score}), 0)`,
@@ -58,10 +60,11 @@ export async function GET(req: NextRequest) {
   const tgtMap = new Map<number, number>();
   for (const t of tgtRows) tgtMap.set(t.studentId, Number(t.c ?? 0));
 
-  const sessMap = new Map<number, { passedCount: number; sumErr: number; sumAlt: number; avgScore: number; scoredCount: number }>();
+  const sessMap = new Map<number, { passedCount: number; recordedCount: number; sumErr: number; sumAlt: number; avgScore: number; scoredCount: number }>();
   for (const s of sessRows) {
     sessMap.set(s.studentId, {
       passedCount: Number(s.passedCount ?? 0),
+      recordedCount: Number(s.recordedCount ?? 0),
       sumErr: Number(s.sumErr ?? 0),
       sumAlt: Number(s.sumAlt ?? 0),
       avgScore: Number(s.avgScore ?? 0),
@@ -71,7 +74,7 @@ export async function GET(req: NextRequest) {
 
   const out = rows.map((r) => {
     const target = tgtMap.get(r.id) ?? 0;
-    const st = sessMap.get(r.id) ?? { passedCount: 0, sumErr: 0, sumAlt: 0, avgScore: 0, scoredCount: 0 };
+    const st = sessMap.get(r.id) ?? { passedCount: 0, recordedCount: 0, sumErr: 0, sumAlt: 0, avgScore: 0, scoredCount: 0 };
     const memorized = st.passedCount;
     const completionNum = target > 0 ? Math.round((memorized / target) * 100) : 0;
     const avgScoreNum = st.scoredCount > 0 ? Math.round(st.avgScore * 10) / 10 : 0;
@@ -85,6 +88,7 @@ export async function GET(req: NextRequest) {
       committeeName: r.committeeName || '',
       target,
       memorized,
+      recorded: st.recordedCount,
       errors: st.sumErr,
       alerts: st.sumAlt,
       avgScore: avgScoreNum,

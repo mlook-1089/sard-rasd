@@ -21,8 +21,10 @@ export async function GET(req: NextRequest) {
       .groupBy(studentHizbs.studentId),
     db.select({
       studentId: sessions.studentId,
-      passedCount: sql<number>`COALESCE(SUM(CASE WHEN ${sessions.passed} = TRUE THEN 1 ELSE 0 END), 0)`,
-      failedCount: sql<number>`COALESCE(SUM(CASE WHEN ${sessions.passed} = FALSE THEN 1 ELSE 0 END), 0)`,
+      // بالأحزاب لا بالجلسات: الحزب اللي رسب فيه أكثر من مرة يُحسب مرة وحدة،
+      // واللي رسب فيه ثم اجتازه يُحسب مجتازًا فقط
+      passedCount: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} = TRUE THEN ${sessions.hizbNumber} END)`,
+      recordedCount: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} IS NOT NULL THEN ${sessions.hizbNumber} END)`,
       sumScore: sql<number>`COALESCE(SUM(${sessions.score}), 0)`
     })
       .from(sessions)
@@ -35,9 +37,10 @@ export async function GET(req: NextRequest) {
 
   const sessMap = new Map<number, { passed: number; failed: number; score: number }>();
   for (const s of sessRows) {
+    const passed = Number(s.passedCount ?? 0);
     sessMap.set(s.studentId, {
-      passed: Number(s.passedCount ?? 0),
-      failed: Number(s.failedCount ?? 0),
+      passed,
+      failed: Math.max(0, Number(s.recordedCount ?? 0) - passed),
       score: Number(s.sumScore ?? 0)
     });
   }
@@ -57,7 +60,8 @@ export async function GET(req: NextRequest) {
         totalScore += ss.score;
       }
     }
-    const pending = Math.max(0, target - passed);
+    // غير مقروءة = ما انقرأت أصلًا (الراسبة انقرأت فلا تدخل هنا)
+    const pending = Math.max(0, target - passed - failed);
     const completionNum = target > 0 ? Math.round((passed / target) * 100) : 0;
     return {
       id: c.id,

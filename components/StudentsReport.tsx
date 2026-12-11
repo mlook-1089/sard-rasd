@@ -11,7 +11,7 @@ type Student = {
   circleName: string | null; committeeName: string | null;
 };
 type ReportRow = {
-  id: number; target: number; memorized: number; completionNum: number;
+  id: number; target: number; memorized: number; recorded: number; completionNum: number;
   avgScore: number; scoredCount: number;
 };
 type SessRow = {
@@ -20,12 +20,13 @@ type SessRow = {
   passed: boolean | null; reciterName: string; programId?: number | null;
 };
 
-type SortKey = 'name' | 'circleName' | 'target' | 'memorized' | 'left' | 'avgScore';
+type SortKey = 'name' | 'circleName' | 'target' | 'recorded' | 'left' | 'avgScore';
 type SortDir = 'asc' | 'desc';
 
 type Combined = Student & {
   target: number;
   memorized: number;
+  recorded: number;
   completionNum: number;
   avgScore: number;
   scoredCount: number;
@@ -118,6 +119,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             id: r.id,
             target: Number(r.target || 0),
             memorized: Number(r.memorized || 0),
+            recorded: Number(r.recorded || 0),
             completionNum: Number(r.completionNum || 0),
             avgScore: Number(r.avgScore || 0),
             scoredCount: Number(r.scoredCount || 0)
@@ -129,6 +131,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             ...s,
             target: rep?.target ?? 0,
             memorized: rep?.memorized ?? 0,
+            recorded: rep?.recorded ?? 0,
             completionNum: rep?.completionNum ?? 0,
             avgScore: rep?.avgScore ?? 0,
             scoredCount: rep?.scoredCount ?? 0
@@ -153,9 +156,9 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     const list = students.filter((s) => {
-      if (fil === 'done' && !(s.target > 0 && s.memorized >= s.target)) return false;
-      if (fil === 'left' && !(s.memorized > 0 && s.memorized < s.target)) return false;
-      if (fil === 'none' && s.memorized > 0) return false;
+      if (fil === 'done' && !(s.target > 0 && s.recorded >= s.target)) return false;
+      if (fil === 'left' && !(s.recorded > 0 && s.recorded < s.target)) return false;
+      if (fil === 'none' && s.recorded > 0) return false;
       if (!query) return true;
       return (
         (s.name || '').toLowerCase().includes(query) ||
@@ -169,7 +172,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       if (sortKey === 'name' || sortKey === 'circleName') {
         cmp = ((a[sortKey] || '') as string).localeCompare((b[sortKey] || '') as string, 'ar');
       } else if (sortKey === 'left') {
-        cmp = Math.max(0, a.target - a.memorized) - Math.max(0, b.target - b.memorized);
+        cmp = Math.max(0, a.target - a.recorded) - Math.max(0, b.target - b.recorded);
       } else {
         cmp = (a[sortKey] as number) - (b[sortKey] as number);
       }
@@ -324,7 +327,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
 
       {!loading && students.length > 0 && (() => {
         const tgt = students.reduce((a, x) => a + x.target, 0);
-        const mem = students.reduce((a, x) => a + x.memorized, 0);
+        const mem = students.reduce((a, x) => a + x.recorded, 0);
         const scored = students.filter((x) => x.scoredCount > 0);
         const avg = scored.length ? Math.round(scored.reduce((a, x) => a + x.avgScore, 0) / scored.length) : 0;
         const pct = tgt ? Math.round((mem / tgt) * 100) : 0;
@@ -343,7 +346,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       })()}
 
       <div className="sr-flt">
-        {([['all', 'الكل', students.length], ['done', 'أتمّوا', students.filter((x) => x.target > 0 && x.memorized >= x.target).length], ['left', 'لم يُتمّوا', students.filter((x) => x.memorized > 0 && x.memorized < x.target).length], ['none', 'لم يبدؤوا', students.filter((x) => x.memorized === 0).length]] as const).map(([v, l, n]) => (
+        {([['all', 'الكل', students.length], ['done', 'أتمّوا', students.filter((x) => x.target > 0 && x.recorded >= x.target).length], ['left', 'لم يُتمّوا', students.filter((x) => x.recorded > 0 && x.recorded < x.target).length], ['none', 'لم يبدؤوا', students.filter((x) => x.recorded === 0).length]] as const).map(([v, l, n]) => (
           <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>{l}<b>{n}</b></button>
         ))}
       </div>
@@ -373,7 +376,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
                 <th className="nm" onClick={() => toggleSort('name')}>الطالب{sortGlyph('name')}</th>
                 <th className="cc" onClick={() => toggleSort('circleName')}>الحلقة{sortGlyph('circleName')}</th>
                 <th className="n c-t" onClick={() => toggleSort('target')}>الأحزاب{sortGlyph('target')}</th>
-                <th className="n c-m" onClick={() => toggleSort('memorized')}>المرصود{sortGlyph('memorized')}</th>
+                <th className="n c-m" onClick={() => toggleSort('recorded')}>المرصود{sortGlyph('recorded')}</th>
                 <th className="n c-l" onClick={() => toggleSort('left')}>المتبقي{sortGlyph('left')}</th>
                 <th className="n" onClick={() => toggleSort('avgScore')}>النسبة{sortGlyph('avgScore')}</th>
               </tr>
@@ -388,8 +391,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
                   </td>
                   <td className="cc"><span>{s.circleName || '—'}</span></td>
                   <td className="n c-t" style={{ color: 'var(--ink2)' }}>{s.target}</td>
-                  <td className="n c-m">{s.memorized}</td>
-                  {(() => { const left = Math.max(0, s.target - s.memorized); return (
+                  <td className="n c-m">{s.recorded}</td>
+                  {(() => { const left = Math.max(0, s.target - s.recorded); return (
                     <td className="n c-l" style={{ color: left > 0 ? 'var(--bad)' : 'var(--ink3)', fontWeight: 800 }}>{left > 0 ? left : '—'}</td>
                   ); })()}
                   <td className="n">
