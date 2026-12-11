@@ -7,6 +7,8 @@ import StudentActions from './StudentActions';
 import { surahName } from '@/lib/quranSurahs';
 import BrandLogo from '@/components/BrandLogo';
 import { groupedLevelName } from '@/lib/levelGroups';
+import { resolveWord } from '@/lib/markWord';
+import MarkWordChip from '@/components/MarkWordChip';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,16 +54,21 @@ export default async function StudentPage() {
         sessionId: sessionMarks.sessionId,
         surah: sessionMarks.surah,
         ayah: sessionMarks.ayah,
-        type: sessionMarks.type
+        type: sessionMarks.type,
+        word: sessionMarks.word
       })
       .from(sessionMarks)
       .where(inArray(sessionMarks.sessionId, rawSessions.map((row) => row.id)))
       .orderBy(asc(sessionMarks.id))
     : [];
-  const marksBySession = new Map<number, typeof markRows>();
+  // Each mark gets the exact word it landed on (when the reciter marked a word,
+  // not the whole ayah), so the student sees what to review.
+  type Mark = (typeof markRows)[number] & { resolved: ReturnType<typeof resolveWord> };
+  const marksBySession = new Map<number, Mark[]>();
   for (const mark of markRows) {
+    const resolved = resolveWord(mark.word);
     const current = marksBySession.get(mark.sessionId) || [];
-    current.push(mark);
+    current.push({ ...mark, resolved });
     marksBySession.set(mark.sessionId, current);
   }
 
@@ -202,7 +209,10 @@ export default async function StudentPage() {
                                 <span
                                   key={`${s.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`}
                                   style={{
-                                    display: 'block',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    flexWrap: 'wrap',
                                     borderRadius: 9,
                                     padding: '6px 8px',
                                     fontSize: 11.5,
@@ -211,7 +221,13 @@ export default async function StudentPage() {
                                     background: mark.type === 'error' ? 'var(--bad-soft)' : 'var(--warn-soft)'
                                   }}
                                 >
-                                  {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
+                                  <span>
+                                    {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
+                                    {!mark.resolved && mark.word ? ' · على الآية' : ''}
+                                  </span>
+                                  {mark.resolved && (
+                                    <MarkWordChip page={mark.resolved.page} code={mark.resolved.code} />
+                                  )}
                                 </span>
                               ))}
                             </div>
