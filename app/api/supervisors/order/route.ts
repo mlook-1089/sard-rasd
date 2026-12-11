@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { supervisors } from '@/lib/schema';
 import { requireRole } from '@/lib/require';
+import { ensureSortOrderColumn } from '@/lib/supervisorOrder';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,6 +14,7 @@ export async function PUT(req: Request) {
   const b = await req.json().catch(() => ({}));
   const ids: number[] = Array.isArray(b.ids) ? b.ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0) : [];
   if (!ids.length) return NextResponse.json({ error: 'لا يوجد ترتيب للحفظ' }, { status: 400 });
-  await Promise.all(ids.map((id, i) => db.update(supervisors).set({ sortOrder: i + 1 }).where(eq(supervisors.id, id))));
+  await ensureSortOrderColumn();
+  await Promise.all(ids.map((id, i) => db.execute(sql`UPDATE supervisors SET sort_order = ${i + 1} WHERE id = ${id}`)));
   return NextResponse.json({ ok: true });
 }
