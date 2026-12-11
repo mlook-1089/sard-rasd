@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import './globals.css';
-
 export const metadata: Metadata = {
   title: 'منصة رصد — برنامج السرد',
   description: 'منصة تتبع إنجاز طلاب تحفيظ القرآن الكريم',

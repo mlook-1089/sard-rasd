@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { daysUntil, hijriMonthDay, hijriSlash, isValidDeadline, riyadhToday, weekdayAr, whenLabel } from '@/lib/registration';
 
 type State = 'reg' | 'absent' | 'none';
@@ -206,26 +206,47 @@ export default function RegistrationPage() {
   const [calStart, setCalStart] = useState<string>(() => monthStart(riyadhToday()));
   const [calDir, setCalDir] = useState<'next' | 'prev' | ''>('');
 
+  // A refresh that fails (phone asleep, network blip) keeps what is on screen;
+  // the error only replaces the page when nothing has loaded yet.
+  const loaded = useRef(false);
   async function load() {
-    try {
-      const r = await fetch('/api/registration', { cache: 'no-store' });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'تعذّر التحميل');
-      setProgram(d.program ?? null);
-      setCircles(d.circles || []);
-      setStudents(d.students || []);
-      setErr(null);
-    } catch (e: any) {
-      setErr(e?.message || 'تعذّر التحميل');
-    } finally {
-      setLoading(false);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const r = await fetch('/api/registration', { cache: 'no-store' });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'تعذّر التحميل');
+        setProgram(d.program ?? null);
+        setCircles(d.circles || []);
+        setStudents(d.students || []);
+        loaded.current = true;
+        setErr(null);
+        break;
+      } catch (e: any) {
+        // fetch() rejects with a TypeError (e.g. «Failed to fetch») when there is no response.
+        const network = e instanceof TypeError;
+        if (network && attempt < 2) {
+          await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
+          continue;
+        }
+        if (!loaded.current) setErr(network ? 'تعذّر الاتصال، تأكد من الإنترنت' : e?.message || 'تعذّر التحميل');
+        break;
+      }
     }
+    setLoading(false);
+  }
+
+  function retry() {
+    setErr(null);
+    setLoading(true);
+    load();
   }
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 60000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 60000);
+    const onShow = () => { if (!document.hidden) load(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow); };
   }, []);
 
   const { list, byId } = useMemo(() => {
@@ -473,7 +494,7 @@ export default function RegistrationPage() {
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
       ) : err ? (
-        <div className="u-note bad">{err} · <button className="rg-a" onClick={load}>إعادة</button></div>
+        <div className="u-note bad">{err} · <button className="rg-a" onClick={retry}>إعادة</button></div>
       ) : (
         <div className="rg-fade">
           <section className="rg-info">

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import PageLoading from '@/components/PageLoading';
 import { useRouter } from 'next/navigation';
 import { withViewTransition } from '@/lib/viewTransition';
+import { useBackClose } from '@/lib/useBackClose';
 
 type Student = {
   id: number; name: string; level: string | null; status: string;
@@ -88,6 +89,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
   const scrollTo = (y: number) => { const el = scroller(); if (el) el.scrollTop = y; else window.scrollTo(0, y); };
   function openDetail(s: Combined) { const el = scroller(); listScroll.current = el ? el.scrollTop : window.scrollY; withViewTransition(() => { setSel(s); scrollTo(0); }); }
   function closeDetail() { withViewTransition(() => { setSel(null); scrollTo(listScroll.current); }); }
+  // زر الرجوع في الجوال يرجع من صفحة الطالب لقائمة التقرير
+  useBackClose(sel != null, closeDetail);
   const [loading, setLoading] = useState(!cached);
   const [fresh, setFresh] = useState(() => !cached);
   useEffect(() => { if (!fresh || loading) return; const t = setTimeout(() => setFresh(false), 600); return () => clearTimeout(t); }, [fresh, loading]);
@@ -427,6 +430,7 @@ function StudentDetail({ student, onBack }: { student: Combined; onBack: () => v
   const [targetHizbs, setTargetHizbs] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [focusHizb, setFocusHizb] = useState<number | null>(null);
+  useBackClose(focusHizb != null, () => setFocusHizb(null));
 
   useEffect(() => {
     setLoading(true);

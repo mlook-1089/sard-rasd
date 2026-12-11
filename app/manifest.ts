@@ -7,7 +7,9 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'رصد السرد',
     description: 'منصة تتبع إنجاز طلاب تحفيظ القرآن الكريم',
     start_url: '/',
-    display: 'standalone',
+    // مثبّت على الشاشة الرئيسية: ملء الشاشة بدون أشرطة (وإن ما دعمه الجهاز: بدون شريط المتصفح)
+    display: 'fullscreen',
+    display_override: ['fullscreen', 'standalone'],
     dir: 'rtl',
     lang: 'ar',
     background_color: '#0B3B5C',
