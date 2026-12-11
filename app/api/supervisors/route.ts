@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { supervisors, committees } from '@/lib/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { ensureSortOrderColumn } from '@/lib/supervisorOrder';
 import { requireRole } from '@/lib/require';
 import { hash, passwordCollides } from '@/lib/auth';
 
@@ -11,10 +12,12 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const g = await requireRole(['admin']);
   if (!g.ok) return g.res;
+  await ensureSortOrderColumn();
   const rows = await db.select({
     id: supervisors.id, username: supervisors.username, displayName: supervisors.displayName,
     committeeId: supervisors.committeeId, canEditRecords: supervisors.canEditRecords,
     canDeleteRecords: supervisors.canDeleteRecords,
+    sortOrder: sql<number | null>`"supervisors"."sort_order"`,
     committeeName: committees.name
   })
     .from(supervisors)

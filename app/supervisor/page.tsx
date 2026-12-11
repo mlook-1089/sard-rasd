@@ -108,6 +108,11 @@ export default async function SupervisorHome() {
 
       </div>
 
+      <a href="/supervisor/qr" className="sv-go" style={{ background: 'var(--card)', color: 'var(--brand)', border: '1.5px solid var(--brand)' }}>
+        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2h-2" /></svg>
+        باركود دخول المسمع
+      </a>
+
       <LiveSessionsPanel scope="mine" allowCancel />
     </div>
   );

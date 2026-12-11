@@ -1,24 +1,51 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { committeeNumber } from '@/lib/committeeLabel';
+import { useBackClose } from '@/lib/useBackClose';
+import ReciterQR from '@/components/ReciterQR';
 
+// المستخدمون: قائمة بسيطة بالمشرفين مرتبة حسب رقم اللجنة، الاسم أولًا.
+// كل التعديلات (الاسم، اسم المستخدم، اللجنة، كلمة المرور، الصلاحيات) في نافذة «تعديل» واحدة.
 export default function UsersPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [committees, setCommittees] = useState<any[]>([]);
   const [showAdd, setShowAdd] = useState(false);
+  const [editing, setEditing] = useState<any | null>(null);
+  const [qrFor, setQrFor] = useState<{ id: number; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: number; username: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [autoResult, setAutoResult] = useState<any[] | null>(null);
   const [autoRows, setAutoRows] = useState<any[]>([]);
   const [autoRunning, setAutoRunning] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [ordering, setOrdering] = useState(false);
+  const [orderErr, setOrderErr] = useState<string | null>(null);
+
+  // نقل مشرف خانة لفوق أو لتحت، ويُحفظ الترتيب فورًا
+  async function move(i: number, dir: -1 | 1) {
+    const j = i + dir;
+    if (j < 0 || j >= rows.length) return;
+    const next = [...rows];
+    [next[i], next[j]] = [next[j], next[i]];
+    setRows(next);
+    setOrderErr(null);
+    const r = await fetch('/api/supervisors/order', {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: next.map((x) => x.id) })
+    }).catch(() => null);
+    if (!r || !r.ok) setOrderErr('تعذّر حفظ الترتيب، حاول مرة أخرى');
+  }
+  useBackClose(qrFor != null, () => setQrFor(null));
 
   async function load() {
-    setLoading(true);
     const [a, b] = await Promise.all([
-      fetch('/api/supervisors').then((r) => r.json()),
-      fetch('/api/committees').then((r) => r.json())
+      fetch('/api/supervisors', { cache: 'no-store' }).then((r) => r.json()),
+      fetch('/api/committees', { cache: 'no-store' }).then((r) => r.json())
     ]);
-    setRows(a.rows || []);
+    const num = (r: any) => (r.committeeName ? committeeNumber(r.committeeName) : null) ?? 999;
+    // ترتيب المدير أولًا (إن حدده)، وإلا حسب رقم اللجنة
+    const ord = (r: any) => r.sortOrder ?? 100000 + num(r);
+    setRows([...(a.rows || [])].sort((x, y) => ord(x) - ord(y) || x.id - y.id));
     setCommittees(b.rows || []);
     setLoading(false);
   }
@@ -30,6 +57,7 @@ export default function UsersPage() {
     try {
       await fetch(`/api/supervisors/${confirmDelete.id}`, { method: 'DELETE' });
       setConfirmDelete(null);
+      setEditing(null);
       await load();
     } finally {
       setDeleting(false);
@@ -71,30 +99,96 @@ export default function UsersPage() {
 
   return (
     <div className="u-page">
+      <style dangerouslySetInnerHTML={{ __html: `
+        .us-list { display: flex; flex-direction: column; gap: 8px; }
+        .us-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+        .us-c { flex: none; min-width: 52px; height: 44px; padding: 0 8px; border-radius: 12px; background: var(--brand); color: #fff; display: grid; place-items: center; text-align: center; line-height: 1.1; }
+        .us-c small { display: block; font-size: 10px; font-weight: 600; opacity: .75; }
+        .us-c b { font-size: 17px; font-weight: 800; }
+        .us-c.none { background: var(--line); color: var(--ink3); }
+        .us-who { flex: 1; min-width: 0; }
+        .us-who b { display: block; font-size: 15px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .us-who span { display: block; font-size: 12.5px; color: var(--ink3); direction: ltr; text-align: right; }
+        .us-acts { display: flex; gap: 6px; flex: none; }
+        .us-rec { display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 14px; border: 1.5px dashed var(--gold); background: var(--gold-soft); border-radius: 16px; flex-wrap: wrap; }
+        .us-rec .us-who { min-width: 140px; }
+        .us-rec input { flex: 1 1 150px; min-width: 0; height: 40px; }
+      ` }} />
       <div className="u-top">
         <div><h1>المستخدمون</h1></div>
         <div className="u-actions">
           <button onClick={() => setShowAdd(true)} className="u-btn u-btn-p sm" style={{ minHeight: 44 }}>إضافة مشرف</button>
-          <button onClick={startAuto} className="u-btn u-btn-s sm" style={{ minHeight: 44 }}>إنشاء تلقائي للجان</button>
+          {rows.length > 1 && (
+            <button onClick={() => setOrdering((v) => !v)} className={`u-btn sm ${ordering ? 'u-btn-ok' : 'u-btn-s'}`} style={{ minHeight: 44 }}>{ordering ? 'تم الترتيب' : 'ترتيب'}</button>
+          )}
+          {!loading && rows.length === 0 && <button onClick={startAuto} className="u-btn u-btn-s sm" style={{ minHeight: 44 }}>إنشاء تلقائي للجان</button>}
         </div>
       </div>
 
+      <ReciterSharedCard />
+
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
+      ) : rows.length === 0 ? (
+        <div className="u-note mute">لا يوجد مشرفون بعد — أضف مشرفاً أو استخدم «إنشاء تلقائي للجان».</div>
       ) : (
-        <div className="u-grid3">
-          <ReciterSharedCard />
-          {rows.length === 0 ? (
-            <div className="u-note mute" style={{ gridColumn: '1 / -1' }}>لا يوجد مشرفون بعد — أضف مشرفاً أو استخدم &quot;إنشاء تلقائي للجان&quot;.</div>
-          ) : rows.map((r) => (
-            <SupervisorCard
-              key={r.id}
-              row={r}
-              committees={committees}
-              onChanged={load}
-              onDelete={() => setConfirmDelete({ id: r.id, username: r.username })}
-            />
-          ))}
+        <div className="us-list">
+          {ordering && <div className="u-note mute" style={{ marginBottom: 0 }}>رتّب المشرفين بالأسهم، ويُحفظ الترتيب تلقائيًا.</div>}
+          {orderErr && <div className="u-note bad" role="alert" style={{ marginBottom: 0 }}>{orderErr}</div>}
+          {rows.map((r, i) => {
+            const n = r.committeeName ? committeeNumber(r.committeeName) : null;
+            return (
+              <div key={r.id} className="us-row">
+                <div className={`us-c${r.committeeId ? '' : ' none'}`}>
+                  {r.committeeId ? (n != null ? <span><small>لجنة</small><b>{n}</b></span> : <small>{r.committeeName}</small>) : <small>بدون لجنة</small>}
+                </div>
+                <div className="us-who">
+                  <b>{r.displayName?.trim() || r.username}</b>
+                  <span>{r.username}</span>
+                </div>
+                {ordering ? (
+                <div className="us-acts">
+                  <button type="button" className="u-icon-btn" aria-label="نقل لأعلى" disabled={i === 0} onClick={() => move(i, -1)} style={{ width: 40, height: 40 }}>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.4}><path strokeLinecap="round" strokeLinejoin="round" d="M6 15l6-6 6 6" /></svg>
+                  </button>
+                  <button type="button" className="u-icon-btn" aria-label="نقل لأسفل" disabled={i === rows.length - 1} onClick={() => move(i, 1)} style={{ width: 40, height: 40 }}>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.4}><path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" /></svg>
+                  </button>
+                </div>
+                ) : (
+                <div className="us-acts">
+                  {r.committeeId && (
+                    <button type="button" className="u-icon-btn" aria-label="باركود دخول المسمع" title="باركود دخول المسمع" style={{ width: 40, height: 40 }}
+                      onClick={() => setQrFor({ id: r.committeeId, name: r.committeeName })}>
+                      <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2h-2" /></svg>
+                    </button>
+                  )}
+                  <button type="button" className="u-btn u-btn-s sm" onClick={() => setEditing(r)}>تعديل</button>
+                </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {editing && (
+        <EditSupervisor
+          row={editing}
+          committees={committees}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); load(); }}
+          onDelete={() => setConfirmDelete({ id: editing.id, username: editing.displayName?.trim() || editing.username })}
+        />
+      )}
+
+      {qrFor && (
+        <div className="fixed inset-0 grid place-items-center p-4 z-50" style={{ background: 'var(--overlay)' }}
+          role="dialog" aria-modal="true" aria-label="باركود المسمع" onClick={(e) => e.target === e.currentTarget && setQrFor(null)}>
+          <div style={{ background: 'var(--card)', borderRadius: 20, padding: '20px 16px', width: '100%', maxWidth: 420 }}>
+            <ReciterQR committeeId={qrFor.id} committeeName={qrFor.name} />
+            <button type="button" className="u-btn u-btn-g w" style={{ marginTop: 12 }} onClick={() => setQrFor(null)}>إغلاق</button>
+          </div>
         </div>
       )}
 
@@ -109,7 +203,7 @@ export default function UsersPage() {
       {confirmDelete && (
         <ConfirmModal
           title="تأكيد حذف مشرف اللجنة"
-          message={`هل أنت متأكد من حذف مشرف اللجنة «${confirmDelete.username}»؟ لا يمكن التراجع عن هذا الإجراء.`}
+          message={`هل أنت متأكد من حذف المشرف «${confirmDelete.username}»؟ لا يمكن التراجع عن هذا الإجراء.`}
           confirmLabel="تأكيد الحذف"
           saving={deleting}
           onConfirm={confirmAndDelete}
@@ -175,157 +269,124 @@ function ReciterSharedCard() {
   }
 
   return (
-    <div className="u-card" style={{ marginBottom: 0, border: '2px dashed var(--gold)', background: 'var(--gold-soft)', minWidth: 0, boxSizing: 'border-box', overflow: 'hidden' }}>
-      <div className="u-row" style={{ minWidth: 0 }}>
-        <div className="u-avatar" style={{ background: 'var(--gold)', color: '#fff' }}>🎤</div>
-        <div className="u-grow">
-          <div className="u-name" style={{ minWidth: 0 }}>المسمع المشترك</div>
-          <div className="u-muted">حساب موحّد لجميع المسمعين</div>
-        </div>
+    <div className="us-rec">
+      <div className="us-who">
+        <b>المسمع المشترك</b>
+        <span style={{ direction: 'rtl' }}>كلمة مرور واحدة لجميع المسمعين</span>
       </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-        <span className="u-pill gold">دور: مسمع</span>
-        <span className="u-pill mute">كلمة مرور واحدة</span>
-      </div>
-      <div className="u-row" style={{ gap: 6, marginTop: 10, minWidth: 0 }}>
-        <input
-          value={pw}
-          onChange={(e) => { setPw(e.target.value); setStatus(null); }}
-          placeholder="كلمة مرور جديدة"
-          aria-label="كلمة مرور المسمع المشترك الجديدة"
-          className="u-input"
-          style={{ flex: '1 1 0', minWidth: 0, height: 40 }}
-        />
-        <button onClick={save} disabled={!pw.trim() || saving} className="u-btn u-btn-p sm" style={{ flexShrink: 0, minHeight: 40 }}>
-          {saving ? 'جاري الحفظ...' : 'تحديث'}
-        </button>
-      </div>
+      <input
+        value={pw}
+        onChange={(e) => { setPw(e.target.value); setStatus(null); }}
+        placeholder="كلمة مرور جديدة"
+        aria-label="كلمة مرور المسمع المشترك الجديدة"
+        className="u-input"
+      />
+      <button onClick={save} disabled={!pw.trim() || saving} className="u-btn u-btn-p sm" style={{ minHeight: 40 }}>
+        {saving ? 'جاري الحفظ...' : 'تحديث'}
+      </button>
       {status && (
         status.ok
-          ? <div className="u-pill ok" style={{ marginTop: 8 }}>{status.text}</div>
-          : <div className="u-note bad" role="alert" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>{status.text}</div>
+          ? <div className="u-pill ok" style={{ flexBasis: '100%' }}>{status.text}</div>
+          : <div className="u-note bad" role="alert" style={{ flexBasis: '100%', marginBottom: 0, fontSize: 12 }}>{status.text}</div>
       )}
     </div>
   );
 }
 
-function SupervisorCard({ row, committees, onChanged, onDelete }: any) {
-  const [pw, setPw] = useState('');
-  const [savingPw, setSavingPw] = useState(false);
-  const [savingPatch, setSavingPatch] = useState(false);
-  const [pwErr, setPwErr] = useState<string | null>(null);
-  const [pwOk, setPwOk] = useState<string | null>(null);
+function EditSupervisor({ row, committees, onClose, onSaved, onDelete }: { row: any; committees: any[]; onClose: () => void; onSaved: () => void; onDelete: () => void }) {
+  const [displayName, setDisplayName] = useState(row.displayName || '');
+  const [username, setUsername] = useState(row.username || '');
+  const [committeeId, setCommitteeId] = useState(row.committeeId ? String(row.committeeId) : '');
+  const [password, setPassword] = useState('');
+  const [canEdit, setCanEdit] = useState(!!row.canEditRecords);
+  const [canDelete, setCanDelete] = useState(!!row.canDeleteRecords);
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useBackClose(true, () => !saving && onClose());
 
-  async function save(patch: any): Promise<Response> {
-    setSavingPatch(true);
+  async function save(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (saving) return;
+    setErr(null);
+    if (!username.trim()) { setErr('يرجى إدخال اسم المستخدم'); return; }
+    const patch: any = {};
+    if (displayName.trim() !== (row.displayName || '').trim()) patch.displayName = displayName.trim();
+    if (username.trim() !== row.username) patch.username = username.trim();
+    if ((committeeId ? Number(committeeId) : null) !== (row.committeeId ?? null)) patch.committeeId = committeeId ? Number(committeeId) : null;
+    if (canEdit !== !!row.canEditRecords) patch.canEditRecords = canEdit;
+    if (canDelete !== !!row.canDeleteRecords) patch.canDeleteRecords = canDelete;
+    if (password.trim()) patch.password = password.trim();
+    if (!Object.keys(patch).length) { onClose(); return; }
+    setSaving(true);
     try {
       const res = await fetch(`/api/supervisors/${row.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(patch)
       });
-      await onChanged();
-      return res;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setErr(data.error || `فشل الحفظ (HTTP ${res.status})`); return; }
+      onSaved();
     } finally {
-      setSavingPatch(false);
-    }
-  }
-
-  async function updatePassword() {
-    setPwErr(null);
-    setPwOk(null);
-    if (!pw.trim() || savingPw) return;
-    setSavingPw(true);
-    try {
-      const res = await fetch(`/api/supervisors/${row.id}`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ password: pw })
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        setPwErr(d.error || (res.status === 409 ? 'كلمة المرور مستخدمة بالفعل لمستخدم آخر' : `فشل التحديث (HTTP ${res.status})`));
-        return;
-      }
-      setPw('');
-      setPwOk('✓ تم تحديث كلمة المرور');
-      setTimeout(() => setPwOk(null), 2500);
-    } finally {
-      setSavingPw(false);
+      setSaving(false);
     }
   }
 
   return (
-    <div className="u-card" style={{ marginBottom: 0, minWidth: 0, boxSizing: 'border-box', overflow: 'hidden' }}>
-      <div className="u-row" style={{ minWidth: 0 }}>
-        <div className="u-avatar">{row.username?.[0]?.toUpperCase() || '?'}</div>
-        <div className="u-grow">
-          <div className="u-name" style={{ minWidth: 0 }}>{row.username}</div>
-          <div className="u-muted">{row.committeeName || 'بدون لجنة'}</div>
+    <div className="fixed inset-0 grid place-items-center p-4 z-50" style={{ background: 'var(--overlay)' }}
+      role="dialog" aria-modal="true" aria-labelledby="edit-sup-title"
+      onClick={(e) => e.target === e.currentTarget && !saving && onClose()}>
+      <form onSubmit={save} className="w-full max-w-md max-h-[90vh] flex flex-col"
+        style={{ background: 'var(--card)', borderRadius: 18, border: '1px solid var(--line)' }}>
+        <div className="shrink-0 flex justify-between items-center" style={{ padding: 14, borderBottom: '1px solid var(--line)' }}>
+          <h3 id="edit-sup-title" className="font-bold">تعديل المشرف</h3>
+          <button type="button" onClick={() => !saving && onClose()} aria-label="إغلاق" className="u-icon-btn" style={{ width: 44, height: 44 }}>
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
         </div>
-        {savingPatch && <span className="u-pill mute" style={{ fontSize: 11 }}>جاري الحفظ...</span>}
-      </div>
-      {/* Committee select on its own row (full width) */}
-      <div style={{ marginTop: 10 }}>
-        <select
-          aria-label={`لجنة المشرف ${row.username}`}
-          value={row.committeeId || ''}
-          disabled={savingPatch}
-          onChange={(e) => save({ committeeId: e.target.value ? Number(e.target.value) : null })}
-          className="u-input"
-          style={{ height: 40, boxSizing: 'border-box', width: '100%' }}
-        >
-          <option value="">— بدون لجنة —</option>
-          {committees.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </div>
-      {/* Checkboxes on their own row */}
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10, fontSize: 12, color: 'var(--ink2)' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', minHeight: 32 }}>
-          <input
-            type="checkbox"
-            disabled={savingPatch}
-            defaultChecked={row.canEditRecords}
-            onChange={(e) => save({ canEditRecords: e.target.checked })}
-          />
-          يستطيع التعديل
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', minHeight: 32 }}>
-          <input
-            type="checkbox"
-            disabled={savingPatch}
-            defaultChecked={row.canDeleteRecords}
-            onChange={(e) => save({ canDeleteRecords: e.target.checked })}
-          />
-          يستطيع الحذف
-        </label>
-      </div>
-      <div className="u-row" style={{ gap: 6, marginTop: 10, minWidth: 0 }}>
-        <input
-          value={pw}
-          onChange={(e) => { setPw(e.target.value); setPwErr(null); setPwOk(null); }}
-          placeholder="كلمة مرور جديدة"
-          aria-label={`كلمة مرور جديدة للمشرف ${row.username}`}
-          className="u-input"
-          style={{ flex: '1 1 0', minWidth: 0, height: 40 }}
-        />
-        <button
-          onClick={updatePassword}
-          disabled={!pw.trim() || savingPw}
-          className="u-btn u-btn-p sm"
-          style={{ flexShrink: 0, minHeight: 40 }}
-        >
-          {savingPw ? 'جاري الحفظ...' : 'تحديث'}
-        </button>
-      </div>
-      {pwErr && <div className="u-note bad" role="alert" style={{ marginTop: 6, marginBottom: 0, fontSize: 12 }}>{pwErr}</div>}
-      {pwOk && <div className="u-pill ok" style={{ marginTop: 6 }}>{pwOk}</div>}
-      <button onClick={onDelete} className="u-btn u-btn-bad sm" style={{ marginTop: 10, minHeight: 40 }}>حذف</button>
+        <div className="p-4 overflow-y-auto flex-1">
+          <div className="u-field">
+            <label htmlFor="es-name">اسم المشرف</label>
+            <input id="es-name" value={displayName} onChange={(e) => { setDisplayName(e.target.value); setErr(null); }} placeholder="مثال: أبو عبدالله" className="u-input" />
+          </div>
+          <div className="u-field">
+            <label htmlFor="es-user">اسم المستخدم</label>
+            <input id="es-user" value={username} onChange={(e) => { setUsername(e.target.value); setErr(null); }} className="u-input" dir="ltr" style={{ textAlign: 'right' }} />
+          </div>
+          <div className="u-field">
+            <label htmlFor="es-com">اللجنة</label>
+            <select id="es-com" value={committeeId} onChange={(e) => setCommitteeId(e.target.value)} className="u-input">
+              <option value="">— بدون لجنة —</option>
+              {committees.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="u-field">
+            <label htmlFor="es-pw">كلمة مرور جديدة <small style={{ color: 'var(--ink3)', fontWeight: 500 }}>(اتركها فارغة لإبقاء الحالية)</small></label>
+            <input id="es-pw" value={password} onChange={(e) => { setPassword(e.target.value); setErr(null); }} placeholder="••••••••" className="u-input" autoComplete="off" />
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--ink2)' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', minHeight: 32 }}>
+              <input type="checkbox" checked={canEdit} onChange={(e) => setCanEdit(e.target.checked)} /> يستطيع تعديل الرصد
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', minHeight: 32 }}>
+              <input type="checkbox" checked={canDelete} onChange={(e) => setCanDelete(e.target.checked)} /> يستطيع حذف الرصد
+            </label>
+          </div>
+          {err && <div className="u-note bad" role="alert" style={{ marginTop: 10 }}>{err}</div>}
+        </div>
+        <div className="shrink-0 flex items-center gap-2" style={{ padding: 12, borderTop: '1px solid var(--line)' }}>
+          <button type="button" onClick={onDelete} disabled={saving} className="u-btn u-btn-bad sm">حذف المشرف</button>
+          <span style={{ flex: 1 }} />
+          <button type="button" onClick={onClose} disabled={saving} className="u-btn u-btn-g">إلغاء</button>
+          <button type="submit" disabled={saving} className="u-btn u-btn-p">{saving ? 'جاري الحفظ...' : 'حفظ'}</button>
+        </div>
+      </form>
     </div>
   );
 }
 
 function AddSupervisor({ committees, onClose, onSaved }: { committees: any[]; onClose: () => void; onSaved: () => void }) {
+  const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [committeeId, setCommitteeId] = useState('');
@@ -364,6 +425,7 @@ function AddSupervisor({ committees, onClose, onSaved }: { committees: any[]; on
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           username: username.trim(),
+          displayName: displayName.trim() || null,
           password,
           committeeId: committeeId ? Number(committeeId) : null
         })
@@ -406,6 +468,10 @@ function AddSupervisor({ committees, onClose, onSaved }: { committees: any[]; on
           </button>
         </div>
         <div className="p-4 overflow-y-auto flex-1">
+          <div className="u-field">
+            <label htmlFor="sup-name">اسم المشرف</label>
+            <input id="sup-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="مثال: أبو عبدالله" className="u-input" />
+          </div>
           <div className="u-field">
             <label htmlFor="sup-username">اسم المستخدم</label>
             <input
