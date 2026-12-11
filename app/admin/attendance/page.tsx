@@ -61,7 +61,7 @@ function LateTimeSetting() {
   }
   return (
     <div className="u-card" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px' }}>
-      <span style={{ flex: 1, fontSize: 13.5, fontWeight: 800 }}>وقت التأخر <small style={{ fontWeight: 600, color: 'var(--ink3)' }}>اللي يتحضّر بعده يعتبر متأخر</small></span>
+      <span style={{ flex: 1, fontSize: 13.5, fontWeight: 800 }}>وقت التأخر <small style={{ fontWeight: 600, color: 'var(--ink3)' }}>من يُحضَّر بعده يُعدّ متأخرًا</small></span>
       <input type="time" value={val} onChange={(e) => setVal(e.target.value)} className="u-input" style={{ width: 120, height: 40 }} />
       <button type="button" className="u-btn u-btn-p sm" disabled={busy || val === saved} onClick={() => save(val)}>{busy ? 'جاري…' : 'حفظ'}</button>
       {saved && <button type="button" className="u-btn u-btn-g sm" disabled={busy} onClick={() => { setVal(''); save(''); }}>إلغاء</button>}

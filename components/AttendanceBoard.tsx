@@ -247,7 +247,7 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
         </div>
         <div className="k"><b><i>{stats.present}</i><span>/</span><span>{students.length}</span></b></div>
         <div className="pg" aria-hidden="true"><i style={{ width: `${students.length ? Math.round(((stats.present + stats.absent) / students.length) * 100) : 0}%` }} /></div>
-        <div className="cnt"><span style={{ color: '#8EE3B5' }}>حاضر {stats.present}</span><span style={{ color: '#FFB4B4' }}>غائب {stats.absent}</span><span style={{ opacity: .7 }}>باقي {stats.unset}</span></div>
+        <div className="cnt"><span style={{ color: '#8EE3B5' }}>حاضر {stats.present}</span><span style={{ color: '#FFB4B4' }}>غائب {stats.absent}</span><span style={{ opacity: .7 }}>المتبقي {stats.unset}</span></div>
       </section>
 
       <div className="at-bar">

@@ -285,7 +285,7 @@ export default function CirclesPage() {
               <div key={r.id} className="ci-row" role="button" tabIndex={0} onClick={() => setExpandedId(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') setExpandedId(r.id); }}>
                 <span className="t">{r.name}{savedId === r.id && <small style={{ color: 'var(--ok)' }}>✓ حُفظ</small>}</span>
                 <span className="e" onClick={(e) => e.stopPropagation()}>
-                  <span className={`n${full ? ' full' : ''}`} title="الطلاب اللي انسجّلت أحزابهم من عدد طلاب الحلقة"><span className="nv">{registeredStudents}<i>/{studentsCount}</i></span><small>سجّل أحزابهم</small></span>
+                  <span className={`n${full ? ' full' : ''}`} title="الطلاب الذين سُجّلت أحزابهم من إجمالي طلاب الحلقة"><span className="nv">{registeredStudents}<i>/{studentsCount}</i></span><small>سجّل أحزابهم</small></span>
                   {url ? (
                     <>
                       {wa && (

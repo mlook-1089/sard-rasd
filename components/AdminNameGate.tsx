@@ -28,8 +28,8 @@ export default function AdminNameGate() {
         @keyframes angIn { from { opacity: 0; } }
       ` }} />
       <form onSubmit={save}>
-        <h2>وش اسمك؟</h2>
-        <p>يُكتب مرة وحدة على هذا الجهاز، وينحفظ مع كل تسميع أو تعديل تسويه.</p>
+        <h2>ما اسمك؟</h2>
+        <p>يُكتب مرة واحدة على هذا الجهاز، ويُحفظ مع كل تسميع أو تعديل تُجريه.</p>
         <input className="u-input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: أبو عبدالله" maxLength={40} />
         <button type="submit" className="u-btn u-btn-p w" disabled={!name.trim() || saving}>{saving ? 'جاري الحفظ...' : 'حفظ'}</button>
       </form>

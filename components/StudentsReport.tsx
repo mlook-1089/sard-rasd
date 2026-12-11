@@ -343,7 +343,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       })()}
 
       <div className="sr-flt">
-        {([['all', 'الكل', students.length], ['done', 'أتمّوا', students.filter((x) => x.target > 0 && x.memorized >= x.target).length], ['left', 'باقي عليهم', students.filter((x) => x.memorized > 0 && x.memorized < x.target).length], ['none', 'ما بدأوا', students.filter((x) => x.memorized === 0).length]] as const).map(([v, l, n]) => (
+        {([['all', 'الكل', students.length], ['done', 'أتمّوا', students.filter((x) => x.target > 0 && x.memorized >= x.target).length], ['left', 'لم يُتمّوا', students.filter((x) => x.memorized > 0 && x.memorized < x.target).length], ['none', 'لم يبدؤوا', students.filter((x) => x.memorized === 0).length]] as const).map(([v, l, n]) => (
           <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>{l}<b>{n}</b></button>
         ))}
       </div>
