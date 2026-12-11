@@ -17,7 +17,7 @@ export default function ReciterQR({ committeeId, committeeName }: { committeeId?
       const r = await fetch(`/api/reciter-invite${q}`, { cache: 'no-store' });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'تعذّر إنشاء الباركود');
-      setSvg(await QRCode.toString(d.url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#013856', light: '#ffffff' } }));
+      setSvg(await QRCode.toString(d.url, { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#013856', light: '#ffffff' } }));
       setUntil(d.expiresAt);
     } catch (e: any) {
       setErr(e?.message || 'تعذّر إنشاء الباركود');

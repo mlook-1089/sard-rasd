@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const { token, expiresAt } = await signReciterInvite(committeeId);
   const origin = new URL(req.url).origin;
   return NextResponse.json(
-    { url: `${origin}/join/${token}`, expiresAt, committeeId },
+    { url: `${origin}/j/${token}`, expiresAt, committeeId },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }

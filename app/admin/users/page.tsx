@@ -158,7 +158,10 @@ export default function UsersPage() {
                 ) : (
                 <div className="us-acts">
                   {r.committeeId && (
-                    <button type="button" className="u-btn u-btn-g sm" onClick={() => setQrFor({ id: r.committeeId, name: r.committeeName })}>باركود</button>
+                    <button type="button" className="u-icon-btn" aria-label="باركود دخول المسمع" title="باركود دخول المسمع" style={{ width: 40, height: 40 }}
+                      onClick={() => setQrFor({ id: r.committeeId, name: r.committeeName })}>
+                      <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2h-2" /></svg>
+                    </button>
                   )}
                   <button type="button" className="u-btn u-btn-s sm" onClick={() => setEditing(r)}>تعديل</button>
                 </div>
