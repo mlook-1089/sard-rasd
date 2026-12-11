@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { students, circles, committees, sessions, studentHizbs, attendance, supervisors } from '@/lib/schema';
 import { committeeShort } from '@/lib/committeeLabel';
+import { sortCommittees } from '@/lib/committeeOrder';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { getActiveProgramId } from '@/lib/activeProgram';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
@@ -56,7 +57,7 @@ async function committeeStats() {
   const got = new Map<number, Set<number>>();
   for (const r of passed) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
   const presentSet = new Set(present.map((r) => r.sid));
-  const rows = coms.map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
+  const rows = sortCommittees(coms).map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
   const byId = new Map(rows.map((r) => [r.id, r]));
   for (const st of sts) {
     const row = st.cid != null ? byId.get(st.cid) : undefined;
