@@ -46,23 +46,26 @@ export async function GET(_req: Request, { params }: { params: { token: string }
     const hizbsSet = hs.map((r) => r.hizbNumber).sort((a, b) => a - b);
     const target = hizbsSet.length;
 
-    const [passedRow] = await db
+    const [aggRow] = await db
       .select({
-        memorized: sql<number>`count(DISTINCT ${sessions.hizbNumber})`,
+        // المرصود = الأحزاب التي قُرئت وحُسبت لها نتيجة (مجتاز أو راسب)، بلا تكرار
+        memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} IS NOT NULL THEN ${sessions.hizbNumber} END)`,
+        passed: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} = TRUE THEN ${sessions.hizbNumber} END)`,
         errors: sql<number>`COALESCE(SUM(${sessions.errors}), 0)`,
         alerts: sql<number>`COALESCE(SUM(${sessions.alerts}), 0)`
       })
       .from(sessions)
       .where(and(
         eq(sessions.studentId, s.id),
-        eq(sessions.cancelled, false),
-        eq(sessions.passed, true)
+        eq(sessions.cancelled, false)
       ));
 
-    const memorized = Number(passedRow?.memorized ?? 0);
-    const errors = Number(passedRow?.errors ?? 0);
-    const alerts = Number(passedRow?.alerts ?? 0);
-    const completion = target > 0 ? Math.round((memorized / target) * 100) : 0;
+    const memorized = Number(aggRow?.memorized ?? 0);
+    const passed = Number(aggRow?.passed ?? 0);
+    const errors = Number(aggRow?.errors ?? 0);
+    const alerts = Number(aggRow?.alerts ?? 0);
+    // نسبة الإنجاز تُحسب بالأحزاب المجتازة فقط (الراسب لا يُعدّ إنجازًا)
+    const completion = target > 0 ? Math.round((passed / target) * 100) : 0;
 
     const effectiveStatus =
       target === 0

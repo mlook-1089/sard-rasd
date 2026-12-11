@@ -1,7 +1,7 @@
 import { unstable_noStore as noStore } from 'next/cache';
 import { db } from '@/lib/db';
 import { circles, students, studentHizbs, sessions, settings, attendance } from '@/lib/schema';
-import { and, eq, sql, inArray } from 'drizzle-orm';
+import { and, eq, sql, inArray, isNotNull } from 'drizzle-orm';
 import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
 import { getActiveProgram } from '@/lib/activeProgram';
@@ -87,25 +87,40 @@ export default async function TeacherPortal({ params }: PageProps) {
 
   // Two queries for the whole circle instead of two per student.
   const ids = studs.map((s) => s.id);
-  const [hzRows, aggRows] = ids.length
+  const [hzRows, aggRows, bestRows] = ids.length
     ? await Promise.all([
         db.select().from(studentHizbs).where(inArray(studentHizbs.studentId, ids)),
         db.select({
           studentId: sessions.studentId,
-          memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} = TRUE THEN ${sessions.hizbNumber} END)`,
+          // المرصود = الأحزاب التي قُرئت وحُسبت لها نتيجة (مجتاز أو راسب)، بلا تكرار
+          memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} IS NOT NULL THEN ${sessions.hizbNumber} END)`,
           errors: sql<number>`COALESCE(SUM(${sessions.errors}), 0)`,
           alerts: sql<number>`COALESCE(SUM(${sessions.alerts}), 0)`,
-          avgScore: sql<number>`COALESCE(AVG(${sessions.score}), 0)`,
-          scoredCount: sql<number>`COALESCE(SUM(CASE WHEN ${sessions.score} IS NOT NULL THEN 1 ELSE 0 END), 0)`
+          scoredCount: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.score} IS NOT NULL THEN ${sessions.hizbNumber} END)`
         })
           .from(sessions)
           .where(and(inArray(sessions.studentId, ids), eq(sessions.cancelled, false)))
-          .groupBy(sessions.studentId)
+          .groupBy(sessions.studentId),
+        // أفضل درجة لكل حزب لكل طالب — نجمعها ونقسم على الهدف
+        // ليُحسب الحزب غير المقروء = صفر في النسبة
+        db.select({
+          studentId: sessions.studentId,
+          hizbNumber: sessions.hizbNumber,
+          bestScore: sql<number>`MAX(${sessions.score})`
+        })
+          .from(sessions)
+          .where(and(inArray(sessions.studentId, ids), eq(sessions.cancelled, false), isNotNull(sessions.score)))
+          .groupBy(sessions.studentId, sessions.hizbNumber)
       ])
-    : [[], []];
+    : [[], [], []];
   const hzBy = new Map<number, typeof hzRows>();
   for (const h of hzRows) hzBy.set(h.studentId, [...(hzBy.get(h.studentId) || []), h]);
   const aggBy = new Map(aggRows.map((a) => [a.studentId, a]));
+  const bestSumBy = new Map<number, number>();
+  for (const b of bestRows) {
+    if (b.bestScore == null) continue;
+    bestSumBy.set(b.studentId, (bestSumBy.get(b.studentId) ?? 0) + Number(b.bestScore));
+  }
 
   for (const s of studs) {
     const hs = hzBy.get(s.id) || [];
@@ -117,7 +132,9 @@ export default async function TeacherPortal({ params }: PageProps) {
     const errors = Number(agg?.errors ?? 0);
     const alerts = Number(agg?.alerts ?? 0);
     const scoredCount = Number(agg?.scoredCount ?? 0);
-    const avgScore = scoredCount > 0 ? Math.round(Number(agg?.avgScore ?? 0) * 10) / 10 : 0;
+    // النسبة = مجموع أفضل درجات الأحزاب ÷ الهدف (الحزب غير المقروء = 0)
+    const bestSum = bestSumBy.get(s.id) ?? 0;
+    const avgScore = target > 0 ? Math.round((bestSum / target) * 10) / 10 : 0;
     const completion = target > 0 ? Math.round((memorized / target) * 100) : 0;
     const effectiveStatus =
       target === 0
