@@ -7,7 +7,7 @@ import StudentActions from './StudentActions';
 import { surahName } from '@/lib/quranSurahs';
 import BrandLogo from '@/components/BrandLogo';
 import { groupedLevelName } from '@/lib/levelGroups';
-import { resolveWord } from '@/lib/markWord';
+import { resolveMarkContext } from '@/lib/markWord';
 import MarkWordChip from '@/components/MarkWordChip';
 
 export const runtime = 'nodejs';
@@ -61,12 +61,13 @@ export default async function StudentPage() {
       .where(inArray(sessionMarks.sessionId, rawSessions.map((row) => row.id)))
       .orderBy(asc(sessionMarks.id))
     : [];
-  // Each mark gets the exact word it landed on (when the reciter marked a word,
-  // not the whole ayah), so the student sees what to review.
-  type Mark = (typeof markRows)[number] & { resolved: ReturnType<typeof resolveWord> };
+  // Each mark gets a short window of its ayah around the exact word the reciter
+  // tapped — a few words before and after — so the student reads the mistake in
+  // context. Marks saved against a whole ayah (no word) keep the ayah-only label.
+  type Mark = (typeof markRows)[number] & { resolved: ReturnType<typeof resolveMarkContext> };
   const marksBySession = new Map<number, Mark[]>();
   for (const mark of markRows) {
-    const resolved = resolveWord(mark.word);
+    const resolved = resolveMarkContext(mark.word);
     const current = marksBySession.get(mark.sessionId) || [];
     current.push({ ...mark, resolved });
     marksBySession.set(mark.sessionId, current);
@@ -206,15 +207,14 @@ export default async function StudentPage() {
                             </summary>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 7 }}>
                               {(marksBySession.get(s.id) || []).map((mark, index) => (
-                                <span
+                                <div
                                   key={`${s.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`}
                                   style={{
                                     display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8,
-                                    flexWrap: 'wrap',
+                                    flexDirection: 'column',
+                                    gap: 6,
                                     borderRadius: 9,
-                                    padding: '6px 8px',
+                                    padding: '7px 9px',
                                     fontSize: 11.5,
                                     fontWeight: 700,
                                     color: mark.type === 'error' ? 'var(--bad)' : 'var(--warn)',
@@ -223,12 +223,16 @@ export default async function StudentPage() {
                                 >
                                   <span>
                                     {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
-                                    {!mark.resolved && mark.word ? ' · على الآية' : ''}
                                   </span>
                                   {mark.resolved && (
-                                    <MarkWordChip page={mark.resolved.page} code={mark.resolved.code} />
+                                    <MarkWordChip
+                                      words={mark.resolved.words}
+                                      kind={mark.type === 'error' ? 'error' : 'alert'}
+                                      truncatedBefore={mark.resolved.truncatedBefore}
+                                      truncatedAfter={mark.resolved.truncatedAfter}
+                                    />
                                   )}
-                                </span>
+                                </div>
                               ))}
                             </div>
                           </details>
