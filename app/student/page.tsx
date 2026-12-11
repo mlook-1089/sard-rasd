@@ -9,6 +9,7 @@ import BrandLogo from '@/components/BrandLogo';
 import { groupedLevelName } from '@/lib/levelGroups';
 import { resolveMarkContext } from '@/lib/markWord';
 import MarkWordChip from '@/components/MarkWordChip';
+import type { CSSProperties } from 'react';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -94,133 +95,146 @@ export default async function StudentPage() {
     groupedLevelName(r.level, appSettings?.levelGroups) === studentLevelGroup
   );
   const rankInLevel = inLevel.findIndex((r) => r.id === studentId) + 1;
+  const scoredSessions = rawSessions.filter((row) => row.score != null && row.endedAt);
+  const averageScore = scoredSessions.length > 0
+    ? Math.round(scoredSessions.reduce((sum, row) => sum + Number(row.score), 0) / scoredSessions.length)
+    : null;
+  const remaining = Math.max(0, target - memorized);
+  const assignedHizbs = [...hs].sort((a, b) => a.hizbNumber - b.hizbNumber);
+  const progressStyle = { '--student-progress': `${Math.min(100, completion) * 3.6}deg` } as CSSProperties;
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <header
-        className="student-portal-header"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--card)',
-          borderBottom: '1px solid var(--line)',
-          padding: 'calc(8px + env(safe-area-inset-top)) 12px 8px',
-          position: 'sticky',
-          top: 0,
-          zIndex: 20,
-          boxShadow: 'var(--shadow)'
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            width: '100%',
-            maxWidth: 1024,
-            flexWrap: 'wrap'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: '1 1 auto' }}>
+    <main className="student-dashboard">
+      <header className="student-topbar">
+        <div className="student-topbar-inner">
+          <div className="student-brand-lockup">
             <BrandLogo className="brand-logo-student" />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="truncate" style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)', lineHeight: 1.25 }}>بوابة الطالب</div>
-              <div className="truncate" style={{ fontSize: 11, color: 'var(--ink3)' }}>تقريرك المباشر</div>
+            <span className="student-brand-divider" aria-hidden="true" />
+            <div>
+              <strong>بوابة الطالب</strong>
+              <span>متابعة الإنجاز والتقييم</span>
             </div>
           </div>
           <StudentActions />
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto p-4 md:p-6">
-        <section className="u-hero">
-          <div className="l">تقرير الطالب</div>
-          <div className="big">{student.name}</div>
-          <div className="meta" style={{ margin: '8px 0' }}>
-            {student.level && <span>المستوى: <b>{student.level}</b></span>}
-            {studentLevelGroup && studentLevelGroup !== student.level?.trim() && <span>الفئة: <b>{studentLevelGroup}</b></span>}
-            {committee && <span>اللجنة: <b>{committee.name}</b></span>}
-            {student.nationalId && <span>الرقم: <b dir="ltr">{student.nationalId}</b></span>}
+      <div className="student-dashboard-content">
+        <section className="student-hero">
+          <div className="student-hero-glow" aria-hidden="true" />
+          <div className="student-hero-copy">
+            <div className="student-welcome"><span aria-hidden="true">✦</span> أهلاً بك في رحلتك القرآنية</div>
+            <h1>{student.name}</h1>
+            <p>تابع تقدمك، راجع نتائجك، وواصل إنجازك بثبات.</p>
+            <div className="student-profile-tags">
+              {student.level && <span><b>المستوى</b>{student.level}</span>}
+              {studentLevelGroup && studentLevelGroup !== student.level?.trim() && <span><b>الفئة</b>{studentLevelGroup}</span>}
+              {committee && <span><b>اللجنة</b>{committee.name}</span>}
+              {student.nationalId && <span><b>الرقم</b><i dir="ltr">{student.nationalId}</i></span>}
+            </div>
           </div>
-          <div className="u-bar"><i style={{ width: `${completion}%` }} /></div>
-          <div className="meta">
-            <span>الإنجاز العام</span>
-            <span className="u-num">
-              <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{memorized} / {target}</span>
-              {' · '}
-              <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{completion}%</span>
+          <div className="student-progress-wrap">
+            <div className="student-progress-ring" style={progressStyle}>
+              <div>
+                <strong dir="ltr">{completion}%</strong>
+                <span>نسبة الإنجاز</span>
+              </div>
+            </div>
+            <div className="student-progress-caption">
+              <b>{memorized}</b> من أصل <b>{target}</b> حزباً
+            </div>
+          </div>
+        </section>
+
+        <section className="student-stats" aria-label="ملخص الإنجاز">
+          <article className="student-stat-card is-success">
+            <span className="student-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 3.5h12v17H6z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>
             </span>
-          </div>
+            <div><span>الأحزاب المنجزة</span><strong>{memorized}<small> حزب</small></strong></div>
+          </article>
+          <article className="student-stat-card is-gold">
+            <span className="student-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M8 4h8v4a4 4 0 0 1-8 0V4Z"/><path d="M8 6H4v1a4 4 0 0 0 4 4m8-5h4v1a4 4 0 0 1-4 4M12 12v5m-4 3h8"/></svg>
+            </span>
+            <div><span>الترتيب العام</span><strong>{rankOverall > 0 ? rankOverall : '—'}<small>{rankOverall > 0 ? ` من ${ranked.length}` : ''}</small></strong></div>
+          </article>
+          <article className="student-stat-card is-info">
+            <span className="student-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 19V9m8 10V4m8 15v-7"/><path d="m3 6 5-3 5 3 7-4"/></svg>
+            </span>
+            <div><span>ترتيب الفئة</span><strong>{rankInLevel > 0 ? rankInLevel : '—'}<small>{rankInLevel > 0 ? ` من ${inLevel.length}` : ''}</small></strong></div>
+          </article>
+          <article className="student-stat-card is-brand">
+            <span className="student-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2M16 3h5v5"/></svg>
+            </span>
+            <div><span>متوسط الدرجات</span><strong>{averageScore ?? '—'}<small>{averageScore != null ? ' درجة' : ''}</small></strong></div>
+          </article>
         </section>
 
-        <section className="u-grid2 md4">
-          <div className="u-stat"><div className="l">الهدف</div><div className="v">{target}</div></div>
-          <div className="u-stat"><div className="l">المنجز</div><div className="v" style={{ color: 'var(--ok)' }}>{memorized}</div></div>
-          <div className="u-stat"><div className="l">الترتيب العام</div><div className="v" style={{ color: 'var(--gold)' }}>{rankOverall > 0 ? <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{rankOverall} / {ranked.length}</span> : '—'}</div></div>
-          <div className="u-stat"><div className="l">ترتيبك في فئتك</div><div className="v" style={{ color: 'var(--info)' }}>{rankInLevel > 0 ? <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{rankInLevel} / {inLevel.length}</span> : '—'}</div></div>
-        </section>
+        <div className="student-dashboard-grid">
+          <aside className="student-journey-card">
+            <div className="student-section-heading compact">
+              <div><span>مسار الإنجاز</span><h2>أحزابك المقررة</h2></div>
+              <span className="student-count-pill">{target} حزباً</span>
+            </div>
+            {assignedHizbs.length > 0 ? (
+              <div className="student-hizb-grid">
+                {assignedHizbs.map((hizb) => {
+                  const done = passedHizbs.has(hizb.hizbNumber);
+                  return <div className={`student-hizb ${done ? 'done' : ''}`} key={hizb.hizbNumber}><span>{hizb.hizbNumber}</span>{done && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="m6 12 4 4 8-9"/></svg>}</div>;
+                })}
+              </div>
+            ) : <div className="student-empty-state small">لم تُحدد الأحزاب المقررة بعد.</div>}
+            <div className="student-journey-summary">
+              <div><span>متبقٍ</span><b>{remaining}</b></div>
+              <div><span>جلساتك</span><b>{rawSessions.length}</b></div>
+            </div>
+          </aside>
 
-        <section className="u-card">
-          <div className="u-card-h">
-            <h3>جلسات التسميع</h3>
-          </div>
+          <section className="student-sessions-panel">
+            <div className="student-section-heading">
+              <div><span>سجل الأداء</span><h2>جلسات التسميع</h2></div>
+              {rawSessions.length > 0 && <span className="student-count-pill">{rawSessions.length} جلسة</span>}
+            </div>
           {rawSessions.length === 0 ? (
-            <div className="u-empty">لا توجد جلسات بعد.</div>
+            <div className="student-empty-state">
+              <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M6 3.5h12v17H6z"/><path d="M9 8h6m-6 4h6"/></svg></span>
+              <b>لم تبدأ جلساتك بعد</b>
+              <p>ستظهر نتائج التسميع وتفاصيل الرصد هنا فور تسجيل أول جلسة.</p>
+            </div>
           ) : (
-            <div className="th-rpt-table-wrap mobile-card-table">
-              <table className="th-rpt-table">
-                <thead>
-                  <tr>
-                    <th>التاريخ</th>
-                    <th>الحزب</th>
-                    <th>الأخطاء</th>
-                    <th>التنبيهات</th>
-                    <th>الدرجة</th>
-                    <th>المسمع</th>
-                    <th>المدة</th>
-                    <th>تفاصيل الرصد</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rawSessions.map((s) => (
-                    <tr key={s.id}>
-                      <td data-label="التاريخ" className="mobile-card-title">{fmtDate(s.startedAt)}</td>
-                      <td data-label="الحزب" style={{ fontWeight: 700 }}>{s.hizbNumber}</td>
-                      <td data-label="الأخطاء">{s.errors}</td>
-                      <td data-label="التنبيهات">{s.alerts}</td>
-                      <td data-label="الدرجة">
-                        {s.score != null ? (
-                          <span className={`u-pill ${s.passed ? 'ok' : 'bad'}`}>
-                            <span className="u-num">{s.score}</span>
-                          </span>
-                        ) : '—'}
-                      </td>
-                      <td data-label="المسمع">{s.reciterName}</td>
-                      <td data-label="المدة">{fmtDuration(s.durationSeconds)}</td>
-                      <td data-label="تفاصيل الرصد">
+            <div className="student-sessions-list">
+              {rawSessions.map((s, sessionIndex) => (
+                <article className="student-session-card" key={s.id}>
+                  <div className="student-session-head">
+                    <div className="student-session-hizb"><span>الحزب</span><strong>{s.hizbNumber}</strong></div>
+                    <div className="student-session-title">
+                      <div><b>{sessionIndex === 0 ? 'أحدث جلسة' : 'جلسة تسميع'}</b><span>{fmtDate(s.startedAt)}</span></div>
+                      <span className={`student-result-badge ${s.endedAt ? (s.passed ? 'passed' : 'failed') : 'pending'}`}>
+                        {s.endedAt ? (s.passed ? 'مجتاز' : 'غير مجتاز') : 'قيد الرصد'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="student-session-metrics">
+                    <div><span>الدرجة</span><b className={s.passed ? 'ok' : ''}>{s.score ?? '—'}</b></div>
+                    <div><span>الأخطاء</span><b>{s.errors}</b></div>
+                    <div><span>التنبيهات</span><b>{s.alerts}</b></div>
+                    <div><span>المدة</span><b>{fmtDuration(s.durationSeconds)}</b></div>
+                  </div>
+                  <div className="student-session-footer">
+                    <span>المسمّع: <b>{s.reciterName || '—'}</b></span>
+                    <div>
                         {(marksBySession.get(s.id) || []).length > 0 ? (
-                          <details style={{ textAlign: 'start', minWidth: 190 }}>
-                            <summary style={{ cursor: 'pointer', color: 'var(--brand-ink)', fontWeight: 700 }}>
-                              {s.recordingMode === 'mushaf' ? 'رصد بالمصحف' : 'عرض المواضع'} ({(marksBySession.get(s.id) || []).length})
+                          <details className="student-marks-details">
+                            <summary>
+                              {s.recordingMode === 'mushaf' ? 'تفاصيل الرصد' : 'مواضع الملاحظات'}
+                              <span>{(marksBySession.get(s.id) || []).length}</span>
                             </summary>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 7 }}>
+                            <div className="student-marks-popover">
                               {(marksBySession.get(s.id) || []).map((mark, index) => (
-                                <div
-                                  key={`${s.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`}
-                                  style={{
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 6,
-                                    borderRadius: 9,
-                                    padding: '7px 9px',
-                                    fontSize: 11.5,
-                                    fontWeight: 700,
-                                    color: mark.type === 'error' ? 'var(--bad)' : 'var(--warn)',
-                                    background: mark.type === 'error' ? 'var(--bad-soft)' : 'var(--warn-soft)'
-                                  }}
-                                >
+                                <div className={`student-mark-row ${mark.type}`} key={`${s.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`}>
                                   <span>
                                     {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
                                   </span>
@@ -237,16 +251,16 @@ export default async function StudentPage() {
                             </div>
                           </details>
                         ) : (
-                          <span className="u-muted">لا توجد مواضع مفصلة</span>
+                          <span className="student-no-marks">لا توجد ملاحظات مفصلة</span>
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </div>
+                  </div>
+                </article>
+              ))}
             </div>
           )}
-        </section>
+          </section>
+        </div>
       </div>
     </main>
   );
