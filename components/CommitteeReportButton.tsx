@@ -2,11 +2,13 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import StudentsReport from '@/components/StudentsReport';
+import { useBackClose } from '@/lib/useBackClose';
 
 export default function CommitteeReportButton({ id, name, label, sub, supId }: { id: number; name: string; label?: string; sub?: string; supId?: number }) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const close = () => { if (closing) return; setClosing(true); setTimeout(() => { setOpen(false); setClosing(false); }, 240); };
+  useBackClose(open && !closing, close);
 
   useEffect(() => {
     if (!open) return;

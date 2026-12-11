@@ -5,6 +5,7 @@ import SelectMenu from '@/components/SelectMenu';
 import Link from 'next/link';
 import { withViewTransition } from '@/lib/viewTransition';
 import { pagesForHizb } from '@/lib/hizbPages';
+import MushafPeekSheet from '@/components/MushafPeekSheet';
 
 // أول ما يبدأ التسميع: نسخّن صفحات هذا الحزب وخطوطه بالخلفية فقط، فيفتح المصحف فورًا
 function warmHizb(hizb: number) {
@@ -117,6 +118,26 @@ const QUICK_NOTE_TAGS = [
   'يحتاج مراجعة'
 ];
 
+type Grading = { total: number; pass: number; errDeduct: number; alertDeduct: number };
+const GRADING_KEY = 'rasd_grading';
+const DEFAULT_GRADING: Grading = { total: 100, pass: 60, errDeduct: 2, alertDeduct: 1 };
+const scoreOf = (g: Grading, errors: number, alerts: number) => Math.max(0, g.total - errors * g.errDeduct - alerts * g.alertDeduct);
+function cachedGrading(): Grading {
+  try {
+    const g = JSON.parse(localStorage.getItem(GRADING_KEY) || 'null');
+    if (g && [g.total, g.pass, g.errDeduct, g.alertDeduct].every((n) => typeof n === 'number')) return g;
+  } catch {}
+  return DEFAULT_GRADING;
+}
+/** Students (by id) who get a trial of the new recording screen, and which one. */
+// شاشة الرصد الجديدة (مع المصحف تحتها) صارت لكل الطلاب
+const RX_TRIAL = 1 as const;
+const RX_OK = '#0F7B45';
+const RX_BAD = '#B42318';
+const toAr = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
+const ABSENT_MARK = 'غائب في التحضير';
+const absentMsg = (name: string) => `${name} ${ABSENT_MARK}، فما يمكن تسميعه`;
+
 export default function RecordFlow({
   committeeId,
   defaultReciterName,
@@ -157,6 +178,12 @@ export default function RecordFlow({
   const [errorFlash, setErrorFlash] = useState(false);
   const [tick, setTick] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // The floating notice hides itself after a few seconds (tap closes it sooner).
+  useEffect(() => {
+    if (!errorMsg) return;
+    const t = setTimeout(() => setErrorMsg(null), 5000);
+    return () => clearTimeout(t);
+  }, [errorMsg]);
   const [savedResult, setSavedResult] = useState<SavedResult | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [starting, setStarting] = useState(false);
@@ -175,34 +202,56 @@ export default function RecordFlow({
   const hizbCardRef = useRef<HTMLDivElement | null>(null);
   const restoredOnceRef = useRef(false);
 
+  // خصم الخطأ والتنبيه وحد الرسوب من الإعدادات؛ آخر قيم تنحفظ في الجوال عشان تشتغل بدون نت
+  const [grading, setGrading] = useState<Grading>(DEFAULT_GRADING);
+  useEffect(() => {
+    setGrading(cachedGrading());
+    fetch('/api/grading', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((g) => {
+        if (!g || typeof g.total !== 'number') return;
+        const next: Grading = { total: g.total, pass: g.pass, errDeduct: g.errDeduct, alertDeduct: g.alertDeduct };
+        setGrading(next);
+        try { localStorage.setItem(GRADING_KEY, JSON.stringify(next)); } catch {}
+      })
+      .catch(() => {});
+  }, []);
+
   // شاشة التسميع ثابتة بلا تمرير (الصفحة تنقفل ما دامت الجلسة مفتوحة)
   const recordingScreen = Boolean(active && selected);
   const rxRef = useRef<HTMLDivElement>(null);
+  // تجربة شاشة الرصد الجديدة على طلاب محددين (موقع التجربة)، والباقي على الشاشة الحالية.
+  // ١: العدّادات صفوف، ٢: العدّادات بطاقتين
+  const rxTrial = selected ? RX_TRIAL : undefined;
+  // المصحف الحقيقي تحت الشاشة: مفتوح أو طرفه بس
+  const [mushafOpen, setMushafOpen] = useState(false);
+  const [pkFree, setPkFree] = useState(160);
   useEffect(() => {
     if (!recordingScreen) return;
     const root = document.documentElement;
     root.classList.add('rx-lock');
     window.scrollTo(0, 0);
-    // الأزرار تنزل لأسفل الشاشة: الشاشة تمتد لين فوق الشريط السفلي بالضبط
+    // طرف المصحف ياخذ المساحة الفاضية تحت الأزرار (مع فراغ ٢٤px)
     const fit = () => {
       const el = rxRef.current;
-      if (!el) return;
+      if (!el || el.classList.contains('away')) return;
       const vh = window.visualViewport?.height || window.innerHeight;
-      const nav = document.querySelector<HTMLElement>('.u-nav');
-      const navH = nav && getComputedStyle(nav).display !== 'none' ? nav.offsetHeight : 0;
-      const h = vh - el.getBoundingClientRect().top - navH - 14;
-      el.style.minHeight = '';
-      const natural = el.offsetHeight;
-      // تنزل الأزرار شوي: ناخذ ٦٠٪ من المساحة الفاضية تحتها
-      el.style.minHeight = h > natural ? `${Math.floor(natural + (h - natural) * 0.6)}px` : '';
+      // offsetTop/offsetHeight: بلا أثر حركة الدخول
+      let top = 0;
+      for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) top += n.offsetTop;
+      // فراغ بين زر الحفظ ولسان «فتح المصحف» (اللسان طوله ٣٠)
+      const free = vh - (top + el.offsetHeight - window.scrollY) - 44;
+      setPkFree(Math.round(Math.min(vh * 0.6, free)));
     };
     fit();
-    const t = window.setTimeout(fit, 250);
+    const ro = new ResizeObserver(fit);
+    if (rxRef.current) ro.observe(rxRef.current);
     window.addEventListener('resize', fit);
     window.visualViewport?.addEventListener('resize', fit);
     return () => {
       root.classList.remove('rx-lock');
-      window.clearTimeout(t);
+      setMushafOpen(false);
+      ro.disconnect();
       window.removeEventListener('resize', fit);
       window.visualViewport?.removeEventListener('resize', fit);
     };
@@ -540,7 +589,7 @@ export default function RecordFlow({
       return;
     }
     if (selected.attendanceStatus === 'absent') {
-      setErrorMsg('لا يمكن تسميع طالب مسجل غائباً في التحضير');
+      setErrorMsg(absentMsg(selected.name));
       return;
     }
     setChosenHizb(targetHizb);
@@ -719,8 +768,8 @@ export default function RecordFlow({
         }]);
         setPendingCount(readPending().length);
         queued = true;
-        const localScore = Math.max(0, 100 - endBody.errors * 2 - endBody.alerts * 1);
-        data = { score: localScore, passed: localScore >= 60 };
+        const localScore = scoreOf(grading, endBody.errors, endBody.alerts);
+        data = { score: localScore, passed: localScore >= grading.pass };
       }
 
       try {
@@ -774,6 +823,24 @@ export default function RecordFlow({
     window.history.replaceState(null, '', window.location.pathname);
     end();
   }, [active, end, savingEnd]);
+
+  // المصحف داخل الشاشة: علاماته تصير هي علامات الجلسة وعدّاداتها، و«حفظ الحزب» منه يحفظ هنا
+  const takeMushafMarks = useCallback((marks: MushafMark[], counts: { errors: number; alerts: number }) => {
+    setMushafMarks(marks);
+    setErrors(counts.errors);
+    setAlerts(counts.alerts);
+  }, []);
+  const endRef = useRef(end);
+  endRef.current = end;
+  // «تأكيد الحفظ» من المصحف: المصحف يتلاشى بدون ما ترجع شاشة الرصد، ونحفظ ونطلع لقائمة أحزاب الطالب مع النتيجة
+  const [finishing, setFinishing] = useState(false);
+  const finishFromMushaf = useCallback(() => {
+    setFinishing(true);
+    setMushafOpen(false);
+    window.setTimeout(async () => {
+      try { await endRef.current(); } finally { setFinishing(false); }
+    }, 160);
+  }, []);
 
   async function confirmCancelSession() {
     if (!active || savingCancel || savingEnd) return;
@@ -878,13 +945,15 @@ export default function RecordFlow({
 
   // فتح بطاقة الطالب بانتقال متداخل بدل تبديل مفاجئ
   function handleSelectStudent(s: Student) {
+    // An absent student only gets the notice: the list stays where it is.
+    if (s.attendanceStatus === 'absent') { selectStudentNow(s); return; }
     withViewTransition(() => { selectStudentNow(s); window.scrollTo(0, 0); });
   }
 
   function selectStudentNow(s: Student) {
     setSavedResult(null);
     if (s.attendanceStatus === 'absent') {
-      setErrorMsg('لا يمكن تسميع طالب مسجل غائباً في التحضير');
+      setErrorMsg(absentMsg(s.name));
       return;
     }
     if (s.activeSession) {
@@ -932,7 +1001,7 @@ export default function RecordFlow({
     setErrorMsg(null);
     if (!st) return;
     if (st.attendanceStatus === 'absent') {
-      setErrorMsg('لا يمكن تسميع طالب مسجل غائباً في التحضير');
+      setErrorMsg(absentMsg(st.name));
       return;
     }
     setSelected(st);
@@ -961,11 +1030,29 @@ export default function RecordFlow({
     return () => window.removeEventListener('sard:tab-home', onHome);
   });
 
-  const total = 100;
-  const score = Math.max(0, total - errors * 2 - alerts * 1);
-  const failing = score < 60;
-  const scoreColor = score >= 70 ? 'var(--ok)' : score >= 60 ? 'var(--warn)' : 'var(--bad)';
-  const scoreStatusText = score >= 70 ? 'ناجح' : score >= 60 ? 'ناجح (على الحافة)' : 'راسب';
+
+  // الدرجة حسب إعدادات المدير (نفس حساب السيرفر في lib/grading.ts)
+  const score = scoreOf(grading, errors, alerts);
+  const failing = score < grading.pass;
+  const scoreColor = failing ? 'var(--bad)' : 'var(--ok)';
+  const scoreStatusText = failing ? 'راسب' : 'ناجح';
+
+  // نافذة «رسب الطالب» أول ما تنزل الدرجة تحت حد النجاح
+  const [failOpen, setFailOpen] = useState(false);
+  const [failOut, setFailOut] = useState(false);
+  // تقفل بنعومة: تتلاشى أول ثم تنشال
+  const closeFail = (then?: () => void) => {
+    setFailOut(true);
+    window.setTimeout(() => { setFailOpen(false); setFailOut(false); then?.(); }, 200);
+  };
+  const markSeen = useRef<{ id: number | null; failing: boolean }>({ id: null, failing: false });
+  useEffect(() => {
+    const seen = markSeen.current;
+    const id = active?.id ?? null;
+    if (seen.id === id && failing && !seen.failing) setFailOpen(true);
+    markSeen.current = { id, failing };
+  }, [active?.id, failing]);
+  useEffect(() => { if (!active) setFailOpen(false); }, [active]);
 
 
   return (
@@ -977,15 +1064,24 @@ export default function RecordFlow({
         </div>
       )}
       {errorMsg && (
-        <div className="u-note bad" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <span>⚠ {errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMsg(null)}
-            className="u-btn u-btn-g sm"
-            style={{ height: 28, padding: '0 10px', fontSize: 12 }}
-          >
-            إغلاق
+        <div className={`rf-toast${errorMsg.includes(ABSENT_MARK) ? ' warn' : ''}`} role="alert" onClick={() => setErrorMsg(null)}>
+          <style dangerouslySetInnerHTML={{ __html: `
+            .rf-toast { position: fixed; z-index: 80; inset-inline: 12px; top: calc(12px + env(safe-area-inset-top)); max-width: 460px; margin-inline: auto; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 16px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--bad) 35%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 6%, transparent), 0 12px 32px -16px rgba(0,30,50,.4); cursor: pointer; animation: rfToast .32s cubic-bezier(.2,.8,.2,1) both; }
+            @keyframes rfToast { from { opacity: 0; transform: translateY(-14px) scale(.98); } to { opacity: 1; transform: none; } }
+            .rf-toast .ic { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--bad); color: #fff; }
+            .rf-toast.warn { border-color: color-mix(in srgb, var(--warn) 40%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 6%, transparent), 0 12px 32px -16px rgba(0,30,50,.4); }
+            .rf-toast.warn .ic { background: var(--warn); color: #fff; }
+            .rf-toast .ic svg { width: 20px; height: 20px; }
+            .rf-toast p { flex: 1; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.55; color: var(--ink); }
+            .rf-toast .x { width: 28px; height: 28px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--ink3); display: grid; place-items: center; cursor: pointer; }
+            @media (prefers-reduced-motion: reduce) { .rf-toast { animation: none; } }
+          ` }} />
+          <span className="ic" aria-hidden="true">
+            <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v5m0 3.5v.01M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+          </span>
+          <p>{errorMsg}</p>
+          <button type="button" className="x" aria-label="إغلاق" onClick={(e) => { e.stopPropagation(); setErrorMsg(null); }}>
+            <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
       )}
@@ -1017,7 +1113,7 @@ export default function RecordFlow({
               <div className="rs-t" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.passed ? 'ناجح' : 'راسب'}</div>
               {savedResult.queued && <div className="rs-q">النت مقطوع، انحفظ التسميع في الجوال ويرتفع تلقائيًا أول ما يرجع النت</div>}
               <div className="rs-a">
-                {more && <button type="button" onClick={handleNextHizbSameStudent} className="u-btn u-btn-p">الحزب التالي</button>}
+                {more && <button type="button" onClick={handleNextHizbSameStudent} className="u-btn u-btn-p">الحزب التالي ({selected?.remaining?.[0]})</button>}
                 <button type="button" onClick={closeResult} className={`u-btn ${more ? 'u-btn-g' : 'u-btn-p'}`}>تم</button>
               </div>
             </div>
@@ -1065,6 +1161,7 @@ export default function RecordFlow({
               .sl-row.done .rg b { color: var(--ok); font-size: 13px; }
               .sl-row .tx { min-width: 0; display: grid; gap: 1px; }
               .sl-row .nm { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+              .sl-row .nm .rx-trial-tag { flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; color: #8A6A1F; padding: 1px 6px; border: 1px dashed #C9AE6A; border-radius: 6px; }
               .sl-row .nm i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; } .sl-row .nm i.p { background: var(--ok); } .sl-row .nm i.a { background: var(--bad); }
               .sl-row .sb { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
               .sl-row .lv { font-size: 11.5px; font-weight: 800; color: var(--warn); }
@@ -1228,8 +1325,15 @@ export default function RecordFlow({
                   @keyframes hzBlink { 50% { opacity: .3; } }
                   .hz-lg { display: flex; gap: 12px; justify-content: center; font-size: 11px; font-weight: 700; color: var(--ink3); }
                   .hz-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; }
-                  .hz-go { height: 52px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; animation: hzIn .25s ease both; }
-                  .hz-go:disabled { opacity: .5; }
+                  /* Floats above the bottom nav so it shows without scrolling past many ajzaa. */
+                  .hz-go { justify-self: stretch; width: 100%; height: 54px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; animation: hzIn .25s ease both; }
+                  .hz-go:disabled { background: color-mix(in srgb, var(--brand) 55%, var(--card)); }
+                  @media (max-width: 767px) {
+                    .hz-wrap:has(.hz-go) { padding-bottom: 72px; }
+                    .hz-go { position: fixed; z-index: 30; inset-inline: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; box-shadow: 0 10px 28px -8px rgba(0,30,50,.55), 0 0 0 4px var(--bg); animation: hzFab .3s cubic-bezier(.2,.8,.2,1) both; }
+                    body:has(.u-nav) .hz-go { bottom: calc(78px + env(safe-area-inset-bottom)); }
+                    @keyframes hzFab { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+                  }
                 ` }} />
                 <div className="hz-h">
                   <div style={{ minWidth: 0, flex: 1 }}>
@@ -1286,22 +1390,22 @@ export default function RecordFlow({
                     {selected.activeSession && !isMyActiveSession(selected.activeSession) && (
                       <div className="hz-busy"><i />يسمّع الآن عند {selected.activeSession.reciterName} · الحزب {selected.activeSession.hizbNumber}</div>
                     )}
-                    {chosenHizb && !(selected.activeSession && !isMyActiveSession(selected.activeSession)) && (
-                      <button type="button" className="hz-go" onClick={() => start(chosenHizb)} disabled={!reciterName.trim() || starting}>
-                        {starting ? 'جاري البدء…' : `ابدأ تسميع الحزب ${chosenHizb}`}
-                      </button>
-                    )}
                   </>
                 )}
               </div>
+              {selected.attendanceStatus !== 'absent' && assignedList.length > 0 && chosenHizb && !(selected.activeSession && !isMyActiveSession(selected.activeSession)) && (
+                <button type="button" className="hz-go" onClick={() => start(chosenHizb)} disabled={!reciterName.trim() || starting}>
+                  {starting ? 'جاري البدء…' : `ابدأ تسميع الحزب ${chosenHizb}`}
+                </button>
+              )}
               </div>
             );
           })()}
 
           {editingRecordedHizb && selected && (() => {
             const e = editingRecordedHizb;
-            const previewScore = Math.max(0, 100 - e.errors * 2 - e.alerts * 1);
-            const previewPassed = previewScore >= 60;
+            const previewScore = scoreOf(grading, e.errors, e.alerts);
+            const previewPassed = previewScore >= grading.pass;
             const set = (k: 'errors' | 'alerts', d: number) => setEditingRecordedHizb((p) => p ? { ...p, [k]: Math.max(0, p[k] + d) } : p);
             return (
               <div className="ed-ov" role="dialog" aria-modal="true" aria-label="تعديل الرصد" onClick={() => !savingRecordedEdit && setEditingRecordedHizb(null)}>
@@ -1362,7 +1466,7 @@ export default function RecordFlow({
         </>
       )}
 
-      {active && selected && (
+      {active && selected && !rxTrial && (
         <div ref={rxRef} className={`rx${errorFlash ? ' flash' : ''}`}>
           <style dangerouslySetInnerHTML={{ __html: `
             .rx { display: flex; flex-direction: column; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; }
@@ -1441,7 +1545,7 @@ export default function RecordFlow({
           </div>
 
           <div className="rx-tiles">
-            {([['err', 'الأخطاء', errors, '−2'], ['alt', 'التنبيهات', alerts, '−1']] as const).map(([k, label, val, d]) => (
+            {([['err', 'الأخطاء', errors, `−${grading.errDeduct}`], ['alt', 'التنبيهات', alerts, `−${grading.alertDeduct}`]] as const).map(([k, label, val, d]) => (
               <div key={k} role="button" tabIndex={0} className={`rx-tile ${k}`} onClick={() => bumpCounter(k, +1)} aria-label={`إضافة ${label}`}>
                 <button type="button" className="rx-minus" disabled={val <= 0} onClick={(e) => { e.stopPropagation(); if (val > 0) bumpCounter(k, -1); }} aria-label={`إنقاص ${label}`}>−</button>
                 <b>{val}</b>
@@ -1466,6 +1570,187 @@ export default function RecordFlow({
             {savingCancel ? 'جاري الإلغاء…' : 'إلغاء الجلسة'}
           </button>
         </div>
+      )}
+
+      {active && selected && rxTrial && (
+        <div ref={rxRef} className={`rx${mushafOpen || finishing ? ' away' : ''}`}>
+          <style dangerouslySetInnerHTML={{ __html: `
+            .rx { display: flex; flex-direction: column; gap: 10px; animation: rxIn .28s cubic-bezier(.2,.8,.2,1) backwards; transition: opacity .3s ease, transform .42s cubic-bezier(.32,.72,0,1); }
+            @keyframes rxIn { from { opacity: 0; transform: translateY(8px); } }
+            /* المصحف يطلع: الشاشة تطلع لفوق وتتلاشى */
+            .rx.away { opacity: 0; transform: translateY(-48px); pointer-events: none; }
+
+            /* الترويسة: الطالب والوقت، وتحتها الدرجة وشريطها مع علامة حد النجاح */
+            .rx-head { border-radius: 20px; padding: 12px 14px 14px; color: #fff; background: #013856; box-shadow: 0 10px 24px -16px rgba(1,56,86,.9); }
+            .rx-h1 { display: flex; align-items: center; gap: 10px; }
+            .rx-who { flex: 1; min-width: 0; }
+            .rx-who b { display: block; font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .rx-who small { font-size: 12px; font-weight: 600; opacity: .7; }
+            /* كبسولة الوقت: الوقت ثم زر الإيقاف في آخرها من اليسار */
+            .rx-clock { display: flex; align-items: center; gap: 6px; padding: 3px; padding-inline-start: 12px; border-radius: 99px; background: rgba(255,255,255,.12); }
+            .rx-time { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; min-width: 42px; text-align: center; }
+            .rx-time.warn { color: #F5D78A; } .rx-time.bad { color: #FF9C9C; }
+            .rx-pause { width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,.18); color: #fff; display: grid; place-items: center; cursor: pointer; transition: background .2s; }
+            .rx-pause.on { background: #F5D78A; color: #013856; }
+            .rx-h2 { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; }
+            .rx-sc { display: flex; align-items: baseline; gap: 8px; }
+            .rx-sc b { font-size: 40px; font-weight: 900; line-height: .95; font-variant-numeric: tabular-nums; transition: color .3s; }
+            .rx-sc b.pulse { animation: rxPulse .35s ease; }
+            @keyframes rxPulse { 40% { transform: scale(1.08); } }
+            .rx-sc span { font-size: 14px; font-weight: 800; }
+            .rx-pass { margin-inline-start: auto; font-size: 11.5px; font-weight: 600; opacity: .7; padding-bottom: 3px; }
+            .rx-bar { position: relative; height: 6px; margin-top: 10px; border-radius: 99px; background: rgba(255,255,255,.14); }
+            /* الدرجة بالأبيض، وحالتها في شارة أخضر غامق أو أحمر غامق */
+            .rx-sc b { color: #fff; }
+            .rx-sc span { align-self: center; padding: 3px 10px; border-radius: 99px; color: #fff; font-size: 12.5px; }
+            .rx-bar i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; transition: width .35s ease, background-color .3s; }
+            .rx-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: rgba(255,255,255,.75); }
+
+            /* العدّادات: صف لكل نوع، الرقم وزر − وزر + */
+            .rx-cnt { border-radius: 20px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
+            .rx-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+            .rx-row + .rx-row { border-top: 1px solid var(--line); }
+            .rx-row i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--c); }
+            .rx-lbl { min-width: 64px; }
+            .rx-row .rx-num { margin-inline-start: auto; }
+            .rx-lbl b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+            .rx-lbl small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
+            .rx-num { min-width: 34px; text-align: center; font-size: 26px; font-weight: 900; color: var(--c); font-variant-numeric: tabular-nums; }
+            .rx-num.pulse { animation: rxPulse .35s ease; }
+            .rx-row button { border: 0; font-family: inherit; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .12s ease, opacity .2s; }
+            .rx-row button:active { transform: scale(.93); }
+            .rx-min { width: 40px; height: 44px; border-radius: 12px; background: var(--card2); color: var(--ink2); font-size: 22px; font-weight: 700; }
+            .rx-min:disabled { opacity: .35; cursor: default; }
+            .rx-add { width: 64px; height: 44px; border-radius: 12px; background: var(--c); color: #fff; font-size: 26px; font-weight: 600; line-height: 1; box-shadow: 0 6px 12px -8px var(--c); }
+
+            .rx-endrow { display: flex; gap: 8px; }
+            .rx-end { flex: 1; height: 50px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: transform .12s, opacity .2s; }
+            .rx-end:active { transform: scale(.98); }
+            .rx-end:disabled { opacity: .6; }
+            .rx-end.ask { background: #0F5132; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent); }
+            .rx-cancel { height: 50px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid color-mix(in srgb, var(--bad) 30%, var(--line)); border-radius: 14px; background: var(--card); color: var(--bad); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 0 14px; }
+            .rx-cancel:disabled { opacity: .5; }
+            html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
+            html.rx-lock .app-shell { min-height: 0; }
+            html.rx-lock .u-nav { display: none !important; }
+            @media (max-height: 640px) {
+              .rx { gap: 8px; }
+              .rx-sc b { font-size: 34px; }
+              .rx-row { padding: 7px 12px; }
+            }
+          ` }} />
+
+          <div className="rx-head">
+            <div className="rx-h1">
+              <div className="rx-who">
+                <b>{selected.name}</b>
+                <small>الحزب {toAr(active.hizbNumber)}{isPaused ? ' · متوقف' : ''}</small>
+              </div>
+              <div className="rx-clock">
+                <span className={`rx-time${seconds >= 600 ? ' bad' : seconds >= 300 ? ' warn' : ''}`}>
+                  {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+                </span>
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  className={`rx-pause${isPaused ? ' on' : ''}`}
+                  aria-label={isPaused ? 'استئناف التسميع' : 'إيقاف مؤقت'}
+                  title={isPaused ? 'استئناف التسميع' : 'إيقاف مؤقت'}
+                >
+                  {isPaused
+                    ? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                    : <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>}
+                </button>
+              </div>
+            </div>
+            <div className="rx-h2">
+              <div className="rx-sc">
+                <b className={pulse ? 'pulse' : ''}>{score}</b>
+                <span style={{ background: failing ? RX_BAD : RX_OK }}>{failing ? 'راسب' : 'ناجح'}</span>
+              </div>
+              <span className="rx-pass">النجاح من {grading.pass}</span>
+            </div>
+            <div className="rx-bar" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, (score / Math.max(1, grading.total)) * 100)}%`, background: failing ? '#E0483D' : '#2FA866' }} />
+              <u style={{ insetInlineStart: `${Math.min(100, (grading.pass / Math.max(1, grading.total)) * 100)}%` }} />
+            </div>
+          </div>
+
+          <div className="rx-cnt">
+            {([
+              ['err', 'أخطاء', errors, grading.errDeduct, 'خطأ', '#C0342A'],
+              ['alt', 'تنبيهات', alerts, grading.alertDeduct, 'تنبيه', '#C77A0A']
+            ] as const).map(([k, label, val, d, one, c]) => (
+              <div key={k} className="rx-row" style={{ ['--c' as string]: c }}>
+                <button type="button" className="rx-add" onClick={() => bumpCounter(k, +1)} aria-label={`إضافة ${one}`}>+</button>
+                <div className="rx-lbl">
+                  <b>{label}</b>
+                  <small>−{toAr(d)} لكل {one}</small>
+                </div>
+                <span className="rx-num">{val}</span>
+                <button type="button" className="rx-min" disabled={val <= 0} onClick={() => { if (val > 0) bumpCounter(k, -1); }} aria-label={`إنقاص ${label}`}>−</button>
+              </div>
+            ))}
+          </div>
+
+          <div className="rx-endrow">
+            <button
+              type="button"
+              className={`rx-end${confirmEnd ? ' ask' : ''}`}
+              disabled={savingEnd || savingCancel}
+              onClick={() => {
+                if (!confirmEnd) { setConfirmEnd(true); setTimeout(() => setConfirmEnd(false), 3500); return; }
+                setConfirmEnd(false); end();
+              }}
+            >
+              {savingEnd ? 'جاري الحفظ…' : confirmEnd ? `تأكيد الحفظ · ${score}` : 'إنهاء وحفظ'}
+            </button>
+            <button type="button" className="rx-cancel" onClick={() => setConfirmCancelOpen(true)} disabled={savingEnd || savingCancel}>
+              <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              {savingCancel ? 'جاري الإلغاء…' : 'إلغاء'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {active && selected && rxTrial && (
+        <MushafPeekSheet
+          free={pkFree}
+          open={mushafOpen}
+          hide={finishing}
+          onOpenChange={setMushafOpen}
+          onFinish={finishFromMushaf}
+          onMarks={takeMushafMarks}
+          syncKey={`${active.id}:${errors}:${alerts}:${isPaused ? 1 : 0}:${pausedMs}`}
+        />
+      )}
+
+      {active && selected && rxTrial && (
+        <>
+          <style dangerouslySetInnerHTML={{ __html: `
+            .rx-fail { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.4); animation: rxFade .2s ease; transition: opacity .2s ease; }
+            .rx-fail.out { opacity: 0; }
+            .rx-fail.out > div { transform: scale(.95); }
+            @keyframes rxFade { from { opacity: 0; } }
+            .rx-fail > div { width: min(340px, 100%); border-radius: 22px; background: var(--card); padding: 20px 18px 16px; text-align: center; box-shadow: 0 30px 60px -18px rgba(0,0,0,.55), 0 10px 24px -10px rgba(0,0,0,.35); animation: rxPop .25s cubic-bezier(.2,.8,.2,1); transition: transform .2s ease; }
+            @keyframes rxPop { from { transform: scale(.94); opacity: 0; } }
+            .rx-fail h3 { margin: 0; font-size: 19px; font-weight: 900; color: ${RX_BAD}; }
+            .rx-fail p { margin: 6px 0 16px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+            .rx-fail button { width: 100%; height: 48px; border: 0; border-radius: 14px; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+            .rx-fail .end { background: ${RX_BAD}; color: #fff; }
+            .rx-fail .go { margin-top: 8px; background: var(--card2); color: var(--ink2); }
+          ` }} />
+          {failOpen && (
+            <div className={`rx-fail${failOut ? ' out' : ''}`} role="alertdialog" aria-modal="true">
+              <div>
+                <h3>رسب الطالب في الحزب</h3>
+                <p>درجته {score}، والنجاح من {grading.pass}.</p>
+                <button type="button" className="end" disabled={savingEnd} onClick={() => closeFail(() => { if (mushafOpen) finishFromMushaf(); else end(); })}>إنهاء وحفظ</button>
+                <button type="button" className="go" onClick={() => closeFail()}>متابعة التسميع</button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {confirmCancelOpen && active && (
