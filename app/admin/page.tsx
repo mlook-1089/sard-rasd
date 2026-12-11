@@ -12,7 +12,10 @@ import Collapse from '@/components/Collapse';
 export const dynamic = 'force-dynamic';
 
 async function kpis() {
-  const [[stCount], [crCount], [coCount], [sessDone], [recitedHizbs], [targetSum]] = await Promise.all([
+  // done = distinct hizbs the student actually passed (for "الإنجاز العام")
+  // recited = distinct hizbs the student recited with any result (pass or fail)
+  //   — "الأحزاب المقروءة" counts recited, not just passed.
+  const [[stCount], [crCount], [coCount], [sessDone], [passedHizbs], [recitedHizbs], [targetSum]] = await Promise.all([
     db.select({ c: count() }).from(students),
     db.select({ c: count() }).from(circles),
     db.select({ c: count() }).from(committees),
@@ -22,26 +25,32 @@ async function kpis() {
       c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
     }).from(sessions)
       .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} = TRUE`),
+    db.select({
+      c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
+    }).from(sessions)
+      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} IS NOT NULL`),
     db.select({ c: count() }).from(studentHizbs)
   ]);
   const target = targetSum?.c ?? 0;
-  const done = recitedHizbs?.c ?? 0;
+  const done = passedHizbs?.c ?? 0;
+  const recited = recitedHizbs?.c ?? 0;
   const completion = target > 0 ? Math.round((Number(done) / Number(target)) * 100) : 0;
   return {
     students: stCount?.c ?? 0, circles: crCount?.c ?? 0, committees: coCount?.c ?? 0,
-    sessions: sessDone?.c ?? 0, done, target, completion
+    sessions: sessDone?.c ?? 0, done, recited, target, completion
   };
 }
 
-// إحصائيات كل لجنة: الحاضرون، من أتمّ، والأحزاب المسمّعة ونسبتها والباقي
+// إحصائيات كل لجنة: الحاضرون، من أتمّ (مجتاز الكل)، والأحزاب المرصودة ونسبتها.
+// المرصود = كل حزب قُرئ وحُسبت له نتيجة (مجتاز أو راسب)، مطابقًا لتقرير الطلاب.
 async function committeeStats() {
   const programId = await getActiveProgramId();
-  const [coms, sts, hz, passed, present, sups] = await Promise.all([
+  const [coms, sts, hz, recorded, present, sups] = await Promise.all([
     db.select({ id: committees.id, name: committees.name, supName: committees.supervisorName }).from(committees).orderBy(asc(committees.id)),
     db.select({ id: students.id, cid: students.committeeId }).from(students),
     db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs),
-    db.select({ sid: sessions.studentId, h: sessions.hizbNumber }).from(sessions)
-      .where(and(eq(sessions.passed, true), eq(sessions.cancelled, false))),
+    db.select({ sid: sessions.studentId, h: sessions.hizbNumber, passed: sessions.passed }).from(sessions)
+      .where(and(sql`${sessions.passed} IS NOT NULL`, eq(sessions.cancelled, false))),
     programId
       ? db.select({ sid: attendance.studentId }).from(attendance)
           .where(and(eq(attendance.programId, programId), eq(attendance.status, 'present')))
@@ -51,13 +60,17 @@ async function committeeStats() {
   const supOf = new Map<number, string>();
   const supIdOf = new Map<number, number>();
   for (const x of sups) if (x.cid != null && !supOf.has(x.cid)) { supOf.set(x.cid, (x.dn || '').trim()); supIdOf.set(x.cid, x.id); }
-  const comOf = new Map<number, number | null>(sts.map((x) => [x.id, x.cid]));
   const need = new Map<number, Set<number>>();
   for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
-  const got = new Map<number, Set<number>>();
-  for (const r of passed) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
+  // Two sets per student: hizbs recited (pass or fail) and hizbs actually passed.
+  const rec = new Map<number, Set<number>>();
+  const pass = new Map<number, Set<number>>();
+  for (const r of recorded) {
+    rec.set(r.sid, (rec.get(r.sid) || new Set<number>()).add(r.h));
+    if (r.passed === true) pass.set(r.sid, (pass.get(r.sid) || new Set<number>()).add(r.h));
+  }
   const presentSet = new Set(present.map((r) => r.sid));
-  const rows = sortCommittees(coms).map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 }));
+  const rows = sortCommittees(coms).map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, recited: 0, assigned: 0 }));
   const byId = new Map(rows.map((r) => [r.id, r]));
   for (const st of sts) {
     const row = st.cid != null ? byId.get(st.cid) : undefined;
@@ -66,17 +79,18 @@ async function committeeStats() {
     if (presentSet.has(st.id)) row.present++;
     const set = need.get(st.id);
     if (set && set.size > 0) {
-      const g = got.get(st.id) || new Set<number>();
-      const hit = Array.from(set).filter((h) => g.has(h)).length;
+      const recSet = rec.get(st.id) || new Set<number>();
+      const passSet = pass.get(st.id) || new Set<number>();
+      const recHit = Array.from(set).filter((h) => recSet.has(h)).length;
+      const passHit = Array.from(set).filter((h) => passSet.has(h)).length;
       row.withHizbs++;
       row.assigned += set.size;
-      row.passed += hit;
-      if (hit >= set.size) row.done++;
+      row.recited += recHit;
+      if (passHit >= set.size) row.done++;
     }
   }
   const out = rows.filter((r) => r.students > 0);
-  const maxLeft = Math.max(0, ...out.map((r) => r.assigned - r.passed));
-  return out.map((r) => ({ ...r, pct: r.assigned > 0 ? Math.round((r.passed / r.assigned) * 100) : 0, left: r.assigned - r.passed, neediest: maxLeft > 0 && r.assigned - r.passed === maxLeft }));
+  return out.map((r) => ({ ...r, pct: r.assigned > 0 ? Math.round((r.recited / r.assigned) * 100) : 0 }));
 }
 
 const pctOf = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
@@ -161,8 +175,8 @@ export default async function AdminHome() {
         <div><b>{k.students}</b><span>الطلاب</span></div>
         <div><b>{k.circles}</b><span>الحلقات</span></div>
         <div><b>{k.committees}</b><span>اللجان</span></div>
-        <div><b style={{ color: 'var(--ok)' }}>{Number(k.done)}</b><span>الأحزاب المقروءة</span></div>
-        <div><b style={{ color: 'var(--ok)' }}>{Number(k.done) * 20}</b><span>الأوجه المقروءة</span></div>
+        <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited)}</b><span>الأحزاب المقروءة</span></div>
+        <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited) * 20}</b><span>الأوجه المقروءة</span></div>
         <div><b style={{ color: 'var(--brand-ink)' }}>{Number(k.sessions)}</b><span>جلسات التسميع</span></div>
       </div>
 
@@ -179,19 +193,19 @@ export default async function AdminHome() {
                   <td><CommitteeReportButton id={c.id} name={c.name} label={c.short} sub={c.sup} supId={c.supId} /></td>
                   <td><bdi dir="rtl">{c.present}<small>{"‏"}/{c.students}</small></bdi><span className="p" style={{ background: 'var(--brand)' }}>{pctOf(c.present, c.students)}%</span></td>
                   <td><bdi dir="rtl">{c.done}<small>{"‏"}/{c.withHizbs}</small></bdi><span className="p" style={{ background: '#1F7A4D' }}>{pctOf(c.done, c.withHizbs)}%</span></td>
-                  <td><bdi dir="rtl">{c.passed}<small>{"‏"}/{c.assigned}</small></bdi><span className="p" style={{ background: '#8A6A12' }}>{c.pct}%</span></td>
+                  <td><bdi dir="rtl">{c.recited}<small>{"‏"}/{c.assigned}</small></bdi><span className="p" style={{ background: '#8A6A12' }}>{c.pct}%</span></td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               {(() => {
-                const t = cs.reduce((a, c) => ({ present: a.present + c.present, students: a.students + c.students, done: a.done + c.done, withHizbs: a.withHizbs + c.withHizbs, passed: a.passed + c.passed, assigned: a.assigned + c.assigned }), { present: 0, students: 0, done: 0, withHizbs: 0, passed: 0, assigned: 0 });
+                const t = cs.reduce((a, c) => ({ present: a.present + c.present, students: a.students + c.students, done: a.done + c.done, withHizbs: a.withHizbs + c.withHizbs, recited: a.recited + c.recited, assigned: a.assigned + c.assigned }), { present: 0, students: 0, done: 0, withHizbs: 0, recited: 0, assigned: 0 });
                 return (
                   <tr>
                     <td>الإجمالي</td>
                     <td><bdi dir="rtl">{t.present}<small>{"‏"}/{t.students}</small></bdi><span className="p" style={{ background: 'var(--brand)' }}>{pctOf(t.present, t.students)}%</span></td>
                     <td><bdi dir="rtl">{t.done}<small>{"‏"}/{t.withHizbs}</small></bdi><span className="p" style={{ background: '#1F7A4D' }}>{pctOf(t.done, t.withHizbs)}%</span></td>
-                    <td><bdi dir="rtl">{t.passed}<small>{"‏"}/{t.assigned}</small></bdi><span className="p" style={{ background: '#8A6A12' }}>{pctOf(t.passed, t.assigned)}%</span></td>
+                    <td><bdi dir="rtl">{t.recited}<small>{"‏"}/{t.assigned}</small></bdi><span className="p" style={{ background: '#8A6A12' }}>{pctOf(t.recited, t.assigned)}%</span></td>
                   </tr>
                 );
               })()}
