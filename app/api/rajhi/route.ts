@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     }
 
     if (b.op === 'move') {
-      if (!feed.tag) return NextResponse.json({ error: 'ما فيه تصنيف «منارة» في موقع الحلقات' }, { status: 404 });
+      if (!feed.tag) return NextResponse.json({ error: 'لا يوجد تصنيف «منارة» في موقع الحلقات' }, { status: 404 });
       const circle = await manaraCircle(true);
       const want = new Set<number>();
       const unmatched: string[] = [];

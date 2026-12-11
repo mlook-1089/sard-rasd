@@ -455,7 +455,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
   const set = <K extends keyof Style>(k: K, v: Style[K]) => setStyle((s) => ({ ...s, [k]: v }));
   // كل شي يرجع مثل أول مرة: التنسيق وخيارات المحتوى والنصوص من بيانات المنصة
   const resetAll = () => {
-    if (dirty && !window.confirm('بترجع الكشوف لوضعها الافتراضي وتنلغي التعديلات اليدوية. متابعة؟')) return;
+    if (dirty && !window.confirm('ستعود الكشوف إلى وضعها الافتراضي وتُلغى التعديلات اليدوية. هل تريد المتابعة؟')) return;
     setStyle(DEFAULT_STYLE);
     setBuild(DEFAULT_BUILD);
     rebuild(DEFAULT_BUILD);

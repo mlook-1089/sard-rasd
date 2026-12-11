@@ -132,8 +132,8 @@ export default function RegistrationPage() {
       const res = await fetch('/api/rajhi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'تعذّرت العملية');
-      if (op === 'exam') setSyncMsg(`تحدّثت أجزاء المركزي لـ ${d.updated} طالب`);
-      if (op === 'move') setSyncMsg(`في منارة ${d.inCircle} طالب${d.unmatched?.length ? ` · ما تطابق: ${d.unmatched.join('، ')}` : ''}`);
+      if (op === 'exam') setSyncMsg(`حُدِّثت أجزاء الاختبار المركزي لـ ${d.updated} طالب`);
+      if (op === 'move') setSyncMsg(`في منارة ${d.inCircle} طالب${d.unmatched?.length ? ` · لم يُطابَق: ${d.unmatched.join('، ')}` : ''}`);
       if (op === 'return') setSyncMsg(`رجع ${d.returned} طالب لحلقاتهم`);
       await Promise.all([load(), loadManara()]);
     } catch (e: any) {

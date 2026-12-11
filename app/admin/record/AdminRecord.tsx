@@ -70,7 +70,7 @@ export default function AdminRecord({ name }: { name: string }) {
           mushafHref="/admin/record/mushaf?view=session"
         />
       ) : (
-        <div className="u-card arc-empty">اختر اللجنة اللي بتسمّع فيها، والجهاز يتذكرها.</div>
+        <div className="u-card arc-empty">اختر اللجنة التي ستُسمِّع فيها، وسيحفظها هذا الجهاز.</div>
       )}
     </div>
   );

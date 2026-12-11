@@ -45,14 +45,14 @@ export function formatDeadline(deadline: string): string {
   }).format(d);
 }
 
-/** «اليوم آخر يوم» · «باقي يوم» · «باقي ٣ أيام» … */
+/** «اليوم آخر يوم» · «بقي يوم واحد» · «بقي ٣ أيام» … */
 export function daysLeftLabel(days: number): string {
   if (days < 0) return 'انتهى الموعد';
   if (days === 0) return 'اليوم آخر يوم';
-  if (days === 1) return 'باقي يوم';
-  if (days === 2) return 'باقي يومان';
-  if (days <= 10) return `باقي ${days} أيام`;
-  return `باقي ${days} يومًا`;
+  if (days === 1) return 'بقي يوم واحد';
+  if (days === 2) return 'بقي يومان';
+  if (days <= 10) return `بقي ${days} أيام`;
+  return `بقي ${days} يومًا`;
 }
 
 // ----- Numeric Hijri formats, same as the central exams site -----

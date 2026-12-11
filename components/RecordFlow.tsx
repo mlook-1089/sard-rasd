@@ -136,7 +136,7 @@ const RX_OK = '#0F7B45';
 const RX_BAD = '#B42318';
 const toAr = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
 const ABSENT_MARK = 'غائب في التحضير';
-const absentMsg = (name: string) => `${name} ${ABSENT_MARK}، فما يمكن تسميعه`;
+const absentMsg = (name: string) => `${name} ${ABSENT_MARK}، فلا يمكن تسميعه`;
 
 export default function RecordFlow({
   committeeId,
@@ -1059,7 +1059,7 @@ export default function RecordFlow({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {pendingCount > 0 && (
         <div className="u-note warn" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <span>{pendingCount === 1 ? 'تسميع واحد' : `${pendingCount} تسميعات`} بانتظار النت، ويرتفع تلقائيًا</span>
+          <span>{pendingCount === 1 ? 'تسميع واحد' : `${pendingCount} تسميعات`} بانتظار الاتصال، وسيُرفع تلقائيًا</span>
           <button type="button" onClick={flushPending} className="u-btn u-btn-g sm" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>أعد المحاولة</button>
         </div>
       )}
@@ -1111,7 +1111,7 @@ export default function RecordFlow({
               <div className="rs-n">{savedResult.studentName} · الحزب {savedResult.hizbNumber}</div>
               <div className="rs-s" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.score}</div>
               <div className="rs-t" style={{ color: savedResult.passed ? 'var(--ok)' : 'var(--bad)' }}>{savedResult.passed ? 'ناجح' : 'راسب'}</div>
-              {savedResult.queued && <div className="rs-q">النت مقطوع، انحفظ التسميع في الجوال ويرتفع تلقائيًا أول ما يرجع النت</div>}
+              {savedResult.queued && <div className="rs-q">لا يوجد اتصال بالإنترنت؛ حُفظ التسميع على الجهاز وسيُرفع تلقائيًا عند عودة الاتصال</div>}
               <div className="rs-a">
                 {more && <button type="button" onClick={handleNextHizbSameStudent} className="u-btn u-btn-p">الحزب التالي ({selected?.remaining?.[0]})</button>}
                 <button type="button" onClick={closeResult} className={`u-btn ${more ? 'u-btn-g' : 'u-btn-p'}`}>تم</button>

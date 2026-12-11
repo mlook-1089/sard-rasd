@@ -369,7 +369,7 @@ function CommitteeCard({
             }}
           />
         ) : (
-          <div className="u-muted" style={{ fontSize: 12.5 }}>ما فيه مشرف مربوط بهذه اللجنة. اربطه من «المستخدمون والمشرفون».</div>
+          <div className="u-muted" style={{ fontSize: 12.5 }}>لا يوجد مشرف مرتبط بهذه اللجنة. اربطه من «المستخدمون والمشرفون».</div>
         )}
       </div>
 
