@@ -172,7 +172,8 @@ function refreshStats(root: HTMLElement, pageHeightPx: number, autoFit: boolean)
     const table = sheet.querySelector<HTMLElement>('.sheet-table');
     const foot = sheet.querySelector<HTMLElement>('.sheet-foot');
     const padBottom = parseFloat(getComputedStyle(sheet).paddingBottom) || 0;
-    const usable = pageHeightPx - 11;
+    // هامش أمان (~٨مم): الطباعة ترسم الصفوف أطول بشوي من الشاشة، فبدونه ينزل ذيل الكشف لصفحة ثانية
+    const usable = pageHeightPx - 30;
     const need = () => {
       const end = table ? table.offsetTop + table.offsetHeight : sheet.scrollHeight;
       return end - (tools?.offsetHeight || 0) + (foot?.offsetHeight || 0) + padBottom;
@@ -496,7 +497,7 @@ export default function SheetsEditor({ sheets }: { sheets: SheetData[] }) {
         rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Noto+Kufi+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&display=swap"
       />
-      <style dangerouslySetInnerHTML={{ __html: CSS + `@media print { @page { size: ${paper.css}; margin: ${MARGIN_MM}mm 5mm; } }` }} />
+      <style dangerouslySetInnerHTML={{ __html: CSS + `@media print { @page { size: ${paper.css}; margin: 0; } }` }} />
 
       <header className="ps-bar no-print">
         <div className="ps-bar-row">
@@ -853,7 +854,9 @@ body { margin: 0; }
   .no-print, .sheet-tools, .row-float { display: none !important; }
   .ps-root, .ps-body, .ps-stage { display: block; padding: 0; margin: 0; overflow: visible; min-height: 0; }
   .ps-doc { zoom: 1; display: block; }
-  .sheet { width: auto; min-height: calc(var(--ph) - 2 * var(--pm) - 4mm); padding: 0 calc(var(--pm) - 5mm); box-shadow: none; break-after: page; page-break-after: always; }
+  /* هوامش الصفحة صفر (عشان المتصفح ما يطبع التاريخ والرابط والترقيم في الأطراف)، والهامش صار حشوة داخل الكشف */
+  .sheet { width: auto; min-height: calc(var(--ph) - 4mm); padding: var(--pm); box-shadow: none; break-after: page; page-break-after: always;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .sheet-foot { break-inside: avoid; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .sheet-head { padding-top: 0; }
