@@ -96,7 +96,8 @@ export default function MushafPeekSheet({ free, open, hide = false, onOpenChange
       {...swipeDown}
     >
       <style dangerouslySetInnerHTML={{ __html: `
-        .pk { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; height: 100dvh; overflow: hidden; background: #FBF6E9;
+        /* 100vh أولًا: المتصفحات القديمة (بعض التابلت) ما تفهم dvh، وبدونه تطلع الصفحة بطول صفر وما يبان المصحف */
+        .pk { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; height: 100vh; height: 100dvh; overflow: hidden; background: #FBF6E9;
           border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px -14px rgba(0,30,50,.4);
           transform: translateY(calc(100% - var(--pk))); opacity: 0; will-change: transform; backface-visibility: hidden; }
         html.dark .pk { background: #10201B; }
@@ -110,7 +111,7 @@ export default function MushafPeekSheet({ free, open, hide = false, onOpenChange
         .pk-open .pk-tap { display: none; }
         /* لسان «فتح المصحف» على حافة الصفحة: ضغطة أو سحب لفوق يفتحه، والسهم يتحرك كل شوي */
         /* لسان بني يطلع من رأس الصفحة: أطرافه تنزل منحنية على الحافة، وتمر عليه لمعة هادية كل شوي */
-        .pk-cue { position: fixed; z-index: 46; left: 50%; translate: -50% 1px; clip-path: inset(0 -14px 100% -14px); height: 33px; padding: 0 14px 3px 10px; border: 0; border-radius: 14px 14px 0 0;
+        .pk-cue { position: fixed; z-index: 46; bottom: var(--pkt); left: 50%; translate: -50% calc(100% + 1px); clip-path: inset(0 -14px 100% -14px); height: 33px; padding: 0 14px 3px 10px; border: 0; border-radius: 14px 14px 0 0;
           background: #4A2E16; color: #F6EAD3; font-family: inherit; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px;
           cursor: pointer; touch-action: none;
           opacity: 0; pointer-events: none; transition: opacity .2s ease, translate .24s ease-in, clip-path .24s ease-in; -webkit-tap-highlight-color: transparent; }
@@ -122,20 +123,20 @@ export default function MushafPeekSheet({ free, open, hide = false, onOpenChange
         @keyframes pkShine { 0% { transform: translateX(-130%); } 40%, 100% { transform: translateX(130%); } }
         /* وقت ما يقفل المصحف: يصبر لين تنزل الصفحة، ثم يطلع من خلف حافتها لفوق على مهل.
            وقت ما ينفتح: ينزل فيها ويختفي. (القص من تحت عند الحافة هو اللي يخليه كأنه طالع من ورا الصفحة) */
-        .pk-cue.on { opacity: 1; pointer-events: auto; translate: -50% calc(-100% + 1px); clip-path: inset(0 -14px 0 -14px);
+        .pk-cue.on { opacity: 1; pointer-events: auto; translate: -50% 1px; clip-path: inset(0 -14px 0 -14px);
           transition: opacity .1s ease .22s, translate .55s cubic-bezier(.25,.8,.35,1) .22s, clip-path .55s cubic-bezier(.25,.8,.35,1) .22s; }
         .pk-cue i { display: grid; place-items: center; }
         .pk-cue svg { width: 15px; height: 15px; animation: pkCue 4s ease-in-out 1.2s infinite; }
         @keyframes pkCue { 0%, 16%, 100% { transform: none; } 5% { transform: translateY(-3px); } 11% { transform: translateY(1px); } }
         .pk-tap { touch-action: none; }
-        @media (min-width: 768px) { .pk { left: auto; right: 24px; width: 440px; } .pk-open { right: 0; width: auto; left: 0; } .pk-cue { left: auto; right: 244px; translate: 50% 1px; }
-          .pk-cue.on { translate: 50% calc(-100% + 1px); } }
+        @media (min-width: 768px) { .pk { left: auto; right: 24px; width: 440px; } .pk-open { right: 0; width: auto; left: 0; } .pk-cue { left: auto; right: 244px; translate: 50% calc(100% + 1px); }
+          .pk-cue.on { translate: 50% 1px; } }
         @media (prefers-reduced-motion: reduce) { .pk-anim { transition: opacity .2s ease; } .pk-cue svg, .pk-cue b::after { animation: none; } }
       ` }} />
       {mounted && <MushafView embed={{ onClose, onFinish, onMarks, syncKey, onReady }} />}
       <div className="pk-tap" onClick={() => onOpenChange(true)} {...swipeUp} aria-hidden="true" />
     </div>
-    <button type="button" className={`pk-cue${ready && !open && !hide ? ' on' : ''}`} style={{ top: `calc(100dvh - ${peek}px)` }} onClick={() => onOpenChange(true)} {...swipeUp}>
+    <button type="button" className={`pk-cue${ready && !open && !hide ? ' on' : ''}`} style={{ ['--pkt' as string]: `${peek}px` }} onClick={() => onOpenChange(true)} {...swipeUp}>
       <b aria-hidden="true" />
       فتح المصحف
       <i aria-hidden="true"><svg fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M7 14.5l5-5 5 5" /></svg></i>

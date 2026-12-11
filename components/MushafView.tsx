@@ -1392,7 +1392,7 @@ export default function MushafView({ embed }: { embed?: MushafEmbed } = {}) {
         .mk-has button { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink2); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
         /* شاشة كاملة بلا تمرير (المسمّع والمشرف) — على نمط مصحف المحراب */
         .mushaf-card.mus-full {
-          position: fixed; inset: 0; z-index: 60; height: 100dvh; max-width: none; margin: 0;
+          position: fixed; inset: 0; z-index: 60; height: 100vh; height: 100dvh; max-width: none; margin: 0;
           border: 0; border-radius: 0; box-shadow: none;
           padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
         }
