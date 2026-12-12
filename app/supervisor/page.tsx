@@ -50,9 +50,7 @@ export default async function SupervisorHome() {
   }
   const pct = assignedTotal > 0 ? Math.min(100, Math.round((recitedTotal / assignedTotal) * 100)) : 0;
 
-  const todayN = Number(todaySess?.c ?? 0);
   const dateStr = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' }).format(new Date());
-  const frac = (n: number, of: number) => <b>{n}<i>{'\u200F'}/{of}</i></b>;
 
   return (
     <div className="u-page sv">
@@ -72,12 +70,14 @@ export default async function SupervisorHome() {
         .sv-hero .pg { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .sv-hero .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; }
         .sv-k { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-        .sv-k a { display: block; padding: 9px 4px; text-align: center; border-inline-start: 1px solid var(--line); text-decoration: none; }
-        .sv-k a:first-child { border-inline-start: 0; }
-        .sv-k a:active { background: var(--card2); }
-        .sv-k b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--ink); direction: rtl; unicode-bidi: isolate; }
-        .sv-k b i { font-style: normal; font-size: 12px; font-weight: 700; color: var(--ink3); }
-        .sv-k span { display: block; font-size: 11px; color: var(--ink3); font-weight: 700; }
+        .sv-k > a { display: block; padding: 9px 8px 10px; text-align: center; border-inline-start: 1px solid var(--line); text-decoration: none; }
+        .sv-k > a:first-child { border-inline-start: 0; }
+        .sv-k > a:active { background: var(--card2); }
+        .sv-k span { display: block; font-size: 11px; color: var(--ink2); font-weight: 700; }
+        .sv-k b { display: inline-flex; direction: rtl; align-items: baseline; gap: 3px; margin-top: 2px; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; color: var(--ink); }
+        .sv-k b small { font-size: 11px; font-weight: 700; color: var(--ink3); }
+        .sv-k .bar { margin-top: 6px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+        .sv-k .bar i { display: block; height: 100%; border-radius: 4px; }
         .sv-go { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 16px; background: var(--card); color: var(--brand); border: 1.5px solid var(--brand); font-size: 16px; font-weight: 800; text-decoration: none; transition: transform .12s; }
         .sv-go:active { transform: scale(.98); }
       ` }} />
@@ -94,9 +94,17 @@ export default async function SupervisorHome() {
       </a>
 
       <nav className="sv-k">
-        <a href="/supervisor/attendance">{frac(presentCount, ids.length)}<span>الحاضرون</span></a>
-        <a href="/supervisor/students">{frac(doneStudents, withHizbs)}<span>أتمّوا</span></a>
-        <a href="/supervisor/sessions"><b style={{ color: 'var(--ok)' }}>{todayN}</b><span>تسميع اليوم</span></a>
+        {([
+          ['الحاضرون', presentCount, ids.length, 'var(--brand)', '/supervisor/attendance'],
+          ['أتمّوا', doneStudents, withHizbs, 'var(--ok)', '/supervisor/students'],
+          ['الأحزاب المرصودة', recitedTotal, assignedTotal, 'var(--gold)', '/supervisor/sessions'],
+        ] as const).map(([label, n, of, color, href]) => (
+          <a key={label} href={href}>
+            <span>{label}</span>
+            <b>{n}<small>من {of}</small></b>
+            <div className="bar" aria-hidden="true"><i style={{ width: `${of > 0 ? Math.min(100, Math.round((n / of) * 100)) : 0}%`, background: color }} /></div>
+          </a>
+        ))}
       </nav>
 
       <a href="/supervisor/qr" className="sv-go">
