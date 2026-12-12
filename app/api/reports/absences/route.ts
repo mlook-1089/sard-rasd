@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
   }
 
   return xlsxResponse('تقرير-غير-الحاضرين.xlsx', [{
-    name: 'غير الحاضرين',
+    name: 'الغائبون',
     headers: ['الاسم', 'اللجنة', 'الحلقة', 'المستوى', 'الحالة', 'ولي الأمر', 'الهوية'],
     keys: ['name', 'committeeName', 'circleName', 'level', 'status', 'parentPhone', 'nationalId'],
     rows: out
