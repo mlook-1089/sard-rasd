@@ -1,8 +1,8 @@
 import { db } from '@/lib/db';
-import { students, circles, committees, attendance, supervisors } from '@/lib/schema';
+import { students, circles, committees, attendance, supervisors, sessions } from '@/lib/schema';
 import { committeeShort } from '@/lib/committeeLabel';
 import { sortCommittees } from '@/lib/committeeOrder';
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { getActiveProgramId } from '@/lib/activeProgram';
 import { loadProgress, sumProgress, type Progress } from '@/lib/progress';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
@@ -15,14 +15,17 @@ export const dynamic = 'force-dynamic';
 // كل أرقام الإنجاز من lib/progress (نفس تعريف باقي الصفحات):
 // الإنجاز = الأحزاب المقروءة (مجتاز أو راسب) ÷ الهدف، للبرنامج النشط.
 async function kpis(progress: Map<number, Progress>) {
-  const [[stCount], [crCount], [coCount]] = await Promise.all([
+  const [[stCount], [crCount], [coCount], [tdCount]] = await Promise.all([
     db.select({ c: count() }).from(students),
     db.select({ c: count() }).from(circles),
-    db.select({ c: count() }).from(committees)
+    db.select({ c: count() }).from(committees),
+    // تسميعات اليوم بتوقيت الرياض
+    db.select({ c: count() }).from(sessions).where(and(eq(sessions.cancelled, false),
+      sql`${sessions.startedAt} >= (date_trunc('day', now() at time zone 'Asia/Riyadh') at time zone 'Asia/Riyadh')`))
   ]);
   const t = sumProgress(progress.values());
   return {
-    students: stCount?.c ?? 0, circles: crCount?.c ?? 0, committees: coCount?.c ?? 0,
+    students: stCount?.c ?? 0, circles: crCount?.c ?? 0, committees: coCount?.c ?? 0, today: tdCount?.c ?? 0,
     attempts: t.attempts, recited: t.recited, passed: t.passed, failed: t.failed, target: t.target,
     completion: Math.min(100, pctOf(t.recited, t.target))
   };
@@ -89,8 +92,12 @@ export default async function AdminHome() {
         .ah-hero { padding: 13px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); display: grid; gap: 8px; }
         .ah-hero small { font-size: 11.5px; opacity: .75; }
         .ah-hero b { font-size: 17px; font-weight: 700; }
-        .ah-hero .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; opacity: .9; }
-        .ah-hero .row strong { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .ah-hero .ks { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 2px; }
+        .ah-hero .ks > div { text-align: center; padding: 0 4px; }
+        .ah-hero .ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .ah-hero .ks strong { display: block; font-size: 18px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .ah-hero .ks span { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .ah-hero .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
         .ah-hero .pg { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .ah-hero .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; }
         .ah-q { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
@@ -98,12 +105,12 @@ export default async function AdminHome() {
         .ah-q a:first-child { border-inline-start: 0; }
         .ah-q a:active { background: var(--card2); }
         .ah-q a span { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-soft) !important; color: var(--brand-ink) !important; }
-        .ah-k { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-        .ah-k div { padding: 7px 4px; text-align: center; border-inline-start: 1px solid var(--line); }
-        .ah-k div:nth-child(3n+1) { border-inline-start: 0; }
-        .ah-k div:nth-child(n+4) { border-top: 1px solid var(--line); }
+        .ah-k a { display: block; padding: 8px 4px; text-align: center; border-inline-start: 1px solid var(--line); text-decoration: none; }
+        .ah-k a:first-child { border-inline-start: 0; }
+        .ah-k a:active { background: var(--card2); }
+        .ah-k { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-k b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--ink); }
-        .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
+        .ah-k span { display: block; font-size: 10.5px; color: var(--ink3); font-weight: 700; }
         .ah-c { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-c table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
         .ah-c th { border-top: 1px solid var(--line); padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
@@ -129,9 +136,13 @@ export default async function AdminHome() {
       ` }} />
 
       <section className="ah-hero">
-        <small>{dateStr}</small>
-        <b>{greeting()} يا مدير المنصة</b>
-        <div className="row"><span>الإنجاز العام · {Number(k.recited)} من {Number(k.target)} حزب</span><strong>{k.completion}%</strong></div>
+        <div className="top"><b>{greeting()} يا مدير المنصة</b><small>{dateStr}</small></div>
+        <div className="ks">
+          <div><strong>{Number(k.target)}</strong><span>الهدف</span></div>
+          <div><strong style={{ color: '#8EE3B5' }}>{Number(k.recited)}</strong><span>المرصود</span></div>
+          <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, Number(k.target) - Number(k.recited))}</strong><span>المتبقي</span></div>
+          <div><strong>{k.completion}%</strong><span>الإنجاز</span></div>
+        </div>
         <div className="pg"><i style={{ width: `${k.completion}%` }} /></div>
         <small>مجتاز {Number(k.passed)} · راسب {Number(k.failed)}</small>
       </section>
@@ -143,14 +154,12 @@ export default async function AdminHome() {
         <Link href="/honor"><span style={{ background: 'var(--gold-soft)', color: 'var(--gold)' }}><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg></span>لوحة الشرف</Link>
       </nav>
 
-      <div className="ah-k">
-        <div><b>{k.students}</b><span>الطلاب</span></div>
-        <div><b>{k.circles}</b><span>الحلقات</span></div>
-        <div><b>{k.committees}</b><span>اللجان</span></div>
-        <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited)}</b><span>الأحزاب المقروءة</span></div>
-        <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited) * 20}</b><span>الأوجه المقروءة</span></div>
-        <div><b style={{ color: 'var(--brand-ink)' }}>{Number(k.attempts)}</b><span>محاولات التسميع</span></div>
-      </div>
+      <nav className="ah-k">
+        <Link href="/admin/students"><b>{k.students}</b><span>الطلاب</span></Link>
+        <Link href="/admin/reports/circles"><b>{k.circles}</b><span>الحلقات</span></Link>
+        <Link href="/admin/committees"><b>{k.committees}</b><span>اللجان</span></Link>
+        <Link href="/admin/sessions"><b style={{ color: 'var(--ok)' }}>{Number(k.today)}</b><span>تسميع اليوم</span></Link>
+      </nav>
 
       {cs.length > 0 && (
         <section className="ah-c">
@@ -188,6 +197,7 @@ export default async function AdminHome() {
       )}
 
       <LiveSessionsPanel scope="all" allowCancel />
+
     </div>
   );
 }
