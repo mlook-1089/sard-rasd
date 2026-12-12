@@ -85,6 +85,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       userName={me || 'المدير'}
       userRoleLabel="صلاحيات كاملة"
       nav={nav}
+      headerExtra={<ActiveProgramBanner compact />}
     >
       {!me && <AdminNameGate />}
       <ActiveProgramBanner />

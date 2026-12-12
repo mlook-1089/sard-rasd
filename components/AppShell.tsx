@@ -17,7 +17,8 @@ export default function AppShell({
   userRoleLabel,
   nav,
   children,
-  hideBottomNav = false
+  hideBottomNav = false,
+  headerExtra
 }: {
   title: string;
   subtitle?: string;
@@ -28,6 +29,8 @@ export default function AppShell({
   children: React.ReactNode;
   /** When true, hide the mobile bottom nav and position the hamburger on the right (start in RTL). */
   hideBottomNav?: boolean;
+  /** Small extra content in the mobile header, before the menu button (e.g. the active program chip). */
+  headerExtra?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname() || '';
@@ -299,6 +302,7 @@ export default function AppShell({
             <div className="u-hname truncate">{title}</div>
             {subtitle && <div className="u-hsub truncate">{subtitle}</div>}
           </div>
+          {headerExtra}
           {!hideBottomNav && (
             <button
               type="button"

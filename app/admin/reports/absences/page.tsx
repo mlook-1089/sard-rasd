@@ -94,10 +94,10 @@ export default function AbsencesReportPage() {
 
   return (
     <div className="u-page">
-      <div className="u-top" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <div className="u-top ab-top" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h1>تقرير الطلاب غير الحاضرين</h1>
-          <div className="u-sub">البرنامج الفعّال — الغائبون ومن لم يُسجَّل حضورهم.</div>
+          <div className="u-sub ab-sub">البرنامج الفعّال — الغائبون ومن لم يُسجَّل حضورهم.</div>
         </div>
         <div className="u-actions" style={{ marginTop: 0 }}>
           <ExportButton href="/api/reports/absences" />
@@ -113,7 +113,9 @@ export default function AbsencesReportPage() {
       <style dangerouslySetInnerHTML={{ __html: `
         .ab-th { cursor: pointer; user-select: none; white-space: nowrap; }
         .ab-th:hover { background: rgba(15, 118, 110, 0.08); }
-        .ab-mobile, .ab-seg-m { display: none; }
+        .ab-mobile { display: none; }
+        button.u-stat { font: inherit; text-align: start; cursor: pointer; width: 100%; transition: border-color .15s, box-shadow .15s; }
+        button.u-stat.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
         .ab-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
         .ab-filters .u-search { flex: 1 1 220px; margin-bottom: 0; }
         .ab-filters select.u-input { width: auto; min-width: 140px; }
@@ -121,12 +123,13 @@ export default function AbsencesReportPage() {
         .ab-count button { border: 0; background: none; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; padding: 4px 2px; display: none; }
         @media (max-width: 767px) {
           .ab-count button { display: inline; }
-          .ab-desktop, .ab-status-d, .ab-clear-d { display: none !important; }
-          .ab-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; margin-bottom: 8px; }
-          .ab-filters .u-search { grid-column: 1 / -1; }
-          .ab-filters select.u-input { width: 100%; min-width: 0; }
-          .ab-seg-m { display: flex; margin-bottom: 8px; }
-          .ab-seg-m > button { padding: 7px 0; font-size: 12.5px; }
+          .ab-desktop, .ab-filters > :not(.u-search), .ab-sub { display: none !important; }
+          .ab-top { flex-direction: row !important; align-items: center !important; flex-wrap: nowrap !important; }
+          .ab-top h1 { font-size: 16px !important; }
+          .ab-top .u-actions { width: auto !important; flex-shrink: 0; }
+          .ab-filters { display: block; margin-bottom: 8px; }
+          .ab-grid { gap: 6px !important; margin-bottom: 8px !important; }
+          .ab-grid .u-stat { padding: 7px 8px; }
           .ab-card-m { padding: 0 !important; overflow: hidden; }
           .ab-mobile { display: block; }
           .ab-mt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
@@ -147,19 +150,20 @@ export default function AbsencesReportPage() {
         }
       ` }} />
 
-      <div className="u-grid3" style={{ marginBottom: 12 }}>
-        <div className="u-stat">
+      {/* البطاقات نفسها فلتر الحالة: الضغط عليها يعرض الكل أو الغائبين أو من لم يُسجَّل */}
+      <div className="u-grid3 ab-grid" style={{ marginBottom: 12 }}>
+        <button type="button" className={`u-stat${statusFilter === 'all' ? ' on' : ''}`} onClick={() => setStatusFilter('all')}>
           <div className="l">الإجمالي</div>
           <div className="v">{rows.length}</div>
-        </div>
-        <div className="u-stat">
-          <div className="l">سُجِّلوا غائبين</div>
+        </button>
+        <button type="button" className={`u-stat${statusFilter === 'غائب' ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === 'غائب' ? 'all' : 'غائب')}>
+          <div className="l">غائب</div>
           <div className="v" style={{ color: 'var(--bad)' }}>{totalAbsent}</div>
-        </div>
-        <div className="u-stat">
-          <div className="l">لم يُسجَّل حضورهم</div>
+        </button>
+        <button type="button" className={`u-stat${statusFilter === 'لم يُسجَّل' ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === 'لم يُسجَّل' ? 'all' : 'لم يُسجَّل')}>
+          <div className="l">لم يُسجَّل</div>
           <div className="v" style={{ color: 'var(--warn)' }}>{totalUnset}</div>
-        </div>
+        </button>
       </div>
 
       <div className="ab-filters">
@@ -175,26 +179,20 @@ export default function AbsencesReportPage() {
           <option value="">كل الحلقات</option>
           {circles.map((c) => (<option key={c} value={c}>{c}</option>))}
         </select>
-        <select className="u-input ab-status-d" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
+        <select className="u-input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
           <option value="all">الكل</option>
           <option value="غائب">غائب فقط</option>
           <option value="لم يُسجَّل">لم يُسجَّل فقط</option>
         </select>
-        <button type="button" onClick={clear} className="u-btn u-btn-g sm ab-clear-d" style={{ whiteSpace: 'nowrap' }}>
+        <button type="button" onClick={clear} className="u-btn u-btn-g sm" style={{ whiteSpace: 'nowrap' }}>
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
           <span>مسح الفلتر</span>
         </button>
       </div>
 
-      <div className="u-seg ab-seg-m" role="group" aria-label="الحالة">
-        <button type="button" className={statusFilter === 'all' ? 'on' : ''} onClick={() => setStatusFilter('all')}>الكل</button>
-        <button type="button" className={statusFilter === 'غائب' ? 'on-bad' : ''} onClick={() => setStatusFilter('غائب')}>غائب</button>
-        <button type="button" className={statusFilter === 'لم يُسجَّل' ? 'on-warn' : ''} onClick={() => setStatusFilter('لم يُسجَّل')}>لم يُسجَّل</button>
-      </div>
-
-      {!loading && rows.length > 0 && (
+      {!loading && rows.length > 0 && filtersActive && (
         <div className="ab-count">
-          <span>{filtersActive ? `${filtered.length} من ${rows.length} طالب` : `${rows.length} طالب`}</span>
+          <span>{`${filtered.length} من ${rows.length} طالب`}</span>
           {filtersActive && <button type="button" onClick={clear}>مسح الفلتر</button>}
         </div>
       )}
@@ -249,10 +247,7 @@ export default function AbsencesReportPage() {
                   {filtered.map((r) => (
                     <tr key={r.id}>
                       <td className="c n" title={r.committeeName}>{committeeNumber(r.committeeName || '') ?? (r.committeeName || '—')}</td>
-                      <td>
-                        <b>{r.name}</b>
-                        {r.level && <small>{r.level}</small>}
-                      </td>
+                      <td><b>{r.name}</b></td>
                       <td className="m">{r.circleName || '—'}</td>
                       <td className="c">
                         <span className={`ab-dot ${r.status === 'غائب' ? 'bad' : 'warn'}`}>{r.status}</span>
