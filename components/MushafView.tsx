@@ -820,6 +820,9 @@ export default function MushafView({ embed }: { embed?: MushafEmbed } = {}) {
     setSavingSession(true);
     setSessionError(null);
     try {
+      // مهلة ٣٠ ثانية: ما نترك زر الحفظ عالقًا بلا نهاية إذا الشبكة ضعيفة
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 30_000) : null;
       const response = await fetch(`/api/sessions/${activeSession.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
@@ -827,8 +830,10 @@ export default function MushafView({ embed }: { embed?: MushafEmbed } = {}) {
           action: 'end',
           durationSeconds: Math.max(0, Math.floor(elapsedSeconds)),
           marks: marks.map(({ surah, ayah, type }) => ({ surah, ayah, type }))
-        })
+        }),
+        signal: ctrl?.signal
       });
+      if (timer) clearTimeout(timer);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'تعذر حفظ الجلسة');
       const passed = Boolean(data.passed);

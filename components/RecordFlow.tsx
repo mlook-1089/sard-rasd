@@ -749,11 +749,16 @@ export default function RecordFlow({
       let queued = false;
       try {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
+        // مهلة ٣٠ ثانية: إذا الخادم بطيء ما نخلي الزر عالقًا لأنفاس إلى ما لا نهاية
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 30_000) : null;
         const res = await fetch(`/api/sessions/${active.id}`, {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(endBody)
+          body: JSON.stringify(endBody),
+          signal: ctrl?.signal
         });
+        if (timer) clearTimeout(timer);
         data = await res.json().catch(() => ({}));
         if (!res.ok) {
           // الجلسة لم تعد موجودة على الخادم (محذوفة) أو مغلقة ولا يمكن استعادتها:
@@ -1752,6 +1757,52 @@ export default function RecordFlow({
           onMarks={takeMushafMarks}
           syncKey={`${active.id}:${errors}:${alerts}:${isPaused ? 1 : 0}:${pausedMs}`}
         />
+      )}
+
+      {/* طبقة واضحة أثناء الحفظ: المسمع يشوف أن المنصة تشتغل، ما يحس أن الصفحة علقت */}
+      {(savingEnd || finishing) && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 95,
+            display: 'grid',
+            placeItems: 'center',
+            padding: 20,
+            background: 'rgba(1,56,86,.58)',
+            backdropFilter: 'blur(3px)',
+            WebkitBackdropFilter: 'blur(3px)'
+          }}
+        >
+          <div
+            style={{
+              background: 'var(--card)',
+              borderRadius: 20,
+              padding: '22px 26px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 10,
+              boxShadow: '0 30px 60px -18px rgba(0,0,0,.45)'
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: '50%',
+                border: '3px solid var(--line)',
+                borderTopColor: 'var(--brand)',
+                animation: 'rx-spin 0.8s linear infinite'
+              }}
+            />
+            <style dangerouslySetInnerHTML={{ __html: `@keyframes rx-spin { to { transform: rotate(360deg); } }` }} />
+            <b style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink)' }}>جاري حفظ الجلسة…</b>
+          </div>
+        </div>
       )}
 
       {active && selected && rxTrial && (
