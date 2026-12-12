@@ -119,7 +119,7 @@ function SupName({ id, committeeId, name }: { id: number; committeeId: number; n
 export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor, admin = false }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; committeeId: number; name: string }; admin?: boolean } = {}) {
   const cacheKey = admin ? 'admin' : String(committeeId ?? 'own');
   const [comF, setComF] = useState('');
-  const [cirF, setCirF] = useState('');
+  const [cirF, setCirF] = useState(() => (admin && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('circle') || '' : ''));
   const [waTpl, setWaTpl] = useState(DEFAULT_WA_TEMPLATE);
   const cached = reportCache.get(cacheKey) ?? null;
   const [students, setStudents] = useState<Combined[]>(cached ?? []);
@@ -227,6 +227,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
     });
   }, [students, q, sortKey, sortDir, fil, comF, cirF]);
 
+  // نفس الطلاب بعد فلتر اللجنة والحلقة: الملخص والعدّادات تمشي معها
+  const scoped = useMemo(() => students.filter((x) => (!comF || (x.committeeName || '') === comF) && (!cirF || (x.circleName || '') === cirF)), [students, comF, cirF]);
   const comOpts = useMemo(() => Array.from(new Set(students.map((x) => x.committeeName || '').filter(Boolean))).sort((a, b) => (committeeNumber(a) ?? 99) - (committeeNumber(b) ?? 99) || a.localeCompare(b, 'ar')), [students]);
   const cirOpts = useMemo(() => Array.from(new Set(students.filter((x) => !comF || x.committeeName === comF).map((x) => x.circleName || '').filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ar')), [students, comF]);
 
@@ -391,14 +393,14 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       )}
 
       {!loading && students.length > 0 && (() => {
-        const tgt = students.reduce((a, x) => a + x.target, 0);
-        const mem = students.reduce((a, x) => a + x.recorded, 0);
-        const scored = students.filter((x) => x.scoredCount > 0);
+        const tgt = scoped.reduce((a, x) => a + x.target, 0);
+        const mem = scoped.reduce((a, x) => a + x.recorded, 0);
+        const scored = scoped.filter((x) => x.scoredCount > 0);
         const avg = scored.length ? Math.round(scored.reduce((a, x) => a + x.avgScore, 0) / scored.length) : 0;
         const pct = tgt ? Math.round((mem / tgt) * 100) : 0;
         return (
           <section className="sr-info">
-            <div className="t"><span>{admin ? 'كل الطلاب' : title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>متوسط الدرجات {avg}%</small></div>
+            <div className="t"><span>{admin ? (cirF ? `حلقة ${cirF}` : comF || 'كل الطلاب') : title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>متوسط الدرجات {avg}%</small></div>
             <div className="ks">
               <div><b>{tgt}</b><small>الهدف</small></div>
               <div><b style={{ color: '#8EE3B5' }}>{mem}</b><small>المرصود</small></div>
@@ -430,7 +432,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       )}
 
       <div className="sr-flt">
-        {([['all', 'الكل', students.length], ['done', 'أتمّوا', students.filter((x) => x.target > 0 && x.recorded >= x.target).length], ['left', 'لم يُتمّوا', students.filter((x) => x.recorded > 0 && x.recorded < x.target).length], ['none', 'لم يبدؤوا', students.filter((x) => x.recorded === 0).length]] as const).map(([v, l, n]) => (
+        {([['all', 'الكل', scoped.length], ['done', 'أتمّوا', scoped.filter((x) => x.target > 0 && x.recorded >= x.target).length], ['left', 'لم يُتمّوا', scoped.filter((x) => x.recorded > 0 && x.recorded < x.target).length], ['none', 'لم يبدؤوا', scoped.filter((x) => x.recorded === 0).length]] as const).map(([v, l, n]) => (
           <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>{l}<b>{n}</b></button>
         ))}
       </div>
