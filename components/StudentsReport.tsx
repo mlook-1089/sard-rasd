@@ -4,15 +4,18 @@ import PageLoading from '@/components/PageLoading';
 import { useRouter } from 'next/navigation';
 import { withViewTransition } from '@/lib/viewTransition';
 import { useBackClose } from '@/lib/useBackClose';
+import { committeeNumber } from '@/lib/committeeLabel';
 
 type Student = {
   id: number; name: string; level: string | null; status: string;
   circleId: number | null; committeeId: number | null;
   circleName: string | null; committeeName: string | null;
+  parentPhone?: string | null;
 };
 type ReportRow = {
   id: number; target: number; memorized: number; recorded: number; completionNum: number;
   avgScore: number; scoredCount: number;
+  errors: number; alerts: number;
 };
 type SessRow = {
   id: number; startedAt: string; durationSeconds: number | null;
@@ -30,6 +33,8 @@ type Combined = Student & {
   completionNum: number;
   avgScore: number;
   scoredCount: number;
+  errors: number;
+  alerts: number;
 };
 
 function fmtDate(d: string | null) {
@@ -45,6 +50,38 @@ function pctColor(p: number): string {
   if (!p) return 'var(--ink3)';
   return TONES[Math.min(10, Math.max(1, Math.ceil(p / 10))) - 1];
 }
+
+// واتساب لولي الأمر (المدير): نفس القالب المحفوظ في الإعدادات
+const DEFAULT_WA_TEMPLATE =
+  'السلام عليكم ورحمة الله\nتقرير الطالب {name}\nالمنجز: {memorized} / {hizbs}\nالأخطاء: {errors} | التنبيهات: {alerts}\nنسبة الإنجاز: {completion}%';
+function waUrl(phone: string | null | undefined, text: string): string {
+  const encoded = encodeURIComponent(text);
+  let d = String(phone || '').replace(/\D+/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('05') && d.length === 10) d = '966' + d.slice(1);
+  else if (d.startsWith('5') && d.length === 9) d = '966' + d;
+  else if (d.startsWith('0') && d.length >= 9) d = '966' + d.slice(1);
+  return d.length >= 8 ? `https://wa.me/${d}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+function waText(tpl: string, s: Combined): string {
+  const pct = s.target > 0 ? Math.min(100, Math.round((s.recorded / s.target) * 100)) : 0;
+  return (tpl || DEFAULT_WA_TEMPLATE)
+    .replace(/\{name\}/g, s.name)
+    .replace(/\{memorized\}/g, String(s.recorded))
+    .replace(/\{hizbs\}/g, String(s.target))
+    .replace(/\{errors\}/g, String(s.errors))
+    .replace(/\{alerts\}/g, String(s.alerts))
+    .replace(/\{completion\}%/g, `${pct}%`)
+    .replace(/\{completion\}/g, String(pct));
+}
+// [رقم اللجنة] الحلقة — للمدير اللي يشوف كل اللجان
+function circleSub(s: Student, admin: boolean): string {
+  const c = s.circleName || '';
+  if (!admin || !s.committeeName) return c;
+  const n = committeeNumber(s.committeeName);
+  return `[${n ?? s.committeeName}] ${c}`.trim();
+}
+const CHEV = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>;
 
 // آخر بيانات محمّلة: إذا رجعت للصفحة تظهر فورًا وتتحدث بالخلفية
 const reportCache = new Map<string, Combined[]>();
@@ -79,8 +116,11 @@ function SupName({ id, committeeId, name }: { id: number; committeeId: number; n
   );
 }
 
-export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; committeeId: number; name: string } } = {}) {
-  const cacheKey = String(committeeId ?? 'own');
+export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor, admin = false }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; committeeId: number; name: string }; admin?: boolean } = {}) {
+  const cacheKey = admin ? 'admin' : String(committeeId ?? 'own');
+  const [comF, setComF] = useState('');
+  const [cirF, setCirF] = useState('');
+  const [waTpl, setWaTpl] = useState(DEFAULT_WA_TEMPLATE);
   const cached = reportCache.get(cacheKey) ?? null;
   const [students, setStudents] = useState<Combined[]>(cached ?? []);
   const [q, setQ] = useState('');
@@ -122,7 +162,9 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             recorded: Number(r.recorded || 0),
             completionNum: Number(r.completionNum || 0),
             avgScore: Number(r.avgScore || 0),
-            scoredCount: Number(r.scoredCount || 0)
+            scoredCount: Number(r.scoredCount || 0),
+            errors: Number(r.errors || 0),
+            alerts: Number(r.alerts || 0)
           });
         }
         const combined: Combined[] = activeStudents.map((s) => {
@@ -134,9 +176,12 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             recorded: rep?.recorded ?? 0,
             completionNum: rep?.completionNum ?? 0,
             avgScore: rep?.avgScore ?? 0,
-            scoredCount: rep?.scoredCount ?? 0
+            scoredCount: rep?.scoredCount ?? 0,
+            errors: rep?.errors ?? 0,
+            alerts: rep?.alerts ?? 0
           };
         });
+        if (repData?.whatsappTemplate) setWaTpl(repData.whatsappTemplate);
         reportCache.set(cacheKey, combined);
         setStudents(combined);
       })
@@ -159,6 +204,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       if (fil === 'done' && !(s.target > 0 && s.recorded >= s.target)) return false;
       if (fil === 'left' && !(s.recorded > 0 && s.recorded < s.target)) return false;
       if (fil === 'none' && s.recorded > 0) return false;
+      if (comF && (s.committeeName || '') !== comF) return false;
+      if (cirF && (s.circleName || '') !== cirF) return false;
       if (!query) return true;
       return (
         (s.name || '').toLowerCase().includes(query) ||
@@ -178,9 +225,12 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [students, q, sortKey, sortDir, fil]);
+  }, [students, q, sortKey, sortDir, fil, comF, cirF]);
 
-  if (sel) return <StudentDetail student={sel} onBack={closeDetail} />;
+  const comOpts = useMemo(() => Array.from(new Set(students.map((x) => x.committeeName || '').filter(Boolean))).sort((a, b) => (committeeNumber(a) ?? 99) - (committeeNumber(b) ?? 99) || a.localeCompare(b, 'ar')), [students]);
+  const cirOpts = useMemo(() => Array.from(new Set(students.filter((x) => !comF || x.committeeName === comF).map((x) => x.circleName || '').filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ar')), [students, comF]);
+
+  if (sel) return <StudentDetail student={sel} onBack={closeDetail} admin={admin} waHref={admin ? waUrl(sel.parentPhone, waText(waTpl, sel)) : undefined} />;
   if (loading && students.length === 0) return <PageLoading />;
 
   return (
@@ -191,9 +241,11 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
           border: 1px solid var(--line);
           border-radius: 18px;
           overflow: hidden;
+          overflow: clip;
           box-shadow: var(--shadow);
         }
         .st-rpt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        @media (max-width: 640px) { .st-rpt-scroll { overflow: visible; } }
         .st-rpt-scroll::-webkit-scrollbar { height: 4px; }
         .st-rpt-scroll::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 4px; }
         .st-rpt-head {
@@ -217,10 +269,21 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         .st-rpt-table { width: 100%; border-collapse: collapse; font-size: 14px; }
         .st-rpt-table th, .st-rpt-table td { padding: 9px 12px; text-align: start; border-bottom: 1px solid var(--line); white-space: nowrap; }
         .st-rpt-table th {
-          font-size: 11.5px; letter-spacing: .6px; font-weight: 700; color: var(--ink3);
-          background: var(--card2); position: sticky; top: 0; cursor: pointer; user-select: none;
+          font-size: 11.5px; letter-spacing: .6px; font-weight: 700; color: rgba(255,255,255,.82);
+          background: var(--brand); position: sticky; top: 0; z-index: 2; cursor: pointer; user-select: none;
         }
-        .st-rpt-table th:hover { color: var(--brand); }
+        .st-rpt-table th:hover { color: #fff; }
+        .st-tr { cursor: pointer; }
+        .st-rpt-table .ch { width: 1%; padding-inline: 2px 10px; cursor: default; }
+        .st-rpt-table td.ch { color: var(--ink3); opacity: .55; }
+        .st-rpt-table td.ch svg { display: block; }
+        .sr-dds { display: flex; gap: 8px; margin-bottom: 10px; }
+        .sr-dd { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 11px; height: 42px; }
+        .sr-dd .k { color: var(--ink3); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+        .sr-dd select { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 800; color: var(--ink); padding: 0; outline: none; cursor: pointer; text-overflow: ellipsis; }
+        .sr-dd svg { color: var(--ink3); flex-shrink: 0; pointer-events: none; }
+        .sr-xl { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; border-radius: 12px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--ok) 30%, var(--line)); color: var(--ok); font-weight: 800; font-size: 13px; text-decoration: none; white-space: nowrap; }
+        .sr-xl:hover { background: color-mix(in srgb, var(--ok) 7%, var(--card)); }
         .st-rpt-table .n { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
         /* إزاحة الأعمدة لليمين بطلب عمر (العنوان والقيم معًا) */
         .st-rpt-table .c-t { padding-inline: 8px 16px; }
@@ -235,7 +298,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         .st-rpt-link:hover { color: var(--brand); }
         .st-pct { font-weight: 800; font-size: 15.5px; font-variant-numeric: tabular-nums; }
         .st-sort { display: inline-block; margin-inline-start: 4px; font-size: 9px; opacity: .35; }
-        .st-sort.on { opacity: 1; color: var(--gold); }
+        .st-sort.on { opacity: 1; color: var(--gold-bright, #f5d27a); }
         .st-circle-sub { font-size: 11.5px; color: var(--ink3); display: none; margin-top: 2px; }
 
         /* === Mobile (≤ 640px): switch to per-student cards === */
@@ -333,10 +396,10 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         const pct = tgt ? Math.round((mem / tgt) * 100) : 0;
         return (
           <section className="sr-info">
-            <div className="t"><span>{title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>متوسط الدرجات {avg}%</small></div>
+            <div className="t"><span>{admin ? 'كل الطلاب' : title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>متوسط الدرجات {avg}%</small></div>
             <div className="ks">
-              <div><b>{tgt}</b><small>الكل</small></div>
-              <div><b style={{ color: '#8EE3B5' }}>{mem}</b><small>سُمّعت</small></div>
+              <div><b>{tgt}</b><small>الهدف</small></div>
+              <div><b style={{ color: '#8EE3B5' }}>{mem}</b><small>المقروء</small></div>
               <div><b style={{ color: '#FFB4B4' }}>{Math.max(0, tgt - mem)}</b><small>المتبقي</small></div>
               <div><b>{pct}%</b><small>الإنجاز</small></div>
             </div>
@@ -345,15 +408,40 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         );
       })()}
 
+      {admin && (
+        <div className="sr-dds">
+          <label className="sr-dd"><span className="k">اللجنة</span>
+            <select value={comF} onChange={(e) => { setComF(e.target.value); setCirF(''); }}>
+              <option value="">الكل</option>
+              {comOpts.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </label>
+          <label className="sr-dd"><span className="k">الحلقة</span>
+            <select value={cirF} onChange={(e) => setCirF(e.target.value)}>
+              <option value="">الكل</option>
+              {cirOpts.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </label>
+        </div>
+      )}
+
       <div className="sr-flt">
         {([['all', 'الكل', students.length], ['done', 'أتمّوا', students.filter((x) => x.target > 0 && x.recorded >= x.target).length], ['left', 'لم يُتمّوا', students.filter((x) => x.recorded > 0 && x.recorded < x.target).length], ['none', 'لم يبدؤوا', students.filter((x) => x.recorded === 0).length]] as const).map(([v, l, n]) => (
           <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>{l}<b>{n}</b></button>
         ))}
       </div>
 
-      <div className="u-search" style={{ marginBottom: 12 }}>
-        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الطالب أو الحلقة..." />
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <div className="u-search" style={{ flex: 1, minWidth: 0 }}>
+          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الطالب أو الحلقة..." />
+        </div>
+        <a className="sr-xl" href={committeeId != null ? `/api/reports/students?committeeId=${committeeId}` : '/api/reports/students'} download>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" /><path d="M6 8h12M6 12h12M6 16h12M11 6v12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" /></svg>
+          إكسل
+        </a>
       </div>
 
       {loading ? (
@@ -364,10 +452,6 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         <div className="u-empty">لا توجد نتائج مطابقة للبحث</div>
       ) : (
         <div className="st-rpt-card">
-          <div className="st-rpt-head">
-            <div className="st-rpt-title">تقرير الطلاب التفصيلي</div>
-            <div className="st-rpt-count">{filtered.length}</div>
-          </div>
           <div className="st-rpt-scroll st-desktop-view">
           <table className="st-rpt-table">
             <thead>
@@ -376,20 +460,21 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
                 <th className="nm" onClick={() => toggleSort('name')}>الطالب{sortGlyph('name')}</th>
                 <th className="cc" onClick={() => toggleSort('circleName')}>الحلقة{sortGlyph('circleName')}</th>
                 <th className="n c-t" onClick={() => toggleSort('target')}>الأحزاب{sortGlyph('target')}</th>
-                <th className="n c-m" onClick={() => toggleSort('recorded')}>المرصود{sortGlyph('recorded')}</th>
+                <th className="n c-m" onClick={() => toggleSort('recorded')}>المقروء{sortGlyph('recorded')}</th>
                 <th className="n c-l" onClick={() => toggleSort('left')}>المتبقي{sortGlyph('left')}</th>
                 <th className="n" onClick={() => toggleSort('avgScore')}>النسبة{sortGlyph('avgScore')}</th>
+                <th className="ch" aria-hidden="true" />
               </tr>
             </thead>
             <tbody>
               {filtered.map((s, i) => (
-                <tr key={s.id}>
+                <tr key={s.id} className="st-tr" onClick={() => openDetail(s)}>
                   <td className="rk">{i + 1}</td>
                   <td className="nm">
-                    <button type="button" onClick={() => openDetail(s)} className="st-rpt-link">{s.name}</button>
-                    {s.circleName && <div className="st-circle-sub">{s.circleName}</div>}
+                    <button type="button" onClick={(e) => { e.stopPropagation(); openDetail(s); }} className="st-rpt-link">{s.name}</button>
+                    {circleSub(s, admin) && <div className="st-circle-sub">{circleSub(s, admin)}</div>}
                   </td>
-                  <td className="cc"><span>{s.circleName || '—'}</span></td>
+                  <td className="cc"><span>{circleSub(s, admin) || '—'}</span></td>
                   <td className="n c-t" style={{ color: 'var(--ink2)' }}>{s.target}</td>
                   <td className="n c-m">{s.recorded}</td>
                   {(() => { const left = Math.max(0, s.target - s.recorded); return (
@@ -400,6 +485,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
                       {s.scoredCount > 0 ? `${s.avgScore}%` : '—'}
                     </span>
                   </td>
+                  <td className="ch">{CHEV}</td>
                 </tr>
               ))}
             </tbody>
@@ -428,7 +514,7 @@ type HizbStat = {
   lastAlerts: number;
 };
 
-function StudentDetail({ student, onBack }: { student: Combined; onBack: () => void }) {
+function StudentDetail({ student, onBack, admin = false, waHref }: { student: Combined; onBack: () => void; admin?: boolean; waHref?: string }) {
   const [rows, setRows] = useState<SessRow[]>([]);
   const [targetHizbs, setTargetHizbs] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
@@ -576,6 +662,8 @@ function StudentDetail({ student, onBack }: { student: Combined; onBack: () => v
         .sd-c.ok { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .sd-c.ok b { color: #15803d; }
         .sd-c.bad { background: #fdecec; border: 1.5px solid #f5c2c7; } .sd-c.bad b { color: #b91c1c; }
         .sd-c.extra { border-style: dashed; border-color: color-mix(in srgb, var(--brand) 45%, transparent); }
+        .sd-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+        .sd-acts .u-btn { justify-content: center; text-decoration: none; }
         .sd-lg { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; font-size: 11px; font-weight: 700; color: var(--ink3); }
         .sd-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; }
       ` }} />
@@ -584,6 +672,13 @@ function StudentDetail({ student, onBack }: { student: Combined; onBack: () => v
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
         رجوع للتقرير
       </button>
+
+      {admin && (
+        <div className="sd-acts">
+          <a className="u-btn u-btn-ok sm" href={waHref} target="_blank" rel="noopener noreferrer">واتساب لولي الأمر</a>
+          <a className="u-btn u-btn-s sm" href={`/admin/students?edit=${student.id}`}>تعديل الطالب وأحزابه</a>
+        </div>
+      )}
 
       {(() => {
         const assigned = hizbStats.filter((h) => h.isAssigned);

@@ -128,6 +128,13 @@ export default function StudentsPage() {
       setCommittees(r3.rows || []);
       const tpl = r4?.settings?.whatsappTemplate || r4?.whatsappTemplate;
       if (tpl) setWhatsappTemplate(tpl);
+      // جاي من تقرير الطلاب بزر «تعديل الطالب»: نفتح نافذة تعديله على طول
+      const editId = Number(new URLSearchParams(window.location.search).get('edit'));
+      if (editId) {
+        const target = nextRows.find((row) => row.id === editId);
+        if (target) setEditing(target);
+        window.history.replaceState(null, '', window.location.pathname);
+      }
     } finally {
       setLoading(false);
     }

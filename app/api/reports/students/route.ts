@@ -17,6 +17,8 @@ export async function GET(req: NextRequest) {
   const g = await requireRole(['admin', 'supervisor']);
   if (!g.ok) return g.res;
 
+  // المدير يقدر يصدّر لجنة وحدة (من زر تقرير اللجنة)
+  const onlyCommittee = Number(req.nextUrl.searchParams.get('committeeId')) || 0;
   const [rows, progress, setRows] = await Promise.all([
     db.select({
       id: students.id,
@@ -31,7 +33,9 @@ export async function GET(req: NextRequest) {
       .leftJoin(circles, eq(students.circleId, circles.id))
       .leftJoin(committees, eq(students.committeeId, committees.id))
       // المشرف يشوف طلاب لجنته فقط (فيها أرقام الهوية وجوالات أولياء الأمور)
-      .where(g.session.role === 'supervisor' ? eq(students.committeeId, g.session.committeeId ?? -1) : undefined)
+      .where(g.session.role === 'supervisor'
+        ? eq(students.committeeId, g.session.committeeId ?? -1)
+        : onlyCommittee ? eq(students.committeeId, onlyCommittee) : undefined)
       .orderBy(students.name),
     // كل أرقام الإنجاز من lib/progress (نفس تعريف الرئيسية ولوحة الشرف)
     loadProgress(),
