@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { settings } from '@/lib/schema';
-import { eq } from 'drizzle-orm';
+import { sessions, settings } from '@/lib/schema';
+import { and, eq, isNotNull, ne } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
 import { hash, passwordCollides } from '@/lib/auth';
 import { normalizeLevelGroups } from '@/lib/levelGroups';
@@ -75,5 +75,18 @@ export async function PATCH(req: Request) {
   }
   patch.updatedAt = new Date();
   await db.update(settings).set(patch).where(eq(settings.id, 1));
+
+  // لما تتغير قيمة failScore نُحدّث كل الجلسات الراسبة سابقاً حتى تتوحّد مع القيمة الجديدة.
+  if ('failScore' in patch) {
+    await db.update(sessions)
+      .set({ score: patch.failScore })
+      .where(and(
+        eq(sessions.passed, false),
+        eq(sessions.cancelled, false),
+        isNotNull(sessions.endedAt),
+        ne(sessions.score, patch.failScore)
+      ));
+  }
+
   return NextResponse.json({ ok: true });
 }
