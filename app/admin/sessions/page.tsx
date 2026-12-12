@@ -1,5 +1,9 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { committeeNumber } from '@/lib/committeeLabel';
+
+const comTag = (name: string | null | undefined) => { if (!name) return ''; const n = committeeNumber(name); return n != null ? `[${n}]` : name; };
+const DD_CHEV = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
 
 function fmtDate(iso: string) {
   try { return new Date(iso).toLocaleString('ar'); } catch { return iso; }
@@ -72,7 +76,8 @@ export default function SessionsLogPage() {
   const [phoneMap, setPhoneMap] = useState<Record<number, string>>({});
   const [q, setQ] = useState('');
   const [committeeFilter, setCommitteeFilter] = useState('');
-  const [onlyFailed, setOnlyFailed] = useState(false);
+  const [res, setRes] = useState<'all' | 'ok' | 'bad'>('all');
+  const [reciterFilter, setReciterFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any | null>(null);
   const [confirmDeleting, setConfirmDeleting] = useState<any | null>(null);
@@ -102,15 +107,22 @@ export default function SessionsLogPage() {
   const committeesList = useMemo(() => {
     const s = new Set<string>();
     for (const r of rows) if (r.committeeName && String(r.committeeName).trim()) s.add(String(r.committeeName).trim());
-    return Array.from(s).sort((a, b) => a.localeCompare(b, 'ar'));
+    return Array.from(s).sort((a, b) => (committeeNumber(a) ?? 99) - (committeeNumber(b) ?? 99) || a.localeCompare(b, 'ar'));
   }, [rows]);
+  const recitersList = useMemo(() => Array.from(new Set(rows.filter((r) => !committeeFilter || r.committeeName === committeeFilter).map((r) => String(r.reciterName || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ar')), [rows, committeeFilter]);
+  // بعد فلتر اللجنة والمسمّع: منها الملخص والعدّادات
+  const scoped = useMemo(() => rows.filter((r) => !r.cancelled && (!committeeFilter || (r.committeeName || '') === committeeFilter) && (!reciterFilter || String(r.reciterName || '').trim() === reciterFilter)), [rows, committeeFilter, reciterFilter]);
+  const okN = scoped.filter((r) => r.passed === true).length;
+  const badN = scoped.filter((r) => r.passed === false).length;
+  const scoredRows = scoped.filter((r) => r.score != null);
+  const avgScore = scoredRows.length ? Math.round(scoredRows.reduce((a, r) => a + Number(r.score), 0) / scoredRows.length) : 0;
+  const todayN = scoped.filter((r) => dayKey(new Date(r.startedAt)) === dayKey(new Date())).length;
 
   const groups = useMemo(() => {
     const query = q.trim();
-    const list = rows
+    const list = scoped
       .filter((r) => !query || [r.studentName, r.reciterName, r.committeeName, String(r.hizbNumber ?? '')].some((x) => String(x || '').includes(query)))
-      .filter((r) => !committeeFilter || (r.committeeName || '') === committeeFilter)
-      .filter((r) => !onlyFailed || (r.passed === false && !r.cancelled))
+      .filter((r) => res === 'all' || (res === 'ok' ? r.passed === true : r.passed === false))
       .sort((a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime() || (b.id ?? 0) - (a.id ?? 0));
     const out: { key: string; label: string; items: any[] }[] = [];
     for (const r of list) {
@@ -121,9 +133,8 @@ export default function SessionsLogPage() {
       g.items.push(r);
     }
     return out;
-  }, [rows, q, committeeFilter, onlyFailed]);
+  }, [scoped, q, res]);
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
-  const failedCount = rows.filter((r) => r.passed === false && !r.cancelled && (!committeeFilter || r.committeeName === committeeFilter)).length;
   const waFor = (r: any) => {
     const phone = r.parentPhone || phoneMap[Number(r.studentId)] || '';
     return phone ? buildWhatsAppUrl(phone, buildSessionWhatsAppMessage(r)) : null;
@@ -135,10 +146,6 @@ export default function SessionsLogPage() {
         .sl-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
         .sl-head h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 800; color: var(--ink); }
         .sl-xl { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ok); font-size: 13px; font-weight: 800; text-decoration: none; }
-        .sl-tools { display: flex; gap: 8px; margin-bottom: 8px; }
-        .sl-tools .u-search { flex: 1 1 0; min-width: 0; margin: 0; }
-        .sl-tools2 { display: flex; gap: 8px; margin-bottom: 4px; }
-        .sl-tools2 select { flex: 1; min-width: 0; height: 38px; }
         .sl-seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; flex-shrink: 0; }
         .sl-seg button { border: 0; background: none; font-family: inherit; font-size: 12.5px; font-weight: 800; color: var(--ink3); padding: 0 10px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
         .sl-seg button.on { background: var(--brand); color: #fff; }
@@ -149,41 +156,75 @@ export default function SessionsLogPage() {
         .sl-row:first-child { border-top: 0; }
         .sl-row:active { background: color-mix(in srgb, var(--brand) 6%, var(--card)); }
         .sl-sc { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
-        .sl-sc.ok { background: color-mix(in srgb, var(--ok) 13%, var(--card)); color: var(--ok); }
-        .sl-sc.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); color: var(--bad); }
-        .sl-sc.na { background: var(--card2, #F1F5F9); color: var(--ink3); font-size: 11px; }
+        .sl-sc.ok { background: #167A45; color: #fff; }
+        .sl-sc.bad { background: #A8261C; color: #fff; }
+        .sl-sc.na { background: #5B6676; color: #fff; font-size: 11px; }
         .sl-tx { flex: 1; min-width: 0; }
         .sl-tx b { display: block; font-size: 14px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sl-tx span { display: block; margin-top: 1px; font-size: 11.5px; color: var(--ink3); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sl-tx .e { color: var(--bad); font-style: normal; } .sl-tx .a { color: var(--warn); font-style: normal; }
+        .sr-info { padding: 12px 14px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #1E293B, #3B4A63); margin-bottom: 12px; }
+        .sl-tx .rc { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--ink2); font-weight: 700; }
+        .sl-tx .rc svg { flex-shrink: 0; color: var(--gold); }
+        .sr-info .t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+        .sr-info .t span { font-size: 13px; font-weight: 800; }
+        .sr-info .t small { font-size: 11.5px; font-weight: 600; opacity: .72; }
+        .sr-info .ks { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .sr-info .ks > * { text-align: center; padding: 3px 4px 5px; }
+        .sr-info .ks > button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 10px; }
+        .sr-info .ks > button.on { background: rgba(255,255,255,.14); }
+        .sr-info .ks > * + * { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .sr-info .ks b { display: block; font-size: 22px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .sr-info .ks small { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .sr-dds { display: flex; gap: 8px; margin-bottom: 10px; }
+        .sr-dd { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 11px; height: 42px; }
+        .sr-dd .k { color: var(--ink3); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+        .sr-dd select { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 800; color: var(--ink); padding: 0; outline: none; cursor: pointer; text-overflow: ellipsis; }
+        .sr-dd svg { color: var(--ink3); flex-shrink: 0; pointer-events: none; }
+        .sr-xl { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; border-radius: 12px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--ok) 30%, var(--line)); color: var(--ok); font-weight: 800; font-size: 13px; text-decoration: none; white-space: nowrap; }
+        .sl-ch { flex-shrink: 0; color: var(--ink3); opacity: .55; display: grid; }
         .sl-tm { flex-shrink: 0; display: grid; justify-items: end; gap: 1px; font-size: 11px; color: var(--ink3); font-weight: 700; }
       ` }} />
 
-      <div className="sl-head">
-        <h1>سجل الرصد الشامل</h1>
-        <a href="/api/reports/sessions" className="sl-xl">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4"/></svg>
-          إكسل
-        </a>
-      </div>
-
       {err && <div role="alert" className="u-note bad" style={{ position: 'sticky', top: 8, zIndex: 20, boxShadow: 'var(--shadow-lg)' }}>⚠ {err}</div>}
 
-      <div className="sl-tools">
-        <div className="u-search">
+      {!loading && (
+        <section className="sr-info">
+          <div className="t"><span>{reciterFilter ? `المسمّع ${reciterFilter}` : committeeFilter || 'كل التسميعات'}</span><small>متوسط الدرجات {avgScore}%</small></div>
+          <div className="ks">
+            {/* الأرقام نفسها فلتر: اضغط مجتاز أو راسب */}
+            <button type="button" className={res === 'all' ? 'on' : ''} onClick={() => setRes('all')}><b>{scoped.length}</b><small>الكل</small></button>
+            <button type="button" className={res === 'ok' ? 'on' : ''} onClick={() => setRes(res === 'ok' ? 'all' : 'ok')}><b style={{ color: '#4CD98A' }}>{okN}</b><small>مجتاز</small></button>
+            <button type="button" className={res === 'bad' ? 'on' : ''} onClick={() => setRes(res === 'bad' ? 'all' : 'bad')}><b style={{ color: '#FF7A7A' }}>{badN}</b><small>راسب</small></button>
+            <div><b>{todayN}</b><small>اليوم</small></div>
+          </div>
+        </section>
+      )}
+
+      <div className="sr-dds">
+        <label className="sr-dd"><span className="k">اللجنة</span>
+          <select value={committeeFilter} onChange={(e) => { setCommitteeFilter(e.target.value); setReciterFilter(''); }}>
+            <option value="">الكل</option>
+            {committeesList.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>{DD_CHEV}
+        </label>
+        <label className="sr-dd"><span className="k">المسمّع</span>
+          <select value={reciterFilter} onChange={(e) => setReciterFilter(e.target.value)}>
+            <option value="">الكل</option>
+            {recitersList.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>{DD_CHEV}
+        </label>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+        <div className="u-search" style={{ flex: 1, minWidth: 0, margin: 0 }}>
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="طالب، مسمّع، أو رقم حزب" />
         </div>
-      </div>
-      <div className="sl-tools2">
-        <select className="u-select" value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)} aria-label="فلتر اللجنة">
-          <option value="">كل اللجان</option>
-          {committeesList.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <div className="sl-seg" role="group" aria-label="تصفية النتائج">
-          <button type="button" className={!onlyFailed ? 'on' : ''} onClick={() => setOnlyFailed(false)}>الكل</button>
-          <button type="button" className={onlyFailed ? 'on' : ''} onClick={() => setOnlyFailed(true)}>راسب {failedCount > 0 ? failedCount : ''}</button>
-        </div>
+        <a className="sr-xl" href="/api/reports/sessions" download>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" /><path d="M6 8h12M6 12h12M6 16h12M11 6v12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" /></svg>
+          إكسل
+        </a>
       </div>
 
       {loading ? (
@@ -207,14 +248,15 @@ export default function SessionsLogPage() {
                         حزب {r.hizbNumber}
                         {Number(r.errors) > 0 && <> · <i className="e">{r.errors} خطأ</i></>}
                         {Number(r.alerts) > 0 && <> · <i className="a">{r.alerts} تنبيه</i></>}
-                        {r.committeeName ? ` · ${r.committeeName}` : ''}
-                        {r.reciterName ? ` · ${r.reciterName}` : ''}
+                        {r.committeeName ? ` · ${comTag(r.committeeName)}` : ''}
                       </span>
+                      <span className="rc"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0014 0M12 18v3" /></svg>{r.reciterName ? r.reciterName : 'بدون اسم'}</span>
                     </span>
                     <span className="sl-tm">
                       <span>{timeOf(d)}</span>
                       {r.durationSeconds ? <span>{fmtDur(r.durationSeconds)}</span> : null}
                     </span>
+                    <span className="sl-ch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></span>
                   </button>
                 );
               })}

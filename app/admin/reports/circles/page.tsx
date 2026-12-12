@@ -96,7 +96,7 @@ export default function CirclesReportPage() {
   return (
     <div className="u-page pg-enter">
       <style dangerouslySetInnerHTML={{ __html: `
-        .sr-info { padding: 12px 14px; border-radius: 14px; color: #fff; background: var(--brand); margin-bottom: 12px; }
+        .sr-info { padding: 12px 14px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #0C4A4D, #146B6C); margin-bottom: 12px; }
         .sr-info .t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
         .sr-info .t span { font-size: 13px; font-weight: 800; }
         .sr-info .t small { font-size: 11.5px; font-weight: 600; opacity: .72; }
