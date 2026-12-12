@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { redirect } from 'next/navigation';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { loadProgress, emptyProgress, completionPct, scorePct } from '@/lib/progress';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { students, studentHizbs, sessionMarks, sessions, committees, settings } from '@/lib/schema';
@@ -81,36 +82,28 @@ export default async function StudentPage() {
       .map((row) => row.hizbNumber)
       .filter((hizbNumber) => !passedHizbs.has(hizbNumber))
   );
-  const memorized = assignedHizbs.filter((hizb) => passedHizbs.has(hizb.hizbNumber)).length;
-  const completion = target > 0 ? Math.round((memorized / target) * 100) : 0;
+  // الإنجاز والدرجة والترتيب من lib/progress — نفس أرقام التقارير ولوحة الشرف:
+  // المنجز = الأحزاب المقروءة (مجتاز أو راسب)، والدرجة = أفضل درجة لكل حزب ÷ الهدف.
+  const [allStudents, progress] = await Promise.all([
+    db.select({ id: students.id, level: students.level }).from(students),
+    loadProgress()
+  ]);
+  const mine = progress.get(studentId) ?? emptyProgress(target);
+  const memorized = mine.recited;
+  const completion = completionPct(mine);
 
-  const allStudents = await db.select({ id: students.id, level: students.level }).from(students);
-  const perStudent = await db
-    .select({ id: sessions.studentId, count: sql<number>`count(DISTINCT ${sessions.hizbNumber})` })
-    .from(sessions)
-    .where(and(eq(sessions.cancelled, false), eq(sessions.passed, true)))
-    .groupBy(sessions.studentId);
-  const completedByStudent = new Map<number, number>();
-  for (const row of perStudent) completedByStudent.set(row.id, Number(row.count));
-
+  // الترتيب بنفس ترتيب لوحة الشرف: نسبة الدرجات ثم عدد المقروء
   const ranked = allStudents
-    .map((row) => ({ id: row.id, level: row.level, completed: completedByStudent.get(row.id) ?? 0 }))
-    .sort((a, b) => b.completed - a.completed);
+    .map((row) => {
+      const p = progress.get(row.id) ?? emptyProgress();
+      return { id: row.id, level: row.level, score: scorePct(p), recited: p.recited };
+    })
+    .sort((a, b) => (b.score - a.score) || (b.recited - a.recited));
   const rankOverall = ranked.findIndex((row) => row.id === studentId) + 1;
   const rankedInLevel = ranked.filter((row) => groupedLevelName(row.level, appSettings?.levelGroups) === studentLevelGroup);
   const rankInLevel = rankedInLevel.findIndex((row) => row.id === studentId) + 1;
 
-  // The overall average uses every assigned hizb. Failed and unread hizbs
-  // contribute zero; only the latest passing score contributes a value.
-  const passedScoreByHizb = new Map<number, number>();
-  for (const row of rawSessions) {
-    if (row.endedAt && row.passed && row.score != null && !passedScoreByHizb.has(row.hizbNumber)) {
-      passedScoreByHizb.set(row.hizbNumber, Number(row.score));
-    }
-  }
-  const averageScore = target > 0
-    ? Math.round(assignedHizbs.reduce((sum, hizb) => sum + (passedScoreByHizb.get(hizb.hizbNumber) ?? 0), 0) / target)
-    : null;
+  const averageScore = target > 0 ? Math.round(scorePct(mine)) : null;
 
   const journeyItems: StudentHizbItem[] = assignedHizbs.map((hizb) => ({
     number: hizb.hizbNumber,

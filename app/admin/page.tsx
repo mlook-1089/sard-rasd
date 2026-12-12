@@ -1,9 +1,10 @@
 import { db } from '@/lib/db';
-import { students, circles, committees, sessions, studentHizbs, attendance, supervisors } from '@/lib/schema';
+import { students, circles, committees, attendance, supervisors } from '@/lib/schema';
 import { committeeShort } from '@/lib/committeeLabel';
 import { sortCommittees } from '@/lib/committeeOrder';
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq } from 'drizzle-orm';
 import { getActiveProgramId } from '@/lib/activeProgram';
+import { loadProgress, sumProgress, type Progress } from '@/lib/progress';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import Link from 'next/link';
 import CommitteeReportButton from '@/components/CommitteeReportButton';
@@ -11,46 +12,28 @@ import Collapse from '@/components/Collapse';
 
 export const dynamic = 'force-dynamic';
 
-async function kpis() {
-  // done = distinct hizbs the student actually passed (for "الإنجاز العام")
-  // recited = distinct hizbs the student recited with any result (pass or fail)
-  //   — "الأحزاب المقروءة" counts recited, not just passed.
-  const [[stCount], [crCount], [coCount], [sessDone], [passedHizbs], [recitedHizbs], [targetSum]] = await Promise.all([
+// كل أرقام الإنجاز من lib/progress (نفس تعريف باقي الصفحات):
+// الإنجاز = الأحزاب المقروءة (مجتاز أو راسب) ÷ الهدف، للبرنامج النشط.
+async function kpis(progress: Map<number, Progress>) {
+  const [[stCount], [crCount], [coCount]] = await Promise.all([
     db.select({ c: count() }).from(students),
     db.select({ c: count() }).from(circles),
-    db.select({ c: count() }).from(committees),
-    db.select({ c: count() }).from(sessions)
-      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE`),
-    db.select({
-      c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
-    }).from(sessions)
-      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} = TRUE`),
-    db.select({
-      c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
-    }).from(sessions)
-      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} IS NOT NULL`),
-    db.select({ c: count() }).from(studentHizbs)
+    db.select({ c: count() }).from(committees)
   ]);
-  const target = targetSum?.c ?? 0;
-  const done = passedHizbs?.c ?? 0;
-  const recited = recitedHizbs?.c ?? 0;
-  const completion = target > 0 ? Math.round((Number(done) / Number(target)) * 100) : 0;
+  const t = sumProgress(progress.values());
   return {
     students: stCount?.c ?? 0, circles: crCount?.c ?? 0, committees: coCount?.c ?? 0,
-    sessions: sessDone?.c ?? 0, done, recited, target, completion
+    attempts: t.attempts, recited: t.recited, passed: t.passed, failed: t.failed, target: t.target,
+    completion: Math.min(100, pctOf(t.recited, t.target))
   };
 }
 
-// إحصائيات كل لجنة: الحاضرون، من أتمّ (مجتاز الكل)، والأحزاب المرصودة ونسبتها.
-// المرصود = كل حزب قُرئ وحُسبت له نتيجة (مجتاز أو راسب)، مطابقًا لتقرير الطلاب.
-async function committeeStats() {
+// إحصائيات كل لجنة: الحاضرون، من أتمّ (قرأ كل أحزابه)، والأحزاب المقروءة ونسبتها.
+async function committeeStats(progress: Map<number, Progress>) {
   const programId = await getActiveProgramId();
-  const [coms, sts, hz, recorded, present, sups] = await Promise.all([
+  const [coms, sts, present, sups] = await Promise.all([
     db.select({ id: committees.id, name: committees.name, supName: committees.supervisorName }).from(committees).orderBy(asc(committees.id)),
     db.select({ id: students.id, cid: students.committeeId }).from(students),
-    db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs),
-    db.select({ sid: sessions.studentId, h: sessions.hizbNumber, passed: sessions.passed }).from(sessions)
-      .where(and(sql`${sessions.passed} IS NOT NULL`, eq(sessions.cancelled, false))),
     programId
       ? db.select({ sid: attendance.studentId }).from(attendance)
           .where(and(eq(attendance.programId, programId), eq(attendance.status, 'present')))
@@ -60,13 +43,6 @@ async function committeeStats() {
   const supOf = new Map<number, string>();
   const supIdOf = new Map<number, number>();
   for (const x of sups) if (x.cid != null && !supOf.has(x.cid)) { supOf.set(x.cid, (x.dn || '').trim()); supIdOf.set(x.cid, x.id); }
-  const need = new Map<number, Set<number>>();
-  for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
-  // Hizbs recited (pass or fail) — «أتمّوا» يشمل الراسب أيضًا.
-  const rec = new Map<number, Set<number>>();
-  for (const r of recorded) {
-    rec.set(r.sid, (rec.get(r.sid) || new Set<number>()).add(r.h));
-  }
   const presentSet = new Set(present.map((r) => r.sid));
   const rows = sortCommittees(coms).map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, recited: 0, assigned: 0 }));
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -75,14 +51,12 @@ async function committeeStats() {
     if (!row) continue;
     row.students++;
     if (presentSet.has(st.id)) row.present++;
-    const set = need.get(st.id);
-    if (set && set.size > 0) {
-      const recSet = rec.get(st.id) || new Set<number>();
-      const recHit = Array.from(set).filter((h) => recSet.has(h)).length;
+    const p = progress.get(st.id);
+    if (p && p.target > 0) {
       row.withHizbs++;
-      row.assigned += set.size;
-      row.recited += recHit;
-      if (recHit >= set.size) row.done++;
+      row.assigned += p.target;
+      row.recited += p.recited;
+      if (p.recited >= p.target) row.done++;
     }
   }
   const out = rows.filter((r) => r.students > 0);
@@ -103,7 +77,8 @@ const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 
 export default async function AdminHome() {
-  const [k, cs] = await Promise.all([kpis(), committeeStats()]);
+  const progress = await loadProgress();
+  const [k, cs] = await Promise.all([kpis(progress), committeeStats(progress)]);
   const today = new Date();
   const dateStr = `${AR_DAYS[today.getDay()]}، ${today.getDate()} ${AR_MONTHS[today.getMonth()]} ${today.getFullYear()}`;
 
@@ -156,8 +131,9 @@ export default async function AdminHome() {
       <section className="ah-hero">
         <small>{dateStr}</small>
         <b>{greeting()} يا مدير المنصة</b>
-        <div className="row"><span>الإنجاز العام · {Number(k.done)} من {Number(k.target)} حزب</span><strong>{k.completion}%</strong></div>
+        <div className="row"><span>الإنجاز العام · {Number(k.recited)} من {Number(k.target)} حزب</span><strong>{k.completion}%</strong></div>
         <div className="pg"><i style={{ width: `${k.completion}%` }} /></div>
+        <small>مجتاز {Number(k.passed)} · راسب {Number(k.failed)}</small>
       </section>
 
       <nav className="ah-q">
@@ -173,7 +149,7 @@ export default async function AdminHome() {
         <div><b>{k.committees}</b><span>اللجان</span></div>
         <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited)}</b><span>الأحزاب المقروءة</span></div>
         <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited) * 20}</b><span>الأوجه المقروءة</span></div>
-        <div><b style={{ color: 'var(--brand-ink)' }}>{Number(k.sessions)}</b><span>جلسات التسميع</span></div>
+        <div><b style={{ color: 'var(--brand-ink)' }}>{Number(k.attempts)}</b><span>محاولات التسميع</span></div>
       </div>
 
       {cs.length > 0 && (

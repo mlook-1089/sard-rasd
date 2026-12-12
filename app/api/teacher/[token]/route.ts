@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { unstable_noStore as noStore } from 'next/cache';
 import { db } from '@/lib/db';
-import { circles, students, studentHizbs, sessions } from '@/lib/schema';
-import { and, eq, sql } from 'drizzle-orm';
+import { circles, students, studentHizbs } from '@/lib/schema';
+import { eq } from 'drizzle-orm';
+import { loadProgress, emptyProgress, completionPct } from '@/lib/progress';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,32 +41,20 @@ export async function GET(_req: Request, { params }: { params: { token: string }
 
   const studs = await db.select().from(students).where(eq(students.circleId, circle.id)).orderBy(students.id);
 
+  // الإنجاز من lib/progress (نفس باقي الموقع): المنجز = المقروء (مجتاز أو راسب)،
+  // والنسبة = المنجز ÷ الهدف
+  const progress = await loadProgress();
   const out: any[] = [];
   for (const s of studs) {
     const hs = await db.select().from(studentHizbs).where(eq(studentHizbs.studentId, s.id));
     const hizbsSet = hs.map((r) => r.hizbNumber).sort((a, b) => a - b);
     const target = hizbsSet.length;
 
-    const [aggRow] = await db
-      .select({
-        // المرصود = الأحزاب التي قُرئت وحُسبت لها نتيجة (مجتاز أو راسب)، بلا تكرار
-        memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} IS NOT NULL THEN ${sessions.hizbNumber} END)`,
-        passed: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} = TRUE THEN ${sessions.hizbNumber} END)`,
-        errors: sql<number>`COALESCE(SUM(${sessions.errors}), 0)`,
-        alerts: sql<number>`COALESCE(SUM(${sessions.alerts}), 0)`
-      })
-      .from(sessions)
-      .where(and(
-        eq(sessions.studentId, s.id),
-        eq(sessions.cancelled, false)
-      ));
-
-    const memorized = Number(aggRow?.memorized ?? 0);
-    const passed = Number(aggRow?.passed ?? 0);
-    const errors = Number(aggRow?.errors ?? 0);
-    const alerts = Number(aggRow?.alerts ?? 0);
-    // نسبة الإنجاز تُحسب بالأحزاب المجتازة فقط (الراسب لا يُعدّ إنجازًا)
-    const completion = target > 0 ? Math.round((passed / target) * 100) : 0;
+    const p = progress.get(s.id) ?? emptyProgress(target);
+    const memorized = p.recited;
+    const errors = p.errors;
+    const alerts = p.alerts;
+    const completion = completionPct(p);
 
     const effectiveStatus =
       target === 0

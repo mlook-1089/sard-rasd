@@ -6,6 +6,7 @@ import { and, eq, count, sql } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
 import { randomToken } from '@/lib/auth';
 import { getActiveProgram } from '@/lib/activeProgram';
+import { loadProgress, sumProgress, emptyProgress } from '@/lib/progress';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,11 @@ export async function GET() {
   if (!g.ok) return g.res;
   const rows = await db.select().from(circles).orderBy(circles.id);
   const program = await getActiveProgram();
+  // الإنجاز من lib/progress: المقروء (مجتاز أو راسب) ÷ الهدف
+  const [progress, circleStudents] = await Promise.all([
+    loadProgress(),
+    db.select({ id: students.id, circleId: students.circleId }).from(students)
+  ]);
   const withCounts = await Promise.all(rows.map(async (c) => {
     const [k] = await db.select({ c: count() }).from(students).where(eq(students.circleId, c.id));
     const [t] = await db
@@ -32,21 +38,12 @@ export async function GET() {
       .from(studentHizbs)
       .innerJoin(students, eq(students.id, studentHizbs.studentId))
       .where(eq(students.circleId, c.id));
-    const [m] = await db
-      .select({
-        c: sql<number>`COUNT(DISTINCT CONCAT(${sessions.studentId}, '-', ${sessions.hizbNumber}))`
-      })
-      .from(sessions)
-      .innerJoin(students, eq(students.id, sessions.studentId))
-      .where(and(
-        eq(students.circleId, c.id),
-        eq(sessions.passed, true),
-        eq(sessions.cancelled, false)
-      ));
     const studentsCount = Number(k?.c ?? 0);
     const registeredStudents = Number(regStuds?.c ?? 0);
     const totalTarget = Number(t?.c ?? 0);
-    const totalMemorized = Number(m?.c ?? 0);
+    const totalMemorized = sumProgress(
+      circleStudents.filter((s) => s.circleId === c.id).map((s) => progress.get(s.id) ?? emptyProgress())
+    ).recited;
     // Teachers assign whole juz (= 2 hizbs each) through the portal, so juz
     // count = floor(hizbs / 2). ceil keeps a stray odd hizb visible.
     const registeredJuzs = Math.ceil(totalTarget / 2);

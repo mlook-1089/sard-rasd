@@ -13,8 +13,10 @@ export async function GET() {
 
   const rows = await db.select().from(programs).orderBy(desc(programs.createdAt));
   const out = await Promise.all(rows.map(async (p) => {
+    // كل محاولات التسميع (مجتاز أو راسب) — كانت تحسب المجتاز فقط، فبرنامج كل
+    // جلساته راسبة كان يطلع «0 جلسات» ويقبل الحذف
     const [s] = await db.select({ c: count() }).from(sessions)
-      .where(and(eq(sessions.programId, p.id), eq(sessions.cancelled, false), eq(sessions.passed, true)));
+      .where(and(eq(sessions.programId, p.id), eq(sessions.cancelled, false), sql`${sessions.passed} IS NOT NULL`));
     const [a] = await db.select({ c: count() }).from(attendance)
       .where(and(eq(attendance.programId, p.id), ne(attendance.status, 'unset')));
     return {
