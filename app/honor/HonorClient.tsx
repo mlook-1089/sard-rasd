@@ -46,7 +46,7 @@ function useCountUp(target: number, durationMs = 900) {
 // ترتيب المستويات على اللوحة (يمين → يسار في RTL):
 // المبتدئين، النجباء، الفرسان، الحفاظ والخريجين. البحث بالبداية ليطابق
 // التسميات القريبة («المبتدئين» أو «المبتدئين والتأهيل»، و«الحفاظ» أو «الحفاظ والخريجين»).
-const LEVEL_ORDER_PREFIXES = ['المبتدئ', 'النجب', 'الفرس', 'الحفاظ'];
+const LEVEL_ORDER_PREFIXES = ['المبتدئ', 'التأهيل', 'النجب', 'الفرس', 'الحفاظ'];
 function orderColumns(cols: Column[]): Column[] {
   const used = new Set<Column>();
   const known: Column[] = [];
