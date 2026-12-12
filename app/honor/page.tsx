@@ -17,7 +17,7 @@ async function getHonorInitialData() {
       pages: 'الأوجه المقروءة',
       circles: 'عدد الحلقات',
       students: 'عدد الطلاب',
-      completion: 'نسبة الإنجاز',
+      completion: 'متوسط النسبة',
       sessions: 'جلسات التسميع'
     };
     const customLabels = (set?.honorLabels as Record<string, string> | null) ?? {};

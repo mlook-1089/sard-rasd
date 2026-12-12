@@ -26,7 +26,7 @@ async function main() {
         pages: 'الأوجه المقروءة',
         circles: 'عدد الحلقات',
         students: 'عدد الطلاب',
-        completion: 'نسبة الإنجاز',
+        completion: 'متوسط النسبة',
         sessions: 'جلسات التسميع'
       })}::jsonb,
       'السلام عليكم ورحمة الله\nتقرير الطالب {name}\nالمنجز: {memorized} / {hizbs}\nالأخطاء: {errors} | التنبيهات: {alerts}\nنسبة الإنجاز: {completion}%',

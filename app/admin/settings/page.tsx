@@ -308,7 +308,7 @@ export default function SettingsPage() {
           ['pages', 'الأوجه المقروءة'],
           ['circles', 'عدد الحلقات'],
           ['students', 'عدد الطلاب'],
-          ['completion', 'نسبة الإنجاز'],
+          ['completion', 'متوسط النسبة'],
           ['sessions', 'جلسات التسميع']
         ] as const).map(([k, defaultLabel]) => (
           <div key={k} className="u-field">

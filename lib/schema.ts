@@ -30,7 +30,7 @@ export const settings = pgTable('settings', {
     pages: 'الأوجه المقروءة',
     circles: 'عدد الحلقات',
     students: 'عدد الطلاب',
-    completion: 'نسبة الإنجاز',
+    completion: 'متوسط النسبة',
     sessions: 'جلسات التسميع'
   }),
   levelGroups: jsonb('level_groups').$type<Array<{ name: string; levels: string[] }>>().default([]).notNull(),
