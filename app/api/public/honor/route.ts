@@ -79,6 +79,18 @@ export async function GET() {
     .from(sessions)
     .where(passedFilter);
 
+  // الأوجه المقروءة تُحسب من الأحزاب التي قُرئت فعلاً (بأي نتيجة، نجاح أو
+  // رسوب)، لا من المجتازة فقط — «المقروءة» تعني أن الطالب سمّعها.
+  const recitedFilter = useProgFilter && progFilter
+    ? and(progFilter, eq(sessions.cancelled, false), isNotNull(sessions.passed))
+    : and(eq(sessions.cancelled, false), isNotNull(sessions.passed));
+  const [uniqRecited] = await db
+    .select({
+      c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
+    })
+    .from(sessions)
+    .where(recitedFilter);
+
   const perStudent = await db
     .select({
       studentId: sessions.studentId,
@@ -122,6 +134,7 @@ export async function GET() {
   for (const r of targetsPerStudent) targetById.set(r.id, Number(r.c));
 
   const hizbsDone = Number(uniqPassed?.c ?? 0);
+  const hizbsRecited = Number(uniqRecited?.c ?? 0);
 
   // نسبة الإنجاز = متوسط درجات كل الجلسات المسمعة (غير الملغاة) في البرنامج النشط.
   const [avgRow] = await db
@@ -132,7 +145,7 @@ export async function GET() {
 
   const stats = {
     hizbs: { label: labels.hizbs, value: hizbsDone },
-    pages: { label: labels.pages, value: hizbsDone * 20 },
+    pages: { label: labels.pages, value: hizbsRecited * 20 },
     sessions: { label: labels.sessions, value: Number(sessDone?.c ?? 0) },
     students: { label: labels.students, value: Math.max(Number(stCount?.c ?? 0), studs.length) },
     circles: { label: labels.circles, value: Math.max(Number(crCount?.c ?? 0), allCircles.length) },
