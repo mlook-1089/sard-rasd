@@ -214,6 +214,12 @@ table, th, td, label, ul, ol, li, dl, dt, dd, header, footer, main, section, nav
 .u-header .u-icon-btn{ width:44px; height:44px; min-width:44px; min-height:44px; border-radius:12px; margin-inline-start:2px; flex-shrink:0; }
 .u-header .u-icon-btn svg{ width:22px; height:22px; }
 @media (min-width:768px){ .u-header{ display:none; } }
+/* شارة البرنامج النشط في رأس الجوال، والشريط الكامل يختفي على الجوال */
+.apb-chip{ display:inline-flex; align-items:center; gap:5px; max-width:42%; flex-shrink:1; min-width:0; padding:5px 9px; border-radius:99px; font-size:11px; font-weight:700; text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:var(--muted-bg); color:var(--brand); border:1px solid var(--line); }
+.apb-chip::before{ content:''; width:6px; height:6px; border-radius:50%; background:var(--ok); flex-shrink:0; }
+.apb-chip.bad{ color:var(--bad); }
+.apb-chip.bad::before{ background:var(--bad); }
+@media (max-width:767px){ .apb-full{ display:none !important; } }
 
 .u-nav{ position:fixed; bottom:0; right:0; left:0; z-index:40; background:color-mix(in srgb, var(--card) 92%, transparent); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-top:1px solid var(--line); display:flex; padding:6px 3px calc(4px + env(safe-area-inset-bottom)); }
 .u-nav > button{ flex:1; min-width:0; min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11px; font-weight:700; color:var(--ink3); background:none; border:0; font-family:inherit; cursor:pointer; padding:2px 0; position:relative; }

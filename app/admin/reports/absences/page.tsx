@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import ExportButton from '@/components/ExportButton';
+import { committeeNumber } from '@/lib/committeeLabel';
 
 type Row = {
   id: number;
@@ -69,8 +70,16 @@ export default function AbsencesReportPage() {
       return true;
     });
     const dir = sortDir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => String(a[sortKey] || '').localeCompare(String(b[sortKey] || ''), 'ar') * dir
-      || a.name.localeCompare(b.name, 'ar'));
+    // اللجان تترتب برقمها (الأولى، الثانية …) لا أبجديًا
+    const cmp = (a: Row, b: Row) => {
+      if (sortKey === 'committeeName') {
+        const na = committeeNumber(a.committeeName || '') ?? Number.MAX_SAFE_INTEGER;
+        const nb = committeeNumber(b.committeeName || '') ?? Number.MAX_SAFE_INTEGER;
+        if (na !== nb) return na < nb ? -1 : 1;
+      }
+      return String(a[sortKey] || '').localeCompare(String(b[sortKey] || ''), 'ar');
+    };
+    return [...list].sort((a, b) => cmp(a, b) * dir || a.name.localeCompare(b.name, 'ar'));
   }, [rows, q, circleFilter, committeeFilter, statusFilter, sortKey, sortDir]);
 
   const totalAbsent = rows.filter((r) => r.status === 'غائب').length;
@@ -81,12 +90,14 @@ export default function AbsencesReportPage() {
     return <span style={{ marginInlineStart: 4, fontSize: 11 }}>{sortDir === 'asc' ? '▲' : '▼'}</span>;
   }
 
+  const filtersActive = Boolean(q.trim() || circleFilter || committeeFilter || statusFilter !== 'all');
+
   return (
     <div className="u-page">
-      <div className="u-top" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <div className="u-top ab-top" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h1>تقرير الطلاب غير الحاضرين</h1>
-          <small className="u-muted" style={{ fontSize: 12 }}>البرنامج الفعّال — الغائبون ومن لم يُسجَّل حضورهم.</small>
+          <div className="u-sub ab-sub">البرنامج الفعّال — الغائبون ومن لم يُسجَّل حضورهم.</div>
         </div>
         <div className="u-actions" style={{ marginTop: 0 }}>
           <ExportButton href="/api/reports/absences" />
@@ -103,41 +114,72 @@ export default function AbsencesReportPage() {
         .ab-th { cursor: pointer; user-select: none; white-space: nowrap; }
         .ab-th:hover { background: rgba(15, 118, 110, 0.08); }
         .ab-mobile { display: none; }
+        button.u-stat { font: inherit; text-align: start; cursor: pointer; width: 100%; transition: border-color .15s, box-shadow .15s; }
+        button.u-stat.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
+        .ab-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+        .ab-filters .u-search { flex: 1 1 220px; margin-bottom: 0; }
+        .ab-filters select.u-input { width: auto; min-width: 140px; }
+        .ab-count { font-size: 12px; color: var(--ink3); margin: 0 2px 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .ab-count button { border: 0; background: none; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; padding: 4px 2px; display: none; }
         @media (max-width: 767px) {
-          .ab-desktop { display: none !important; }
-          .ab-mobile { display: flex; flex-direction: column; gap: 10px; }
+          .ab-count button { display: inline; }
+          .ab-desktop, .ab-filters > :not(.u-search), .ab-sub { display: none !important; }
+          .ab-top { flex-direction: row !important; align-items: center !important; flex-wrap: nowrap !important; }
+          .ab-top h1 { font-size: 16px !important; }
+          .ab-top .u-actions { width: auto !important; flex-shrink: 0; }
+          .ab-filters { display: block; margin-bottom: 8px; }
+          .ab-grid { gap: 6px !important; margin-bottom: 8px !important; }
+          .ab-grid .u-stat { padding: 7px 8px; }
+          .ab-card-m { padding: 0 !important; overflow: hidden; }
+          .ab-mobile { display: block; }
+          .ab-mt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+          .ab-mt thead th { position: sticky; top: 0; z-index: 1; background: var(--card2); color: var(--ink3); font-size: 11px; font-weight: 700; text-align: start; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+          .ab-mt td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+          .ab-mt tbody tr:nth-child(even) td { background: var(--card2); }
+          .ab-mt tbody tr:last-child td { border-bottom: 0; }
+          .ab-mt td.n { font-weight: 800; color: var(--brand); font-size: 13px; font-variant-numeric: tabular-nums; }
+          .ab-mt th, .ab-mt td { padding-inline: 8px; }
+          .ab-mt td b { display: block; font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+          .ab-mt td small { display: block; font-size: 10.5px; color: var(--ink3); margin-top: 1px; }
+          .ab-mt td.m { color: var(--ink2); font-size: 12px; white-space: nowrap; }
+          .ab-mt .c { text-align: center; width: 1%; white-space: nowrap; }
+          .ab-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; }
+          .ab-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+          .ab-dot.bad { color: var(--bad); }
+          .ab-dot.warn { color: var(--warn); }
         }
       ` }} />
 
-      <div className="u-grid3" style={{ marginBottom: 12 }}>
-        <div className="u-stat">
-          <b>{rows.length}</b>
-          <span>الإجمالي</span>
-        </div>
-        <div className="u-stat">
-          <b style={{ color: 'var(--bad)' }}>{totalAbsent}</b>
-          <span>سُجِّلوا غائبين</span>
-        </div>
-        <div className="u-stat">
-          <b style={{ color: 'var(--warn)' }}>{totalUnset}</b>
-          <span>لم يُسجَّل حضورهم</span>
-        </div>
+      {/* البطاقات نفسها فلتر الحالة: الضغط عليها يعرض الكل أو الغائبين أو من لم يُسجَّل */}
+      <div className="u-grid3 ab-grid" style={{ marginBottom: 12 }}>
+        <button type="button" className={`u-stat${statusFilter === 'all' ? ' on' : ''}`} onClick={() => setStatusFilter('all')}>
+          <div className="l">الإجمالي</div>
+          <div className="v">{rows.length}</div>
+        </button>
+        <button type="button" className={`u-stat${statusFilter === 'غائب' ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === 'غائب' ? 'all' : 'غائب')}>
+          <div className="l">غائب</div>
+          <div className="v" style={{ color: 'var(--bad)' }}>{totalAbsent}</div>
+        </button>
+        <button type="button" className={`u-stat${statusFilter === 'لم يُسجَّل' ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === 'لم يُسجَّل' ? 'all' : 'لم يُسجَّل')}>
+          <div className="l">لم يُسجَّل</div>
+          <div className="v" style={{ color: 'var(--warn)' }}>{totalUnset}</div>
+        </button>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-        <div className="u-search" style={{ flex: '1 1 220px', marginBottom: 0 }}>
+      <div className="ab-filters">
+        <div className="u-search">
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الطالب أو الهوية أو الجوال..." />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث بالاسم أو الهوية أو الجوال..." />
         </div>
-        <select className="u-input" style={{ width: 'auto', minWidth: 140 }} value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)}>
+        <select className="u-input" value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)}>
           <option value="">كل اللجان</option>
           {committees.map((c) => (<option key={c} value={c}>{c}</option>))}
         </select>
-        <select className="u-input" style={{ width: 'auto', minWidth: 140 }} value={circleFilter} onChange={(e) => setCircleFilter(e.target.value)}>
+        <select className="u-input" value={circleFilter} onChange={(e) => setCircleFilter(e.target.value)}>
           <option value="">كل الحلقات</option>
           {circles.map((c) => (<option key={c} value={c}>{c}</option>))}
         </select>
-        <select className="u-input" style={{ width: 'auto', minWidth: 140 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
+        <select className="u-input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
           <option value="all">الكل</option>
           <option value="غائب">غائب فقط</option>
           <option value="لم يُسجَّل">لم يُسجَّل فقط</option>
@@ -148,7 +190,14 @@ export default function AbsencesReportPage() {
         </button>
       </div>
 
-      <div className="u-card">
+      {!loading && rows.length > 0 && filtersActive && (
+        <div className="ab-count">
+          <span>{`${filtered.length} من ${rows.length} طالب`}</span>
+          {filtersActive && <button type="button" onClick={clear}>مسح الفلتر</button>}
+        </div>
+      )}
+
+      <div className={`u-card${!loading && filtered.length > 0 ? ' ab-card-m' : ''}`}>
         {loading ? (
           <div className="u-empty">...جاري التحميل</div>
         ) : filtered.length === 0 ? (
@@ -185,19 +234,28 @@ export default function AbsencesReportPage() {
             </div>
 
             <div className="ab-mobile">
-              {filtered.map((r) => (
-                <div key={r.id} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 12, background: 'var(--card)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <b>{r.name}</b>
-                    <span className={`u-pill ${r.status === 'غائب' ? 'bad' : 'warn'}`}>{r.status}</span>
-                  </div>
-                  <div className="u-muted" style={{ fontSize: 12.5, lineHeight: 1.7 }}>
-                    <div>اللجنة: {r.committeeName}</div>
-                    <div>الحلقة: {r.circleName}</div>
-                    {r.level && <div>المستوى: {r.level}</div>}
-                  </div>
-                </div>
-              ))}
+              <table className="ab-mt">
+                <thead>
+                  <tr>
+                    <th className="ab-th c" onClick={() => toggleSort('committeeName')}>اللجنة{sortIcon('committeeName')}</th>
+                    <th className="ab-th" onClick={() => toggleSort('name')}>الطالب{sortIcon('name')}</th>
+                    <th className="ab-th" onClick={() => toggleSort('circleName')}>الحلقة{sortIcon('circleName')}</th>
+                    <th className="ab-th c" onClick={() => toggleSort('status')}>الحالة{sortIcon('status')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((r) => (
+                    <tr key={r.id}>
+                      <td className="c n" title={r.committeeName}>{committeeNumber(r.committeeName || '') ?? (r.committeeName || '—')}</td>
+                      <td><b>{r.name}</b></td>
+                      <td className="m">{r.circleName || '—'}</td>
+                      <td className="c">
+                        <span className={`ab-dot ${r.status === 'غائب' ? 'bad' : 'warn'}`}>{r.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </>
         )}
