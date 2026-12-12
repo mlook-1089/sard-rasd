@@ -133,6 +133,8 @@ export default async function AdminHome() {
         .ah-c .ah-cl i { display: block; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--ink3); line-height: 1.15; margin-top: 1px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
         .ah-c td small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
         .ah-c td .p { display: inline-block; vertical-align: 2px; margin-right: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; line-height: 1.5; color: #fff; direction: ltr; }
+        /* الجوالات الضيقة: النسبة تنزل تحت الرقم عشان ما ينقص العمود */
+        @media (max-width: 430px) { .ah-c td .p { display: block; width: fit-content; margin: 3px auto 0; } .ah-c tfoot td .p { margin-top: 4px; } }
       ` }} />
 
       <section className="ah-hero">
