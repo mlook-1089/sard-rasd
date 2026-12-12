@@ -4,6 +4,7 @@ import { sessions, students, committees } from '@/lib/schema';
 import { and, eq, isNull, or, gt } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { GRACE_START_MS, STALE_PING_MS } from '@/lib/sessionLiveness';
+import { getGrading } from '@/lib/grading';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,6 +35,10 @@ export async function GET(req: Request) {
     where.push(eq(sessions.committeeId, session.committeeId));
   }
 
+  // الألوان في اللوحة (أخضر → برتقالي → أحمر) تتبع إعدادات «دقائق البطء/التعثر»
+  const g = await getGrading();
+  const thresholds = { slowSec: g.slow * 60, stuckSec: g.stuck * 60 };
+
   const rows = await db
     .select({
       id: sessions.id,
@@ -51,5 +56,5 @@ export async function GET(req: Request) {
     .leftJoin(committees, eq(sessions.committeeId, committees.id))
     .where(and(...where));
 
-  return NextResponse.json({ rows });
+  return NextResponse.json({ rows, thresholds });
 }

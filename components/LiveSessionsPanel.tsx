@@ -17,24 +17,6 @@ function fmt(seconds: number) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function pillClass(sec: number, slow = 300, stuck = 600) {
-  if (sec >= stuck) return 'u-pill bad';
-  if (sec >= slow) return 'u-pill warn';
-  return 'u-pill ok';
-}
-
-function pillStyle(sec: number, stuck = 600): React.CSSProperties | undefined {
-  if (sec >= stuck) {
-    return {
-      background: '#fee2e2',
-      color: '#7f1d1d',
-      border: '1.5px solid #ef4444',
-      fontWeight: 800
-    };
-  }
-  return undefined;
-}
-
 function startedAtLabel(iso: string): string {
   try {
     const d = new Date(iso);
@@ -54,12 +36,19 @@ export default function LiveSessionsPanel({
   const [confirmRow, setConfirmRow] = useState<Row | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  // عتبات البطء والتعثر تأتي من الإعدادات، فتغييرها من الإعدادات يغيّر الألوان
+  const [slowSec, setSlowSec] = useState(300);
+  const [stuckSec, setStuckSec] = useState(600);
 
   async function load() {
     try {
       const res = await fetch('/api/sessions/live?scope=' + scope, { cache: 'no-store' });
       const data = await res.json();
       setRows(data.rows || []);
+      if (data.thresholds) {
+        if (typeof data.thresholds.slowSec === 'number') setSlowSec(data.thresholds.slowSec);
+        if (typeof data.thresholds.stuckSec === 'number') setStuckSec(data.thresholds.stuckSec);
+      }
     } catch {}
     setLoading(false);
   }
@@ -146,7 +135,7 @@ export default function LiveSessionsPanel({
           {[...rows].sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()).map((r) => {
             const seconds = Math.max(0, Math.floor((Date.now() - new Date(r.startedAt).getTime()) / 1000));
             void tick;
-            const tone = seconds >= 600 ? ' bad' : seconds >= 300 ? ' warn' : '';
+            const tone = stuckSec > 0 && seconds >= stuckSec ? ' bad' : slowSec > 0 && seconds >= slowSec ? ' warn' : '';
             return (
               <div key={r.id} className={`ls-c${tone}`}>
                 <div style={{ minWidth: 0, flex: 1 }}>
