@@ -309,7 +309,7 @@ export default function SettingsPage() {
           ['circles', 'عدد الحلقات'],
           ['students', 'عدد الطلاب'],
           ['completion', 'متوسط النسبة'],
-          ['sessions', 'جلسات التسميع']
+          ['sessions', 'محاولات التسميع']
         ] as const).map(([k, defaultLabel]) => (
           <div key={k} className="u-field">
             <label>{defaultLabel}</label>

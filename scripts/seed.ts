@@ -27,7 +27,7 @@ async function main() {
         circles: 'عدد الحلقات',
         students: 'عدد الطلاب',
         completion: 'متوسط النسبة',
-        sessions: 'جلسات التسميع'
+        sessions: 'محاولات التسميع'
       })}::jsonb,
       'السلام عليكم ورحمة الله\nتقرير الطالب {name}\nالمنجز: {memorized} / {hizbs}\nالأخطاء: {errors} | التنبيهات: {alerts}\nنسبة الإنجاز: {completion}%',
       ${adminHash},

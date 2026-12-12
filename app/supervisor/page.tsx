@@ -1,7 +1,8 @@
 import { db } from '@/lib/db';
-import { committees, students, sessions, studentHizbs, attendance } from '@/lib/schema';
+import { committees, students, sessions, attendance } from '@/lib/schema';
 import { getActiveProgramId } from '@/lib/activeProgram';
-import { and, count, eq, isNotNull, isNull, gte, inArray } from 'drizzle-orm';
+import { and, count, eq, isNotNull, gte } from 'drizzle-orm';
+import { loadProgress } from '@/lib/progress';
 import { getSession } from '@/lib/auth';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 
@@ -34,29 +35,21 @@ export default async function SupervisorHome() {
   const presentCount = Number(presentRow?.c ?? 0);
   const ids = sts.map((x) => x.id);
 
-  // أتمّوا = قرأ كل أحزابه (مجتازًا أو راسبًا)؛ الأحزاب المسمّعة = الأحزاب
-  // التي قُرئت فعلًا (مع نتيجة) أيًّا كانت.
-  let doneStudents = 0, withHizbs = 0, assignedTotal = 0, passedTotal = 0;
+  // نفس تعريف الرئيسية (lib/progress): أتمّوا = قرأ كل أحزابه (مجتازًا أو راسبًا)،
+  // والأحزاب المقروءة = ما قُرئ وله نتيجة، للبرنامج النشط.
+  let doneStudents = 0, withHizbs = 0, assignedTotal = 0, recitedTotal = 0;
   if (ids.length > 0) {
-    const [hz, recited] = await Promise.all([
-      db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs).where(inArray(studentHizbs.studentId, ids)),
-      db.select({ sid: sessions.studentId, h: sessions.hizbNumber }).from(sessions)
-        .where(and(inArray(sessions.studentId, ids), isNotNull(sessions.passed), eq(sessions.cancelled, false)))
-    ]);
-    const need = new Map<number, Set<number>>();
-    for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
-    const got = new Map<number, Set<number>>();
-    for (const r of recited) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
-    need.forEach((set, sid) => {
-      const g = got.get(sid) || new Set<number>();
-      const hit = Array.from(set).filter((h) => g.has(h)).length;
+    const progress = await loadProgress();
+    for (const id of ids) {
+      const p = progress.get(id);
+      if (!p || p.target === 0) continue;
       withHizbs++;
-      assignedTotal += set.size;
-      passedTotal += hit;
-      if (hit >= set.size) doneStudents++;
-    });
+      assignedTotal += p.target;
+      recitedTotal += p.recited;
+      if (p.recited >= p.target) doneStudents++;
+    }
   }
-  const pct = assignedTotal > 0 ? Math.round((passedTotal / assignedTotal) * 100) : 0;
+  const pct = assignedTotal > 0 ? Math.min(100, Math.round((recitedTotal / assignedTotal) * 100)) : 0;
 
   return (
     <div className="u-page sv">
@@ -98,7 +91,7 @@ export default async function SupervisorHome() {
         {([
           ['الحاضرون', presentCount, ids.length, 'var(--brand)'],
           ['أتمّوا', doneStudents, withHizbs, 'var(--ok)'],
-          ['الأحزاب المسمّعة', passedTotal, assignedTotal, 'var(--gold)'],
+          ['الأحزاب المقروءة', recitedTotal, assignedTotal, 'var(--gold)'],
         ] as const).map(([label, n, of, color]) => (
           <div key={label}>
             <span>{label}</span>
