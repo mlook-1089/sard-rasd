@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { sessionMarks, sessions } from '@/lib/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { computeScore, getGrading } from '@/lib/grading';
 import { actorName } from '@/lib/actor';
@@ -89,8 +89,64 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       return NextResponse.json({ ok: true });
     }
 
+    // الجلسة اللي ألغيت تلقائيًّا (نوم الجوال فيوقف النبض، أو سباق بدايتين) نرجّعها
+    // عند الإنهاء الفعلي، ما دام لا يوجد جلسة حية بديلة لنفس الطالب، ولا تسميع ناجح
+    // لنفس الحزب في نفس البرنامج. اللي ألغاها شخص بإرادته (manual-*) تبقى ملغاة.
     if (row.cancelled) {
-      return NextResponse.json({ error: 'هذه الجلسة تم إلغاؤها ولا يمكن اعتمادها' }, { status: 409 });
+      const reason = row.cancelReason || '';
+      const isAutoCancel = reason.startsWith('auto-');
+      if (!isAutoCancel) {
+        return NextResponse.json({ error: 'هذه الجلسة تم إلغاؤها ولا يمكن اعتمادها' }, { status: 409 });
+      }
+      // هل لنفس الطالب جلسة أخرى حية (مفتوحة وغير ملغاة) الآن؟
+      const [otherOpen] = await db.select({ id: sessions.id })
+        .from(sessions)
+        .where(and(
+          eq(sessions.studentId, row.studentId),
+          eq(sessions.cancelled, false),
+          isNull(sessions.endedAt),
+          ne(sessions.id, id)
+        ))
+        .limit(1);
+      if (otherOpen) {
+        return NextResponse.json({
+          error: 'هذه الجلسة أُلغيت تلقائيًا، ويوجد الآن جلسة أخرى مفتوحة لنفس الطالب — لا يمكن استعادتها'
+        }, { status: 409 });
+      }
+      // هل تم اجتياز نفس الحزب في نفس البرنامج من جلسة أخرى؟
+      if (row.programId) {
+        const [otherPassed] = await db.select({ id: sessions.id })
+          .from(sessions)
+          .where(and(
+            eq(sessions.studentId, row.studentId),
+            eq(sessions.hizbNumber, row.hizbNumber),
+            eq(sessions.programId, row.programId),
+            eq(sessions.cancelled, false),
+            eq(sessions.passed, true),
+            ne(sessions.id, id)
+          ))
+          .limit(1);
+        if (otherPassed) {
+          return NextResponse.json({
+            error: 'تم اجتياز هذا الحزب لهذا الطالب في جلسة أخرى — لا داعي لاستعادة هذه الجلسة'
+          }, { status: 409 });
+        }
+      }
+      // رجّع الجلسة: احذف أثر الإلغاء ثم أكمل كأنها جلسة طبيعية.
+      await db.update(sessions).set({
+        cancelled: false,
+        cancelReason: null,
+        cancelledBy: null,
+        cancelledAt: null,
+        endedAt: null,
+        durationSeconds: null,
+        score: null,
+        passed: null
+      }).where(eq(sessions.id, id));
+      row.cancelled = false;
+      row.endedAt = null;
+      row.score = null;
+      row.passed = null;
     }
     if (row.endedAt && row.score !== null) {
       return NextResponse.json({ ok: true, score: row.score, passed: row.passed });

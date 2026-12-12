@@ -756,6 +756,27 @@ export default function RecordFlow({
         });
         data = await res.json().catch(() => ({}));
         if (!res.ok) {
+          // الجلسة لم تعد موجودة على الخادم (محذوفة) أو مغلقة ولا يمكن استعادتها:
+          // ننظّف الحالة المحلية حتى لا يبقى المسمع عالقًا على جلسة ميتة.
+          if (res.status === 404 || res.status === 409) {
+            try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch {}
+            setActive(null);
+            setChosenHizb(null);
+            setErrors(0);
+            setAlerts(0);
+            setActionHistory([]);
+            setMushafMarks([]);
+            setPausedMs(0);
+            setIsPaused(false);
+            setPausedAt(null);
+            setNotes('');
+            setErrorMsg(data.error || 'هذه الجلسة لم تعد متاحة — ابدأ تسميعًا جديدًا');
+            setSavingEnd(false);
+            if (liveCommitteeId || !committeeIdRequired) {
+              loadStudents(liveCommitteeId).catch(() => {});
+            }
+            return;
+          }
           setErrorMsg(data.error || 'تعذر حفظ الجلسة');
           setSavingEnd(false);
           return;
@@ -770,6 +791,14 @@ export default function RecordFlow({
         queued = true;
         const localScore = scoreOf(grading, endBody.errors, endBody.alerts);
         data = { score: localScore, passed: localScore >= grading.pass };
+      }
+
+      // درع احتياطي: إذا الخادم رجّع 200 بلا درجة، نحسبها محليًا حتى لا تظهر «undefined».
+      if (data == null || typeof data !== 'object') data = {};
+      if (typeof data.score !== 'number') {
+        const localScore = scoreOf(grading, endBody.errors, endBody.alerts);
+        data.score = localScore;
+        if (typeof data.passed !== 'boolean') data.passed = localScore >= grading.pass;
       }
 
       try {
