@@ -62,12 +62,10 @@ async function committeeStats() {
   for (const x of sups) if (x.cid != null && !supOf.has(x.cid)) { supOf.set(x.cid, (x.dn || '').trim()); supIdOf.set(x.cid, x.id); }
   const need = new Map<number, Set<number>>();
   for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
-  // Two sets per student: hizbs recited (pass or fail) and hizbs actually passed.
+  // Hizbs recited (pass or fail) — «أتمّوا» يشمل الراسب أيضًا.
   const rec = new Map<number, Set<number>>();
-  const pass = new Map<number, Set<number>>();
   for (const r of recorded) {
     rec.set(r.sid, (rec.get(r.sid) || new Set<number>()).add(r.h));
-    if (r.passed === true) pass.set(r.sid, (pass.get(r.sid) || new Set<number>()).add(r.h));
   }
   const presentSet = new Set(present.map((r) => r.sid));
   const rows = sortCommittees(coms).map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, recited: 0, assigned: 0 }));
@@ -80,13 +78,11 @@ async function committeeStats() {
     const set = need.get(st.id);
     if (set && set.size > 0) {
       const recSet = rec.get(st.id) || new Set<number>();
-      const passSet = pass.get(st.id) || new Set<number>();
       const recHit = Array.from(set).filter((h) => recSet.has(h)).length;
-      const passHit = Array.from(set).filter((h) => passSet.has(h)).length;
       row.withHizbs++;
       row.assigned += set.size;
       row.recited += recHit;
-      if (passHit >= set.size) row.done++;
+      if (recHit >= set.size) row.done++;
     }
   }
   const out = rows.filter((r) => r.students > 0);

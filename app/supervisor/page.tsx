@@ -34,18 +34,19 @@ export default async function SupervisorHome() {
   const presentCount = Number(presentRow?.c ?? 0);
   const ids = sts.map((x) => x.id);
 
-  // Per student: assigned hizbs vs. distinct passed hizbs.
+  // أتمّوا = قرأ كل أحزابه (مجتازًا أو راسبًا)؛ الأحزاب المسمّعة = الأحزاب
+  // التي قُرئت فعلًا (مع نتيجة) أيًّا كانت.
   let doneStudents = 0, withHizbs = 0, assignedTotal = 0, passedTotal = 0;
   if (ids.length > 0) {
-    const [hz, passed] = await Promise.all([
+    const [hz, recited] = await Promise.all([
       db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs).where(inArray(studentHizbs.studentId, ids)),
       db.select({ sid: sessions.studentId, h: sessions.hizbNumber }).from(sessions)
-        .where(and(inArray(sessions.studentId, ids), eq(sessions.passed, true), eq(sessions.cancelled, false)))
+        .where(and(inArray(sessions.studentId, ids), isNotNull(sessions.passed), eq(sessions.cancelled, false)))
     ]);
     const need = new Map<number, Set<number>>();
     for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
     const got = new Map<number, Set<number>>();
-    for (const r of passed) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
+    for (const r of recited) got.set(r.sid, (got.get(r.sid) || new Set<number>()).add(r.h));
     need.forEach((set, sid) => {
       const g = got.get(sid) || new Set<number>();
       const hit = Array.from(set).filter((h) => g.has(h)).length;
