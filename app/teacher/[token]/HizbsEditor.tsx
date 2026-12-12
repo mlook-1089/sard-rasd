@@ -204,7 +204,7 @@ function StudentDetail({
   const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(waText)}` : null;
 
   return (
-    <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
+    <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page tp-wrap">
       <TeacherReportStyles />
 
       <div className="u-top">
@@ -1036,7 +1036,14 @@ export function TeacherPortalClient({
   const doneCount = rows.filter((r) => regState(r).state !== 'none').length;
   const regCount = rows.filter((r) => regState(r).state === 'reg').length;
   const absentCount = rows.filter((r) => regState(r).state === 'absent').length;
+  const tTarget = rows.reduce((a, r) => a + (r.target || 0), 0);
+  const tDone = rows.reduce((a, r) => a + Math.min(r.memorized || 0, r.target || 0), 0);
+  const tPct = tTarget > 0 ? Math.round((tDone / tTarget) * 100) : 0;
   const [fil, setFil] = useState<'' | 'no' | 'in'>('');
+  // تبويبان: قبل السرد (التسجيل) وبعده (التقرير). بعد انتهاء الإدخال يفتح التقرير
+  const [tab, setTab] = useState<'reg' | 'rep'>(closed ? 'rep' : 'reg');
+  const [rq, setRq] = useState('');
+  const repRows = useMemo(() => rows.filter((r) => r.target > 0 && (!rq.trim() || (r.name || '').includes(rq.trim()))).sort((a, b) => (b.avgScore - a.avgScore) || (a.name || '').localeCompare(b.name || '', 'ar')), [rows, rq]);
   const visibleRows = fil === '' ? sortedRows : sortedRows.filter((r) => (regState(r).state === 'none') === (fil === 'no'));
 
   const selectedStudent = sel == null ? null : rows.find((row) => row.id === sel) || null;
@@ -1062,17 +1069,43 @@ export function TeacherPortalClient({
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
       <style dangerouslySetInnerHTML={{ __html: `
-        .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: var(--brand); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
+        .tp-info { display: grid; gap: 8px; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #0C4A4D, #146B6C); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-        .tp-info .d { flex: 1; min-width: 0; }
-        .tp-info .d small { display: block; font-size: 11px; opacity: .75; }
-        .tp-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tp-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
-        .tp-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
-        .tp-info .k b i { font-style: normal; opacity: .55; }
-        .tp-info .k b span:first-of-type { opacity: .55; }
-        .tp-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .tp-info .t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+        .tp-info .t b { font-size: 16px; font-weight: 800; }
+        .tp-info .t small, .tp-info .rg { font-size: 11.5px; opacity: .78; font-weight: 600; }
+        .tp-info .ks { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .tp-info .ks > div { text-align: center; padding: 0 4px; }
+        .tp-info .ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .tp-info .ks strong { display: block; font-size: 18px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .tp-info .ks span { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .tp-info .pg { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .tp-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+        .tp-info .fr { font-weight: 800; direction: rtl; unicode-bidi: isolate; } .tp-info .fr i { font-style: normal; opacity: .7; }
+        .tp-reg { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: var(--brand); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
+        .tp-reg .d { flex: 1; min-width: 0; }
+        .tp-reg .d small { display: block; font-size: 11px; opacity: .75; }
+        .tp-reg .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tp-reg .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
+        .tp-reg .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .tp-reg .k b i { font-style: normal; } .tp-reg .k b span { opacity: .55; }
+        .tp-reg .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .tp-reg .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+        .tr-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+        .tr-t { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+        .tr-t thead tr { background: #0C4A4D; }
+        .tr-t th { position: sticky; top: 0; background: #0C4A4D; color: #fff; font-size: 11.5px; font-weight: 700; padding: 10px 4px; text-align: center; white-space: nowrap; }
+        .tr-t th:first-child, .tr-t td.nm { text-align: start; padding-inline-start: 14px; }
+        .tr-t td { padding: 11px 4px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+        .tr-t td.nm { font-size: 13.5px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tr-t td.ch { color: var(--ink3); opacity: .55; width: 22px; padding-inline-end: 8px; }
+        .tr-t tbody tr { cursor: pointer; } .tr-t tbody tr:nth-child(even) td { background: color-mix(in srgb, #146B6C 4%, var(--card)); }
+        .tr-t tbody tr:active td { background: color-mix(in srgb, #146B6C 10%, var(--card)); }
+        .tr-empty { color: var(--ink3) !important; font-weight: 600 !important; padding: 24px !important; }
+        .tp-tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-top: 1px solid var(--line); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0,0,0,.05); }
+        .tp-tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 800; color: var(--ink3); padding: 6px 0; border-radius: 12px; cursor: pointer; }
+        .tp-tabs button[aria-pressed="true"] { color: #0C4A4D; background: color-mix(in srgb, #146B6C 10%, var(--card)); }
+        .tp-wrap { padding-bottom: 84px !important; }
         .tp-dlx { display: flex; align-items: center; gap: 6px; margin: -4px 4px 12px; font-size: 12px; color: var(--ink3); }
         .tp-dlx svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #8B2A20; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
         .tp-dlx b { font-weight: 700; }
@@ -1109,25 +1142,62 @@ export function TeacherPortalClient({
         <div className="u-empty">لا يوجد طلاب بعد</div>
       ) : (
         <>
+        {tab === 'rep' ? (
         <section className="tp-info">
+          <div className="t">
+            <b>حلقة {circleName}</b>
+            <small>{exam ? <>يوم السرد <bdi dir="ltr">{exam.date}</bdi> · {exam.left}</> : (activeProgramName || 'برنامج السرد')}</small>
+          </div>
+          <div className="ks">
+            <div><strong>{tTarget}</strong><span>الهدف</span></div>
+            <div><strong style={{ color: '#8EE3B5' }}>{tDone}</strong><span>المرصود</span></div>
+            <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, tTarget - tDone)}</strong><span>المتبقي</span></div>
+            <div><strong>{tPct}%</strong><span>الإنجاز</span></div>
+          </div>
+          <div className="pg" aria-hidden="true"><i style={{ width: `${tPct}%` }} /></div>
+        </section>
+        ) : (
+        <section className="tp-reg">
           <div className="d">
-            {exam ? (
-              <>
-                <small>موعد يوم السرد · {exam.left}</small>
-                <b><bdi dir="ltr">{exam.date}</bdi> هـ</b>
-              </>
-            ) : (
-              <>
-                <small>تسجيل الأجزاء</small>
-                <b>{activeProgramName || 'برنامج السرد'}</b>
-              </>
-            )}
+            {exam ? (<><small>موعد يوم السرد · {exam.left}</small><b><bdi dir="ltr">{exam.date}</bdi> هـ</b></>) : (<><small>تسجيل الأجزاء</small><b>{activeProgramName || 'برنامج السرد'}</b></>)}
           </div>
-          <div className="k">
-            <b><i>{doneCount}</i><span>/</span><span>{rows.length}</span></b>
-          </div>
+          <div className="k"><b><i>{doneCount}</i><span>/</span><span>{rows.length}</span></b></div>
           <div className="pg" aria-hidden="true"><i style={{ width: `${rows.length ? Math.round((doneCount / rows.length) * 100) : 0}%` }} /></div>
         </section>
+        )}
+
+        {tab === 'rep' && (
+          <>
+            <div className="u-search" style={{ margin: '0 0 10px' }}>
+              <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+              <input value={rq} onChange={(e) => setRq(e.target.value)} placeholder="بحث باسم الطالب..." />
+            </div>
+            <div className="tr-card">
+              <table className="tr-t">
+                <thead><tr><th>الطالب</th><th>الأحزاب</th><th>المرصود</th><th>المتبقي</th><th>النسبة</th><th aria-hidden="true" /></tr></thead>
+                <tbody>
+                  {repRows.length === 0 ? (
+                    <tr><td colSpan={6} className="tr-empty">لا يوجد طلاب سُجّلت أحزابهم</td></tr>
+                  ) : repRows.map((r) => {
+                    const left = Math.max(0, r.target - r.memorized);
+                    return (
+                      <tr key={r.id} onClick={() => setSel(r.id)}>
+                        <td className="nm">{r.name}</td>
+                        <td>{r.target}</td>
+                        <td>{r.memorized}</td>
+                        <td style={{ color: left > 0 ? 'var(--bad)' : undefined }}>{left > 0 ? left : '—'}</td>
+                        <td style={{ color: r.scoredCount > 0 ? pctColor(r.avgScore) : 'var(--ink3)' }}>{r.scoredCount > 0 ? `${r.avgScore}%` : '—'}</td>
+                        <td className="ch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {tab === 'reg' && (<>
         {registration && (
           <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
@@ -1175,7 +1245,7 @@ export function TeacherPortalClient({
                     <td>
                       <RegStatus row={r} />
                       {r.scoredCount > 0 && (
-                        <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
+                        <div className="tp-prog">المرصود {r.memorized} من {r.target} · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
                       )}
                     </td>
                     <td>
@@ -1220,7 +1290,7 @@ export function TeacherPortalClient({
                     <RegStatus row={r} />
                   </div>
                   {r.scoredCount > 0 && (
-                    <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
+                    <div className="tp-prog">المرصود {r.memorized} من {r.target} · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
                   )}
                   <div className="st-stu-actions">
                     <HizbsEditor
@@ -1249,6 +1319,18 @@ export function TeacherPortalClient({
             })}
           </div>
         </div>
+        </>)}
+
+        <nav className="tp-tabs" aria-label="أقسام البوابة">
+          <button type="button" aria-pressed={tab === 'reg'} onClick={() => { setTab('reg'); window.scrollTo(0, 0); }}>
+            <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+            التسجيل
+          </button>
+          <button type="button" aria-pressed={tab === 'rep'} onClick={() => { setTab('rep'); window.scrollTo(0, 0); }}>
+            <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+            التقرير
+          </button>
+        </nav>
         </>
       )}
     </div>
