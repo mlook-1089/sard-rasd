@@ -91,10 +91,12 @@ export default function AbsencesReportPage() {
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(r);
     }
+    // الطلاب داخل كل لجنة يحافظون على ترتيب الجدول (حسب العمود المختار)
+    const gdir = sortKey === 'committeeName' && sortDir === 'desc' ? -1 : 1;
     return Array.from(m.entries())
-      .sort((a, b) => a[0].localeCompare(b[0], 'ar'))
-      .map(([name, list]) => ({ name, list: [...list].sort((a, b) => a.name.localeCompare(b.name, 'ar')) }));
-  }, [filtered]);
+      .sort((a, b) => a[0].localeCompare(b[0], 'ar') * gdir)
+      .map(([name, list]) => ({ name, list }));
+  }, [filtered, sortKey, sortDir]);
 
   return (
     <div className="u-page">
@@ -131,14 +133,24 @@ export default function AbsencesReportPage() {
           .ab-filters select.u-input { width: 100%; min-width: 0; }
           .ab-seg-m { display: flex; margin-bottom: 8px; }
           .ab-seg-m > button { padding: 7px 0; font-size: 12.5px; }
+          .ab-card-m { padding: 0 !important; overflow: hidden; }
           .ab-mobile { display: block; }
-          .ab-group + .ab-group { margin-top: 12px; }
-          .ab-group-h { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 700; color: var(--ink2); padding: 0 2px 4px; border-bottom: 1px solid var(--line); }
-          .ab-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
-          .ab-row:last-child { border-bottom: 0; }
-          .ab-row b { display: block; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
-          .ab-row .u-muted { font-size: 11.5px; margin-top: 1px; }
-          .ab-row .u-pill { flex-shrink: 0; }
+          .ab-mt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+          .ab-mt thead th { position: sticky; top: 0; z-index: 1; background: var(--card2); color: var(--ink3); font-size: 11px; font-weight: 700; text-align: start; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+          .ab-mt td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+          .ab-mt tbody tr:not(.ab-mt-g):nth-child(odd) td { background: var(--card2); }
+          .ab-mt tbody:last-child tr:last-child td { border-bottom: 0; }
+          .ab-mt td b { display: block; font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+          .ab-mt td small { display: block; font-size: 10.5px; color: var(--ink3); margin-top: 1px; }
+          .ab-mt td.m { color: var(--ink2); font-size: 12px; white-space: nowrap; }
+          .ab-mt .c { text-align: center; width: 1%; white-space: nowrap; }
+          .ab-mt-g td { background: var(--muted-bg); padding: 6px 10px; font-size: 11.5px; font-weight: 800; color: var(--brand); }
+          .ab-mt-g td span { margin-inline-end: 6px; }
+          .ab-mt-g td em { font-style: normal; font-weight: 600; color: var(--ink3); font-size: 11px; }
+          .ab-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; }
+          .ab-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+          .ab-dot.bad { color: var(--bad); }
+          .ab-dot.warn { color: var(--warn); }
         }
       ` }} />
 
@@ -194,7 +206,7 @@ export default function AbsencesReportPage() {
         </div>
       )}
 
-      <div className="u-card">
+      <div className={`u-card${!loading && filtered.length > 0 ? ' ab-card-m' : ''}`}>
         {loading ? (
           <div className="u-empty">...جاري التحميل</div>
         ) : filtered.length === 0 ? (
@@ -231,23 +243,34 @@ export default function AbsencesReportPage() {
             </div>
 
             <div className="ab-mobile">
-              {groups.map((g) => (
-                <div key={g.name} className="ab-group">
-                  <div className="ab-group-h">
-                    <span>{g.name}</span>
-                    <span className="u-muted">{g.list.length}</span>
-                  </div>
-                  {g.list.map((r) => (
-                    <div key={r.id} className="ab-row">
-                      <div style={{ minWidth: 0 }}>
-                        <b>{r.name}</b>
-                        <div className="u-muted">{[r.circleName, r.level].filter(Boolean).join(' · ') || '—'}</div>
-                      </div>
-                      <span className={`u-pill ${r.status === 'غائب' ? 'bad' : 'warn'}`}>{r.status}</span>
-                    </div>
-                  ))}
-                </div>
-              ))}
+              <table className="ab-mt">
+                <thead>
+                  <tr>
+                    <th className="ab-th" onClick={() => toggleSort('name')}>الطالب{sortIcon('name')}</th>
+                    <th className="ab-th" onClick={() => toggleSort('circleName')}>الحلقة{sortIcon('circleName')}</th>
+                    <th className="ab-th c" onClick={() => toggleSort('status')}>الحالة{sortIcon('status')}</th>
+                  </tr>
+                </thead>
+                {groups.map((g) => (
+                  <tbody key={g.name}>
+                    <tr className="ab-mt-g">
+                      <td colSpan={3}><span>{g.name}</span><em>{g.list.length}</em></td>
+                    </tr>
+                    {g.list.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <b>{r.name}</b>
+                          {r.level && <small>{r.level}</small>}
+                        </td>
+                        <td className="m">{r.circleName || '—'}</td>
+                        <td className="c">
+                          <span className={`ab-dot ${r.status === 'غائب' ? 'bad' : 'warn'}`}>{r.status === 'غائب' ? 'غائب' : 'لم يُسجَّل'}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </table>
             </div>
           </>
         )}
