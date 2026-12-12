@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { students, studentHizbs, sessions, circles, committees, settings } from '@/lib/schema';
-import { and, count, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, count, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { getActiveProgram } from '@/lib/activeProgram';
 import { groupedLevelName } from '@/lib/levelGroups';
 
@@ -92,6 +92,26 @@ export async function GET() {
   const byId = new Map<number, number>();
   for (const r of perStudent) byId.set(r.studentId, Number(r.c));
 
+  // أفضل درجة لكل حزب لكل طالب → نجمعها، فتُقسم على الهدف لتعطي
+  // نفس نسبة تقرير الطلاب (الحزب غير المقروء = 0).
+  const bestScoreFilter = useProgFilter && progFilter
+    ? and(progFilter, eq(sessions.cancelled, false), isNotNull(sessions.score))
+    : and(eq(sessions.cancelled, false), isNotNull(sessions.score));
+  const bestRows = await db
+    .select({
+      studentId: sessions.studentId,
+      hizbNumber: sessions.hizbNumber,
+      bestScore: sql<number>`MAX(${sessions.score})`
+    })
+    .from(sessions)
+    .where(bestScoreFilter)
+    .groupBy(sessions.studentId, sessions.hizbNumber);
+  const bestSumById = new Map<number, number>();
+  for (const b of bestRows) {
+    if (b.bestScore == null) continue;
+    bestSumById.set(b.studentId, (bestSumById.get(b.studentId) ?? 0) + Number(b.bestScore));
+  }
+
   const studs = await db.select().from(students);
   const allCircles = await db.select().from(circles);
   const targetsPerStudent = await db
@@ -124,8 +144,9 @@ export async function GET() {
     completion: { label: labels.completion, value: completion }
   };
 
+  type HonorRow = { id: number; name: string; memorized: number; target: number; scorePct: number };
   const hasDistinctLevels = studs.some((s) => Boolean(s.level && s.level.trim()));
-  const byLevel = new Map<string, { id: number; name: string; memorized: number; target: number }[]>();
+  const byLevel = new Map<string, HonorRow[]>();
   for (const s of studs) {
     // الطلاب بلا مستوى صحيح لا يظهرون في اللوحة — ما نضيف لهم عمودًا عامًّا
     const key = hasDistinctLevels
@@ -135,40 +156,41 @@ export async function GET() {
     const bucket = byLevel.get(key) ?? [];
     const mem = byId.get(s.id) ?? 0;
     const rawTgt = targetById.get(s.id) ?? 0;
-    bucket.push({
-      id: s.id,
-      name: s.name,
-      memorized: mem,
-      target: rawTgt > 0 ? rawTgt : mem
-    });
+    const target = rawTgt > 0 ? rawTgt : mem;
+    const bestSum = bestSumById.get(s.id) ?? 0;
+    const scorePct = target > 0 ? Math.round((bestSum / target) * 10) / 10 : 0;
+    bucket.push({ id: s.id, name: s.name, memorized: mem, target, scorePct });
     byLevel.set(key, bucket);
   }
 
   const columns = Array.from(byLevel.entries())
     .map(([level, rows]) => ({
       level,
-      rows: rows.sort((a, b) => (b.memorized - a.memorized) || a.name.localeCompare(b.name, 'ar'))
+      rows: rows.sort((a, b) => (b.scorePct - a.scorePct) || (b.memorized - a.memorized) || a.name.localeCompare(b.name, 'ar'))
     }))
     .sort((a, b) => a.level.localeCompare(b.level, 'ar'));
 
   if (allCircles.length > 0) {
-    const circleRows = allCircles.map((c) => {
+    const circleRows: HonorRow[] = allCircles.map((c) => {
       const cStuds = studs.filter((s) => s.circleId === c.id);
       let memSum = 0;
       let tgtSum = 0;
+      let bestSumAll = 0;
       for (const s of cStuds) {
         const m = byId.get(s.id) ?? 0;
         const t = targetById.get(s.id) ?? 0;
         memSum += m;
         tgtSum += t > 0 ? t : m;
+        bestSumAll += bestSumById.get(s.id) ?? 0;
       }
       return {
         id: c.id,
         name: c.name,
         memorized: memSum,
-        target: tgtSum
+        target: tgtSum,
+        scorePct: tgtSum > 0 ? Math.round((bestSumAll / tgtSum) * 10) / 10 : 0
       };
-    }).sort((a, b) => (b.memorized - a.memorized) || a.name.localeCompare(b.name, 'ar'));
+    }).sort((a, b) => (b.scorePct - a.scorePct) || (b.memorized - a.memorized) || a.name.localeCompare(b.name, 'ar'));
 
     columns.push({
       level: 'ترتيب الحلقات',

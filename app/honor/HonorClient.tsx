@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import BrandLogo from '@/components/BrandLogo';
 
 type Stat = { label: string; value: number };
-type Row = { id: number; name: string; memorized: number; target: number };
+type Row = { id: number; name: string; memorized: number; target: number; scorePct?: number };
 type Column = { level: string; rows: Row[] };
 
 export type HonorData = {
@@ -220,16 +220,18 @@ export default function HonorClient({ initialData = null }: { initialData?: Hono
                   {rows.length === 0 ? (
                     <div className="hn-empty">لم يُسمِّع أحد بعد</div>
                   ) : rows.map((r, i) => {
-                    const pct = r.target > 0 ? Math.min(100, Math.round((r.memorized / r.target) * 100)) : 0;
+                    const pct = r.scorePct ?? (r.target > 0 ? Math.round((r.memorized / r.target) * 100) : 0);
+                    const barWidth = Math.min(100, Math.round(pct));
+                    const pctLabel = pct % 1 === 0 ? pct.toFixed(0) : pct.toFixed(1);
                     return (
                       <div key={r.id} className={`hn-row${i < 3 ? ` t${i + 1}` : ''}`}>
                         <span className="hn-rk">{i + 1}</span>
                         <div className="hn-nm">
                           <b title={r.name}>{r.name}</b>
-                          <div className="hn-pg"><i style={{ width: `${pct}%` }} /></div>
+                          <div className="hn-pg"><i style={{ width: `${barWidth}%` }} /></div>
                         </div>
                         <div className="hn-sc">
-                          <b>{pct}%</b>
+                          <b>{pctLabel}%</b>
                           <small><bdi dir="rtl">{r.memorized}{'\u200F'}/{r.target}</bdi> حزب</small>
                         </div>
                       </div>
