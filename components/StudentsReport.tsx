@@ -274,6 +274,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         }
         .st-rpt-table th:hover { color: #fff; }
         .st-tr { cursor: pointer; }
+        .st-rpt-table thead tr { background: var(--brand); }
+        .st-rpt-table th.c-p { padding-inline-start: 16px; }
         .st-rpt-table .ch { width: 1%; padding-inline: 2px 10px; cursor: default; }
         .st-rpt-table td.ch { color: var(--ink3); opacity: .55; }
         .st-rpt-table td.ch svg { display: block; }
@@ -462,7 +464,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
                 <th className="n c-t" onClick={() => toggleSort('target')}>الأحزاب{sortGlyph('target')}</th>
                 <th className="n c-m" onClick={() => toggleSort('recorded')}>المرصود{sortGlyph('recorded')}</th>
                 <th className="n c-l" onClick={() => toggleSort('left')}>المتبقي{sortGlyph('left')}</th>
-                <th className="n" onClick={() => toggleSort('avgScore')}>النسبة{sortGlyph('avgScore')}</th>
+                <th className="n c-p" onClick={() => toggleSort('avgScore')}>النسبة{sortGlyph('avgScore')}</th>
                 <th className="ch" aria-hidden="true" />
               </tr>
             </thead>
