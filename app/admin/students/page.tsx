@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HIZB_PRESETS, juzForHizb } from '@/lib/hizbPresets';
+import { committeeNumber } from '@/lib/committeeLabel';
 
 type Row = {
   id: number;
@@ -482,7 +483,9 @@ export default function StudentsPage() {
             const hizbCount = Array.isArray(r.hizbs) ? r.hizbs.length : (r.hizbsCount ?? 0);
             const hasPhone = Boolean(r.parentPhone && formatSaudiPhone(r.parentPhone));
             const stColor = pill.variant === 'warn' ? 'var(--warn)' : pill.variant === 'info' ? 'var(--brand-ink)' : 'var(--ink3)';
-            const meta = [r.circleName, r.committeeName].filter(Boolean).join(' · ') || '—';
+            // [رقم اللجنة] الحلقة، مثل التقارير
+            const cn = r.committeeName ? committeeNumber(r.committeeName) : null;
+            const meta = [r.committeeName ? (cn != null ? `[${cn}]` : r.committeeName) : '', r.circleName].filter(Boolean).join(' ') || '—';
             return (
               <div key={r.id} className={`st-row${selectedIds.has(r.id) ? ' sel' : ''}`} onClick={() => setEditing(r)} role="button" tabIndex={0}
                 onKeyDown={(e) => { if (e.key === 'Enter') setEditing(r); }}>
