@@ -79,8 +79,6 @@ export async function GET() {
     .from(sessions)
     .where(passedFilter);
 
-  const [targetSum] = await db.select({ c: count() }).from(studentHizbs);
-
   const perStudent = await db
     .select({
       studentId: sessions.studentId,
@@ -123,19 +121,14 @@ export async function GET() {
   const targetById = new Map<number, number>();
   for (const r of targetsPerStudent) targetById.set(r.id, Number(r.c));
 
-  let computedTargetsSum = 0;
-  for (const s of studs) {
-    const mem = byId.get(s.id) ?? 0;
-    const rawTgt = targetById.get(s.id) ?? 0;
-    computedTargetsSum += rawTgt > 0 ? rawTgt : mem;
-  }
-
   const hizbsDone = Number(uniqPassed?.c ?? 0);
-  const rawTarget = Number(targetSum?.c ?? 0);
-  const effectiveTarget = rawTarget > 0 ? rawTarget : computedTargetsSum;
-  const completion = effectiveTarget > 0
-    ? Math.min(100, Math.round((hizbsDone / effectiveTarget) * 100))
-    : (hizbsDone > 0 ? 100 : 0);
+
+  // نسبة الإنجاز = متوسط درجات كل الجلسات المسمعة (غير الملغاة) في البرنامج النشط.
+  const [avgRow] = await db
+    .select({ avg: sql<number>`AVG(${sessions.score})` })
+    .from(sessions)
+    .where(bestScoreFilter);
+  const completion = avgRow?.avg != null ? Math.round(Number(avgRow.avg)) : 0;
 
   const stats = {
     hizbs: { label: labels.hizbs, value: hizbsDone },
