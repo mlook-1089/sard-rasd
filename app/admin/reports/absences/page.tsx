@@ -81,12 +81,27 @@ export default function AbsencesReportPage() {
     return <span style={{ marginInlineStart: 4, fontSize: 11 }}>{sortDir === 'asc' ? '▲' : '▼'}</span>;
   }
 
+  const filtersActive = Boolean(q.trim() || circleFilter || committeeFilter || statusFilter !== 'all');
+
+  // الجوال: تجميع النتائج حسب اللجنة، مرتبة أبجديًا
+  const groups = useMemo(() => {
+    const m = new Map<string, Row[]>();
+    for (const r of filtered) {
+      const k = r.committeeName || 'بدون لجنة';
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(r);
+    }
+    return Array.from(m.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'ar'))
+      .map(([name, list]) => ({ name, list: [...list].sort((a, b) => a.name.localeCompare(b.name, 'ar')) }));
+  }, [filtered]);
+
   return (
     <div className="u-page">
       <div className="u-top" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h1>تقرير الطلاب غير الحاضرين</h1>
-          <small className="u-muted" style={{ fontSize: 12 }}>البرنامج الفعّال — الغائبون ومن لم يُسجَّل حضورهم.</small>
+          <div className="u-sub">البرنامج الفعّال — الغائبون ومن لم يُسجَّل حضورهم.</div>
         </div>
         <div className="u-actions" style={{ marginTop: 0 }}>
           <ExportButton href="/api/reports/absences" />
@@ -102,51 +117,82 @@ export default function AbsencesReportPage() {
       <style dangerouslySetInnerHTML={{ __html: `
         .ab-th { cursor: pointer; user-select: none; white-space: nowrap; }
         .ab-th:hover { background: rgba(15, 118, 110, 0.08); }
-        .ab-mobile { display: none; }
+        .ab-mobile, .ab-seg-m { display: none; }
+        .ab-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+        .ab-filters .u-search { flex: 1 1 220px; margin-bottom: 0; }
+        .ab-filters select.u-input { width: auto; min-width: 140px; }
+        .ab-count { font-size: 12px; color: var(--ink3); margin: 0 2px 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .ab-count button { border: 0; background: none; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; padding: 4px 2px; display: none; }
         @media (max-width: 767px) {
-          .ab-desktop { display: none !important; }
-          .ab-mobile { display: flex; flex-direction: column; gap: 10px; }
+          .ab-count button { display: inline; }
+          .ab-desktop, .ab-status-d, .ab-clear-d { display: none !important; }
+          .ab-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; margin-bottom: 8px; }
+          .ab-filters .u-search { grid-column: 1 / -1; }
+          .ab-filters select.u-input { width: 100%; min-width: 0; }
+          .ab-seg-m { display: flex; margin-bottom: 8px; }
+          .ab-seg-m > button { padding: 7px 0; font-size: 12.5px; }
+          .ab-mobile { display: block; }
+          .ab-group + .ab-group { margin-top: 12px; }
+          .ab-group-h { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 700; color: var(--ink2); padding: 0 2px 4px; border-bottom: 1px solid var(--line); }
+          .ab-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+          .ab-row:last-child { border-bottom: 0; }
+          .ab-row b { display: block; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+          .ab-row .u-muted { font-size: 11.5px; margin-top: 1px; }
+          .ab-row .u-pill { flex-shrink: 0; }
         }
       ` }} />
 
       <div className="u-grid3" style={{ marginBottom: 12 }}>
         <div className="u-stat">
-          <b>{rows.length}</b>
-          <span>الإجمالي</span>
+          <div className="l">الإجمالي</div>
+          <div className="v">{rows.length}</div>
         </div>
         <div className="u-stat">
-          <b style={{ color: 'var(--bad)' }}>{totalAbsent}</b>
-          <span>سُجِّلوا غائبين</span>
+          <div className="l">سُجِّلوا غائبين</div>
+          <div className="v" style={{ color: 'var(--bad)' }}>{totalAbsent}</div>
         </div>
         <div className="u-stat">
-          <b style={{ color: 'var(--warn)' }}>{totalUnset}</b>
-          <span>لم يُسجَّل حضورهم</span>
+          <div className="l">لم يُسجَّل حضورهم</div>
+          <div className="v" style={{ color: 'var(--warn)' }}>{totalUnset}</div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-        <div className="u-search" style={{ flex: '1 1 220px', marginBottom: 0 }}>
+      <div className="ab-filters">
+        <div className="u-search">
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الطالب أو الهوية أو الجوال..." />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث بالاسم أو الهوية أو الجوال..." />
         </div>
-        <select className="u-input" style={{ width: 'auto', minWidth: 140 }} value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)}>
+        <select className="u-input" value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)}>
           <option value="">كل اللجان</option>
           {committees.map((c) => (<option key={c} value={c}>{c}</option>))}
         </select>
-        <select className="u-input" style={{ width: 'auto', minWidth: 140 }} value={circleFilter} onChange={(e) => setCircleFilter(e.target.value)}>
+        <select className="u-input" value={circleFilter} onChange={(e) => setCircleFilter(e.target.value)}>
           <option value="">كل الحلقات</option>
           {circles.map((c) => (<option key={c} value={c}>{c}</option>))}
         </select>
-        <select className="u-input" style={{ width: 'auto', minWidth: 140 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
+        <select className="u-input ab-status-d" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
           <option value="all">الكل</option>
           <option value="غائب">غائب فقط</option>
           <option value="لم يُسجَّل">لم يُسجَّل فقط</option>
         </select>
-        <button type="button" onClick={clear} className="u-btn u-btn-g sm" style={{ whiteSpace: 'nowrap' }}>
+        <button type="button" onClick={clear} className="u-btn u-btn-g sm ab-clear-d" style={{ whiteSpace: 'nowrap' }}>
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
           <span>مسح الفلتر</span>
         </button>
       </div>
+
+      <div className="u-seg ab-seg-m" role="group" aria-label="الحالة">
+        <button type="button" className={statusFilter === 'all' ? 'on' : ''} onClick={() => setStatusFilter('all')}>الكل</button>
+        <button type="button" className={statusFilter === 'غائب' ? 'on-bad' : ''} onClick={() => setStatusFilter('غائب')}>غائب</button>
+        <button type="button" className={statusFilter === 'لم يُسجَّل' ? 'on-warn' : ''} onClick={() => setStatusFilter('لم يُسجَّل')}>لم يُسجَّل</button>
+      </div>
+
+      {!loading && rows.length > 0 && (
+        <div className="ab-count">
+          <span>{filtersActive ? `${filtered.length} من ${rows.length} طالب` : `${rows.length} طالب`}</span>
+          {filtersActive && <button type="button" onClick={clear}>مسح الفلتر</button>}
+        </div>
+      )}
 
       <div className="u-card">
         {loading ? (
@@ -185,17 +231,21 @@ export default function AbsencesReportPage() {
             </div>
 
             <div className="ab-mobile">
-              {filtered.map((r) => (
-                <div key={r.id} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 12, background: 'var(--card)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <b>{r.name}</b>
-                    <span className={`u-pill ${r.status === 'غائب' ? 'bad' : 'warn'}`}>{r.status}</span>
+              {groups.map((g) => (
+                <div key={g.name} className="ab-group">
+                  <div className="ab-group-h">
+                    <span>{g.name}</span>
+                    <span className="u-muted">{g.list.length}</span>
                   </div>
-                  <div className="u-muted" style={{ fontSize: 12.5, lineHeight: 1.7 }}>
-                    <div>اللجنة: {r.committeeName}</div>
-                    <div>الحلقة: {r.circleName}</div>
-                    {r.level && <div>المستوى: {r.level}</div>}
-                  </div>
+                  {g.list.map((r) => (
+                    <div key={r.id} className="ab-row">
+                      <div style={{ minWidth: 0 }}>
+                        <b>{r.name}</b>
+                        <div className="u-muted">{[r.circleName, r.level].filter(Boolean).join(' · ') || '—'}</div>
+                      </div>
+                      <span className={`u-pill ${r.status === 'غائب' ? 'bad' : 'warn'}`}>{r.status}</span>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
