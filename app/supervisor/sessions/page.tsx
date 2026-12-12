@@ -14,11 +14,18 @@ function dayLabel(d: Date) {
   }
 }
 const timeOf = (d: Date) => d.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+const DD_CHEV = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
+function fmtDur(sec: number | null) {
+  if (!sec && sec !== 0) return '—';
+  const m = Math.floor(sec / 60), x = sec % 60;
+  return `${m}د ${x}ث`;
+}
 
 export default function SupSessions() {
   const [rows, setRows] = useState<any[]>([]);
   const [q, setQ] = useState('');
-  const [onlyFailed, setOnlyFailed] = useState(false);
+  const [res, setRes] = useState<'all' | 'ok' | 'bad'>('all');
+  const [reciterFilter, setReciterFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any | null>(null);
   const [deleting, setDeleting] = useState<any | null>(null);
@@ -35,12 +42,21 @@ export default function SupSessions() {
   }
   useEffect(() => { load(); }, []);
 
+  const recitersList = useMemo(() => Array.from(new Set(rows.map((r) => String(r.reciterName || '').trim()).filter(Boolean))).sort((x, y) => x.localeCompare(y, 'ar')), [rows]);
+  const scoped = useMemo(() => rows.filter((r) => !r.cancelled && (!reciterFilter || String(r.reciterName || '').trim() === reciterFilter)), [rows, reciterFilter]);
+  const okN = scoped.filter((r) => r.passed === true).length;
+  const badN = scoped.filter((r) => r.passed === false).length;
+  const scoredRows = scoped.filter((r) => r.score != null);
+  const avgScore = scoredRows.length ? Math.round(scoredRows.reduce((t, r) => t + Number(r.score), 0) / scoredRows.length) : 0;
+  const todayN = scoped.filter((r) => dayKey(new Date(r.startedAt)) === dayKey(new Date())).length;
+  const comName = rows.find((r) => r.committeeName)?.committeeName || 'سجل اللجنة';
+
   const groups = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    const list = rows
-      .filter((r) => !onlyFailed || (r.score != null && !r.passed))
-      .filter((r) => !query || [r.studentName, r.reciterName, String(r.hizbNumber)].some((x) => (x || '').toString().toLowerCase().includes(query)))
-      .sort((a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime());
+    const query = q.trim();
+    const list = scoped
+      .filter((r) => res === 'all' || (res === 'ok' ? r.passed === true : r.passed === false))
+      .filter((r) => !query || [r.studentName, r.reciterName, String(r.hizbNumber ?? '')].some((x) => String(x || '').includes(query)))
+      .sort((x, y) => new Date(y.startedAt || 0).getTime() - new Date(x.startedAt || 0).getTime() || (y.id ?? 0) - (x.id ?? 0));
     const out: { key: string; label: string; items: any[] }[] = [];
     for (const r of list) {
       const d = new Date(r.startedAt);
@@ -50,21 +66,17 @@ export default function SupSessions() {
       g.items.push(r);
     }
     return out;
-  }, [rows, q, onlyFailed]);
+  }, [scoped, q, res]);
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
-  const failedCount = rows.filter((r) => r.score != null && !r.passed).length;
 
   return (
-    <div className="u-page sl-page">
+    <div className="u-page">
       <style dangerouslySetInnerHTML={{ __html: `
         .sl-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
         .sl-head h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 800; color: var(--ink); }
         .sl-xl { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ok); font-size: 13px; font-weight: 800; text-decoration: none; }
-        .sl-tools { display: flex; gap: 8px; margin-bottom: 12px; }
-        .sl-tools .u-search { flex: 1 1 0; min-width: 0; margin: 0; }
-        .sl-seg button { white-space: nowrap; }
         .sl-seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; flex-shrink: 0; }
-        .sl-seg button { border: 0; background: none; font-family: inherit; font-size: 12.5px; font-weight: 800; color: var(--ink3); padding: 0 10px; border-radius: 9px; cursor: pointer; }
+        .sl-seg button { border: 0; background: none; font-family: inherit; font-size: 12.5px; font-weight: 800; color: var(--ink3); padding: 0 10px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
         .sl-seg button.on { background: var(--brand); color: #fff; }
         .sl-day { margin: 14px 4px 6px; display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--ink2); }
         .sl-day small { font-weight: 700; color: var(--ink3); }
@@ -73,45 +85,71 @@ export default function SupSessions() {
         .sl-row:first-child { border-top: 0; }
         .sl-row:active { background: color-mix(in srgb, var(--brand) 6%, var(--card)); }
         .sl-sc { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
-        .sl-sc.ok { background: color-mix(in srgb, var(--ok) 13%, var(--card)); color: var(--ok); }
-        .sl-sc.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); color: var(--bad); }
-        .sl-sc.na { background: var(--card2, #F1F5F9); color: var(--ink3); }
+        .sl-sc.ok { background: #167A45; color: #fff; }
+        .sl-sc.bad { background: #A8261C; color: #fff; }
+        .sl-sc.na { background: #5B6676; color: #fff; font-size: 11px; }
         .sl-tx { flex: 1; min-width: 0; }
         .sl-tx b { display: block; font-size: 14px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sl-tx span { display: block; margin-top: 1px; font-size: 11.5px; color: var(--ink3); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .sl-tx .e { color: var(--bad); } .sl-tx .a { color: var(--warn); }
-        .sl-tm { flex-shrink: 0; font-size: 11px; color: var(--ink3); font-weight: 700; }
+        .sl-tx .e { color: var(--bad); font-style: normal; } .sl-tx .a { color: var(--warn); font-style: normal; }
+        .sr-info { padding: 12px 14px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #1E293B, #3B4A63); margin-bottom: 12px; }
+        .sl-tx .rc { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--ink2); font-weight: 700; }
+        .sl-tx .rc svg { flex-shrink: 0; color: var(--gold); }
+        .sr-info .t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+        .sr-info .t span { font-size: 13px; font-weight: 800; }
+        .sr-info .t small { font-size: 11.5px; font-weight: 600; opacity: .72; }
+        .sr-info .ks { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .sr-info .ks > * { text-align: center; padding: 3px 4px 5px; }
+        .sr-info .ks > button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 10px; }
+        .sr-info .ks > button.on { background: rgba(255,255,255,.14); }
+        .sr-info .ks > * + * { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .sr-info .ks b { display: block; font-size: 22px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .sr-info .ks small { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .sr-dds { display: flex; gap: 8px; margin-bottom: 10px; }
+        .sr-dd { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 11px; height: 42px; }
+        .sr-dd .k { color: var(--ink3); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+        .sr-dd select { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 800; color: var(--ink); padding: 0; outline: none; cursor: pointer; text-overflow: ellipsis; }
+        .sr-dd svg { color: var(--ink3); flex-shrink: 0; pointer-events: none; }
+        .sr-xl { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; border-radius: 12px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--ok) 30%, var(--line)); color: var(--ok); font-weight: 800; font-size: 13px; text-decoration: none; white-space: nowrap; }
+        .sl-ch { flex-shrink: 0; color: var(--ink3); opacity: .55; display: grid; }
+        .sl-tm { flex-shrink: 0; display: grid; justify-items: end; gap: 1px; font-size: 11px; color: var(--ink3); font-weight: 700; }
       ` }} />
 
-      <div className="sl-head">
-        <h1>سجل اللجنة</h1>
-        <a href="/api/reports/sessions" className="sl-xl">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4"/></svg>
+      {err && <div role="alert" className="u-note bad" style={{ position: 'sticky', top: 8, zIndex: 20, boxShadow: 'var(--shadow-lg)' }}>⚠ {err}</div>}
+
+      {!loading && (
+        <section className="sr-info">
+          <div className="t"><span>{reciterFilter ? `المسمّع ${reciterFilter}` : comName}</span><small>متوسط الدرجات {avgScore}%</small></div>
+          <div className="ks">
+            <button type="button" className={res === 'all' ? 'on' : ''} onClick={() => setRes('all')}><b>{scoped.length}</b><small>الكل</small></button>
+            <button type="button" className={res === 'ok' ? 'on' : ''} onClick={() => setRes(res === 'ok' ? 'all' : 'ok')}><b style={{ color: '#4CD98A' }}>{okN}</b><small>مجتاز</small></button>
+            <button type="button" className={res === 'bad' ? 'on' : ''} onClick={() => setRes(res === 'bad' ? 'all' : 'bad')}><b style={{ color: '#FF7A7A' }}>{badN}</b><small>راسب</small></button>
+            <div><b>{todayN}</b><small>اليوم</small></div>
+          </div>
+        </section>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+        <label className="sr-dd"><span className="k">المسمّع</span>
+          <select value={reciterFilter} onChange={(e) => setReciterFilter(e.target.value)}>
+            <option value="">الكل</option>
+            {recitersList.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>{DD_CHEV}
+        </label>
+        <a className="sr-xl" href="/api/reports/sessions" download>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" /><path d="M6 8h12M6 12h12M6 16h12M11 6v12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" /></svg>
           إكسل
         </a>
       </div>
-
-      {err && (
-        <div role="alert" className="u-note bad" style={{ position: 'sticky', top: 8, zIndex: 20, boxShadow: 'var(--shadow-lg)' }}>⚠ {err}</div>
-      )}
-
-      <div className="sl-tools">
-        <div className="u-search">
-          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="طالب، مسمّع، أو رقم حزب" />
-        </div>
-        <div className="sl-seg" role="group" aria-label="تصفية النتائج">
-          <button type="button" className={!onlyFailed ? 'on' : ''} onClick={() => setOnlyFailed(false)}>الكل</button>
-          <button type="button" className={onlyFailed ? 'on' : ''} onClick={() => setOnlyFailed(true)}>راسب {failedCount > 0 ? failedCount : ''}</button>
-        </div>
+      <div className="u-search" style={{ margin: '6px 0 4px' }}>
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="طالب، مسمّع، أو رقم حزب" />
       </div>
 
       {loading ? (
         <div className="u-card"><div className="u-empty">...جاري التحميل</div></div>
-      ) : rows.length === 0 ? (
-        <div className="u-card"><div className="u-empty">لا توجد سجلات</div></div>
       ) : shown === 0 ? (
-        <div className="u-card"><div className="u-empty">لا توجد نتائج</div></div>
+        <div className="u-card"><div className="u-empty">{rows.length === 0 ? 'لا توجد سجلات' : 'لا توجد نتائج'}</div></div>
       ) : (
         groups.map((g) => (
           <section key={g.key}>
@@ -122,17 +160,21 @@ export default function SupSessions() {
                 const cls = r.score == null ? 'na' : r.passed ? 'ok' : 'bad';
                 return (
                   <button key={r.id} type="button" className="sl-row" onClick={() => setEditing(r)}>
-                    <span className={`sl-sc ${cls}`}>{r.score ?? '—'}</span>
+                    <span className={`sl-sc ${cls}`}>{r.score ?? 'جارية'}</span>
                     <span className="sl-tx">
                       <b>{r.studentName}</b>
                       <span>
                         حزب {r.hizbNumber}
-                        {Number(r.errors) > 0 && <> · <i className="e" style={{ fontStyle: 'normal' }}>{r.errors} خطأ</i></>}
-                        {Number(r.alerts) > 0 && <> · <i className="a" style={{ fontStyle: 'normal' }}>{r.alerts} تنبيه</i></>}
-                        {r.reciterName ? ` · ${r.reciterName}` : ''}
+                        {Number(r.errors) > 0 && <> · <i className="e">{r.errors} خطأ</i></>}
+                        {Number(r.alerts) > 0 && <> · <i className="a">{r.alerts} تنبيه</i></>}
                       </span>
+                      <span className="rc"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0014 0M12 18v3" /></svg>{r.reciterName ? r.reciterName : 'بدون اسم'}</span>
                     </span>
-                    <span className="sl-tm">{timeOf(d)}</span>
+                    <span className="sl-tm">
+                      <span>{timeOf(d)}</span>
+                      {r.durationSeconds ? <span>{fmtDur(r.durationSeconds)}</span> : null}
+                    </span>
+                    <span className="sl-ch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></span>
                   </button>
                 );
               })}
