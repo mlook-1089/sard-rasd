@@ -232,7 +232,7 @@ export default function CirclesPage() {
         .ci-row .n i { font-style: normal; color: var(--ink3); font-weight: 700; font-size: 13px; }
         .ci-row .n.full { color: var(--ok); }
         .ci-row .n { display: inline-grid; justify-items: center; line-height: 1.1; direction: rtl; }
-        .ci-row .n .nv { direction: ltr; }
+        .ci-row .n .nv { direction: rtl; unicode-bidi: isolate; }
         .ci-row .n small { font-size: 9px; font-weight: 600; color: var(--ink3); }
         .ci-row .nolink { font-size: 12px; font-weight: 800; color: var(--warn); }
         .ci-ov { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0,20,35,.45); animation: ciFade .22s ease both; }
@@ -245,10 +245,18 @@ export default function CirclesPage() {
         .ci-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
         .ci-link { border: 0; background: none; font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 6px 2px; color: var(--brand-ink); }
         .ci-link.bad { color: var(--bad); }
+        .ci-hero { padding: 12px 14px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #0C4A4D, #146B6C); margin-bottom: 12px; }
+        .ci-hero .t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+        .ci-hero .t span { font-size: 13px; font-weight: 800; } .ci-hero .t small { font-size: 11.5px; opacity: .72; font-weight: 600; }
+        .ci-hero .r { display: flex; align-items: baseline; gap: 8px; }
+        .ci-hero .r b { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; direction: rtl; unicode-bidi: isolate; } .ci-hero .r b i { font-style: normal; font-size: 14px; opacity: .65; }
+        .ci-hero .r span { flex: 1; font-size: 12px; opacity: .8; font-weight: 700; }
+        .ci-hero .r strong { font-size: 18px; font-weight: 900; }
+        .ci-hero .pg { margin-top: 8px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; } .ci-hero .pg i { display: block; height: 100%; background: #4BE08A; border-radius: 5px; }
       ` }} />
 
       <div className="ci-bar">
-        <span className="grow">{rows.length} حلقة</span>
+        <span className="grow" />
         <button type="button" className="ci-ib" onClick={() => { setShareCopied(false); setShareOpen(true); }} disabled={!rows.some((r) => r.linkToken)} title="مشاركة كل الروابط" aria-label="مشاركة كل الروابط">
           <svg width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v14"/></svg>
         </button>
@@ -257,6 +265,20 @@ export default function CirclesPage() {
           حلقة
         </button>
       </div>
+
+      {!loading && rows.length > 0 && (() => {
+        // ملخص تسجيل الأحزاب لكل الحلقات (بلون تقرير الحلقات)
+        const st = rows.reduce((a, r) => a + Number(r.studentsCount ?? 0), 0);
+        const reg = rows.reduce((a, r) => a + Number(r.registeredStudents ?? 0), 0);
+        const pct = st ? Math.round((reg / st) * 100) : 0;
+        return (
+          <section className="ci-hero">
+            <div className="t"><span>تسجيل الأحزاب</span><small>{rows.length} حلقة · {st} طالب</small></div>
+            <div className="r"><b>{reg}<i>{"\u200F"}/{st}</i></b><span>طالب سُجّلت أحزابهم</span><strong>{pct}%</strong></div>
+            <div className="pg"><i style={{ width: `${pct}%` }} /></div>
+          </section>
+        );
+      })()}
 
       {rows.some((r) => !r.linkToken) && (
         <div className="u-note warn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
@@ -285,7 +307,7 @@ export default function CirclesPage() {
               <div key={r.id} className="ci-row" role="button" tabIndex={0} onClick={() => setExpandedId(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') setExpandedId(r.id); }}>
                 <span className="t">{r.name}{savedId === r.id && <small style={{ color: 'var(--ok)' }}>✓ حُفظ</small>}</span>
                 <span className="e" onClick={(e) => e.stopPropagation()}>
-                  <span className={`n${full ? ' full' : ''}`} title="الطلاب الذين سُجّلت أحزابهم من إجمالي طلاب الحلقة"><span className="nv">{registeredStudents}<i>/{studentsCount}</i></span><small>سجّل أحزابهم</small></span>
+                  <span className={`n${full ? ' full' : ''}`} title="الطلاب الذين سُجّلت أحزابهم من إجمالي طلاب الحلقة"><span className="nv">{registeredStudents}<i>{"\u200F"}/{studentsCount}</i></span><small>سجّل أحزابهم</small></span>
                   {url ? (
                     <>
                       {wa && (
@@ -304,7 +326,7 @@ export default function CirclesPage() {
                     </>
                   ) : <span className="nolink">بدون رابط</span>}
                 </span>
-                <span className="m">{r.teacherName || 'بدون معلم'}{totalTarget > 0 && <> · سمّع <b>{totalMemorized} من {totalTarget}</b> حزب</>}</span>
+                <span className="m">{r.teacherName || 'بدون معلم'}{totalTarget > 0 && <> · المرصود <b>{totalMemorized} من {totalTarget}</b></>}</span>
               </div>
             );
           })}

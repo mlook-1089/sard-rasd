@@ -168,8 +168,16 @@ export default function ProgramsPage() {
 
       {err && <div className="u-note bad" role="alert" style={{ position: 'sticky', top: 8, zIndex: 20, boxShadow: 'var(--shadow-lg)' }}>⚠ {err}</div>}
 
-      <form onSubmit={add} className="u-card">
-        <div className="u-card-h"><h2>إضافة برنامج جديد</h2></div>
+      {/* إضافة برنامج: مطوية لأنها نادرة */}
+      <details className="u-card pg-add">
+        <style dangerouslySetInnerHTML={{ __html: `
+          .pg-add > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 15px; font-weight: 800; color: var(--brand-ink); }
+          .pg-add > summary::-webkit-details-marker { display: none; }
+          .pg-add > summary span { flex: 1; } .pg-add > summary svg { color: var(--ink3); transition: transform .2s; }
+          .pg-add[open] > summary { margin-bottom: 12px; } .pg-add[open] > summary svg { transform: rotate(180deg); }
+        ` }} />
+        <summary><span>+ برنامج جديد</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+      <form onSubmit={add}>
         <div className="u-field">
           <label htmlFor="prog-name">اسم البرنامج</label>
           <input
@@ -189,6 +197,7 @@ export default function ProgramsPage() {
           {adding ? 'جاري الحفظ...' : 'إضافة'}
         </button>
       </form>
+      </details>
 
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
