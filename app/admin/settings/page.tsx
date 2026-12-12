@@ -205,6 +205,10 @@ export default function SettingsPage() {
             <input id="set-passThreshold" type="number" min={0} step={1} defaultValue={s.passThreshold} onBlur={(e) => handleNumericBlur('passThreshold', e)} className="u-input" />
           </div>
           <div className="u-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="set-failScore">درجة الحزب الراسب</label>
+            <input id="set-failScore" type="number" min={0} step={1} defaultValue={s.failScore ?? 50} onBlur={(e) => handleNumericBlur('failScore', e)} className="u-input" />
+          </div>
+          <div className="u-field" style={{ marginBottom: 0 }}>
             <label htmlFor="set-errorDeduction">خصم الخطأ</label>
             <input id="set-errorDeduction" type="number" min={0} step={1} defaultValue={s.errorDeduction} onBlur={(e) => handleNumericBlur('errorDeduction', e)} className="u-input" />
           </div>

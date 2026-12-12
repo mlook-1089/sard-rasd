@@ -41,7 +41,7 @@ export async function PATCH(req: Request) {
   }
   // Numeric fields: clamp to non-negative integers via Math.max(0, Math.floor(Number(val) || 0)).
   for (const f of [
-    'totalScore', 'passThreshold', 'errorDeduction', 'alertDeduction',
+    'totalScore', 'passThreshold', 'failScore', 'errorDeduction', 'alertDeduction',
     'slowSessionMinutes', 'stuckSessionMinutes'
   ] as const) {
     if (f in b) {
@@ -50,13 +50,17 @@ export async function PATCH(req: Request) {
       patch[f] = n;
     }
   }
-  // Sanity: pass threshold cannot exceed totalScore
-  if ('totalScore' in patch || 'passThreshold' in patch) {
+  // Sanity: pass threshold cannot exceed totalScore, وfailScore لا يتجاوزه كذلك
+  if ('totalScore' in patch || 'passThreshold' in patch || 'failScore' in patch) {
     const [cur] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
     const effectiveTotal = 'totalScore' in patch ? patch.totalScore : (cur?.totalScore ?? 100);
     const effectivePass = 'passThreshold' in patch ? patch.passThreshold : (cur?.passThreshold ?? 0);
+    const effectiveFail = 'failScore' in patch ? patch.failScore : (cur?.failScore ?? 50);
     if (effectivePass > effectiveTotal) {
       patch.passThreshold = effectiveTotal;
+    }
+    if (effectiveFail > effectiveTotal) {
+      patch.failScore = effectiveTotal;
     }
   }
   if (b.adminPassword) {

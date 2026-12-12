@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { sessionMarks, sessions } from '@/lib/schema';
 import { and, eq, isNull, ne } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
-import { computeScore, getGrading } from '@/lib/grading';
+import { computeScore, finalizeScore, getGrading } from '@/lib/grading';
 import { actorName } from '@/lib/actor';
 
 export const runtime = 'nodejs';
@@ -160,8 +160,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const alerts = useMarkTotals
       ? marks.filter((mark) => mark.type === 'alert').length
       : Math.max(0, Math.floor(Number(b.alerts ?? row.alerts) || 0));
-    const score = computeScore(g.total, g.errDeduct, g.alertDeduct, errors, alerts);
-    const passed = score >= g.pass;
+    const rawScore = computeScore(g.total, g.errDeduct, g.alertDeduct, errors, alerts);
+    const { score, passed } = finalizeScore(rawScore, g.pass, g.failScore);
     if (marks) {
       await db.delete(sessionMarks).where(eq(sessionMarks.sessionId, id));
       if (marks.length > 0) {
@@ -185,8 +185,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     }
     const errors = Math.max(0, Math.floor(Number(b.errors ?? row.errors) || 0));
     const alerts = Math.max(0, Math.floor(Number(b.alerts ?? row.alerts) || 0));
-    const score = computeScore(g.total, g.errDeduct, g.alertDeduct, errors, alerts);
-    const passed = score >= g.pass;
+    const rawScore = computeScore(g.total, g.errDeduct, g.alertDeduct, errors, alerts);
+    const { score, passed } = finalizeScore(rawScore, g.pass, g.failScore);
     const patch: any = { errors, alerts, score, passed, editedBy: await actorName(session), editedAt: new Date() };
     if (b.hizbNumber !== undefined && session.role === 'admin') {
       const hn = Math.max(0, Math.floor(Number(b.hizbNumber) || 0));

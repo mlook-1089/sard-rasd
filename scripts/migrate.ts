@@ -30,6 +30,8 @@ async function main() {
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
   )`;
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS level_groups JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  // v8: درجة الحزب الراسب الثابتة (قابلة للتعديل من إعدادات المدير)
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS fail_score INTEGER NOT NULL DEFAULT 50`;
 
   await sql`CREATE TABLE IF NOT EXISTS circles (
     id SERIAL PRIMARY KEY, name TEXT NOT NULL,

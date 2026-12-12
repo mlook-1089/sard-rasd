@@ -7,6 +7,7 @@ export async function getGrading() {
   return {
     total: s?.totalScore ?? 100,
     pass: s?.passThreshold ?? 60,
+    failScore: s?.failScore ?? 50,
     errDeduct: s?.errorDeduction ?? 2,
     alertDeduct: s?.alertDeduction ?? 1,
     slow: s?.slowSessionMinutes ?? 5,
@@ -22,4 +23,18 @@ export function computeScore(
   alerts: number
 ): number {
   return Math.max(0, total - errors * errDeduct - alerts * alertDeduct);
+}
+
+/**
+ * الدرجة النهائية المحفوظة:
+ * - الناجح (rawScore >= pass): درجته الحقيقية.
+ * - الراسب (rawScore < pass): درجة ثابتة (failScore، افتراضياً 50).
+ */
+export function finalizeScore(
+  rawScore: number,
+  pass: number,
+  failScore: number
+): { score: number; passed: boolean } {
+  const passed = rawScore >= pass;
+  return { score: passed ? rawScore : failScore, passed };
 }
