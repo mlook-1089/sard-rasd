@@ -113,9 +113,11 @@ async function getHonorInitialData() {
     const hasDistinctLevels = studs.some((s) => Boolean(s.level && s.level.trim()));
     const byLevel = new Map<string, { id: number; name: string; memorized: number; target: number }[]>();
     for (const s of studs) {
+      // الطلاب بلا مستوى صحيح لا يظهرون في اللوحة — ما نضيف لهم عمودًا عامًّا
       const key = hasDistinctLevels
-        ? (groupedLevelName(s.level, set?.levelGroups) || 'طلاب البرنامج')
+        ? groupedLevelName(s.level, set?.levelGroups)
         : 'أوائل الطلاب';
+      if (!key) continue;
       const bucket = byLevel.get(key) ?? [];
       const mem = byId.get(s.id) ?? 0;
       const rawTgt = targetById.get(s.id) ?? 0;

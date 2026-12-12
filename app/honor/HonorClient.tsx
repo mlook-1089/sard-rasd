@@ -43,18 +43,18 @@ function useCountUp(target: number, durationMs = 900) {
   return val;
 }
 
-// Known level ordering — unknown levels are appended after
-const LEVEL_ORDER = ['المبتدئين والتأهيل', 'النجباء', 'الفرسان', 'الحفاظ والخريجين'];
+// ترتيب المستويات على اللوحة (يمين → يسار في RTL):
+// المبتدئين، النجباء، الفرسان، الحفاظ والخريجين. البحث بالبداية ليطابق
+// التسميات القريبة («المبتدئين» أو «المبتدئين والتأهيل»، و«الحفاظ» أو «الحفاظ والخريجين»).
+const LEVEL_ORDER_PREFIXES = ['المبتدئ', 'النجب', 'الفرس', 'الحفاظ'];
 function orderColumns(cols: Column[]): Column[] {
+  const used = new Set<Column>();
   const known: Column[] = [];
-  const other: Column[] = [];
-  for (const name of LEVEL_ORDER) {
-    const c = cols.find((x) => x.level.trim() === name);
-    if (c) known.push(c);
+  for (const prefix of LEVEL_ORDER_PREFIXES) {
+    const c = cols.find((x) => !used.has(x) && x.level.trim().startsWith(prefix));
+    if (c) { known.push(c); used.add(c); }
   }
-  for (const c of cols) {
-    if (!LEVEL_ORDER.includes(c.level.trim()) && !known.includes(c)) other.push(c);
-  }
+  const other = cols.filter((c) => !used.has(c));
   return [...known, ...other];
 }
 
