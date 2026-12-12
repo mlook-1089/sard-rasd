@@ -93,9 +93,11 @@ async function getHonorInitialData() {
       .where(bestScoreFilter)
       .groupBy(sessions.studentId, sessions.hizbNumber);
     const bestSumById = new Map<number, number>();
+    const recordedById = new Map<number, number>();
     for (const b of bestRows) {
       if (b.bestScore == null) continue;
       bestSumById.set(b.studentId, (bestSumById.get(b.studentId) ?? 0) + Number(b.bestScore));
+      recordedById.set(b.studentId, (recordedById.get(b.studentId) ?? 0) + 1);
     }
 
     const studs = await db.select().from(students);
@@ -130,7 +132,7 @@ async function getHonorInitialData() {
       completion: { label: labels.completion, value: completion }
     };
 
-    type HonorRow = { id: number; name: string; memorized: number; target: number; scorePct: number };
+    type HonorRow = { id: number; name: string; memorized: number; recorded: number; remaining: number; target: number; scorePct: number };
     const hasDistinctLevels = studs.some((s) => Boolean(s.level && s.level.trim()));
     const byLevel = new Map<string, HonorRow[]>();
     for (const s of studs) {
@@ -141,12 +143,14 @@ async function getHonorInitialData() {
       if (!key) continue;
       const bucket = byLevel.get(key) ?? [];
       const mem = byId.get(s.id) ?? 0;
+      const rec = recordedById.get(s.id) ?? 0;
       const rawTgt = targetById.get(s.id) ?? 0;
-      const target = rawTgt > 0 ? rawTgt : mem;
+      const target = rawTgt > 0 ? rawTgt : Math.max(rec, mem);
+      const remaining = Math.max(0, target - rec);
       const bestSum = bestSumById.get(s.id) ?? 0;
       // النسبة = مجموع أفضل درجة لكل حزب مطلوب ÷ الهدف (الحزب غير المقروء = 0)
       const scorePct = target > 0 ? Math.round((bestSum / target) * 10) / 10 : 0;
-      bucket.push({ id: s.id, name: s.name, memorized: mem, target, scorePct });
+      bucket.push({ id: s.id, name: s.name, memorized: mem, recorded: rec, remaining, target, scorePct });
       byLevel.set(key, bucket);
     }
 
@@ -161,19 +165,24 @@ async function getHonorInitialData() {
       const circleRows: HonorRow[] = allCircles.map((c) => {
         const cStuds = studs.filter((s) => s.circleId === c.id);
         let memSum = 0;
+        let recSum = 0;
         let tgtSum = 0;
         let bestSumAll = 0;
         for (const s of cStuds) {
           const m = byId.get(s.id) ?? 0;
+          const r = recordedById.get(s.id) ?? 0;
           const t = targetById.get(s.id) ?? 0;
           memSum += m;
-          tgtSum += t > 0 ? t : m;
+          recSum += r;
+          tgtSum += t > 0 ? t : Math.max(r, m);
           bestSumAll += bestSumById.get(s.id) ?? 0;
         }
         return {
           id: c.id,
           name: c.name,
           memorized: memSum,
+          recorded: recSum,
+          remaining: Math.max(0, tgtSum - recSum),
           target: tgtSum,
           // متوسط الحلقة = مجموع أفضل درجات طلابها ÷ مجموع أهدافهم
           scorePct: tgtSum > 0 ? Math.round((bestSumAll / tgtSum) * 10) / 10 : 0

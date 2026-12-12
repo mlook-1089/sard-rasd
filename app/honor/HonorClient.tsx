@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import BrandLogo from '@/components/BrandLogo';
 
 type Stat = { label: string; value: number };
-type Row = { id: number; name: string; memorized: number; target: number; scorePct?: number };
+type Row = { id: number; name: string; memorized: number; target: number; scorePct?: number; recorded?: number; remaining?: number };
 type Column = { level: string; rows: Row[] };
 
 export type HonorData = {
@@ -232,7 +232,10 @@ export default function HonorClient({ initialData = null }: { initialData?: Hono
                         </div>
                         <div className="hn-sc">
                           <b>{pctLabel}%</b>
-                          <small><bdi dir="rtl">{r.memorized}{'\u200F'}/{r.target}</bdi> حزب</small>
+                          <small>
+                            {/* المرصود (مُسمّعة اجتياز أو رسوب) / المتبقي من الهدف */}
+                            <bdi dir="rtl">{r.recorded ?? r.memorized}{'\u200F'}/{r.remaining ?? Math.max(0, r.target - (r.recorded ?? r.memorized))}</bdi> حزب
+                          </small>
                         </div>
                       </div>
                     );
