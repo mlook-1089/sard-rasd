@@ -399,7 +399,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             <div className="t"><span>{admin ? 'كل الطلاب' : title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>متوسط الدرجات {avg}%</small></div>
             <div className="ks">
               <div><b>{tgt}</b><small>الهدف</small></div>
-              <div><b style={{ color: '#8EE3B5' }}>{mem}</b><small>المقروء</small></div>
+              <div><b style={{ color: '#8EE3B5' }}>{mem}</b><small>المرصود</small></div>
               <div><b style={{ color: '#FFB4B4' }}>{Math.max(0, tgt - mem)}</b><small>المتبقي</small></div>
               <div><b>{pct}%</b><small>الإنجاز</small></div>
             </div>
@@ -460,7 +460,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
                 <th className="nm" onClick={() => toggleSort('name')}>الطالب{sortGlyph('name')}</th>
                 <th className="cc" onClick={() => toggleSort('circleName')}>الحلقة{sortGlyph('circleName')}</th>
                 <th className="n c-t" onClick={() => toggleSort('target')}>الأحزاب{sortGlyph('target')}</th>
-                <th className="n c-m" onClick={() => toggleSort('recorded')}>المقروء{sortGlyph('recorded')}</th>
+                <th className="n c-m" onClick={() => toggleSort('recorded')}>المرصود{sortGlyph('recorded')}</th>
                 <th className="n c-l" onClick={() => toggleSort('left')}>المتبقي{sortGlyph('left')}</th>
                 <th className="n" onClick={() => toggleSort('avgScore')}>النسبة{sortGlyph('avgScore')}</th>
                 <th className="ch" aria-hidden="true" />
