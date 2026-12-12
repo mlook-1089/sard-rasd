@@ -145,19 +145,19 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <Section title="الهوية والشعار">
+      <Section title="الهوية والشعار" hint="اسم الجهة، الشعار، صورة الدخول وخلفية الشهادة">
         <div className="u-field"><label>اسم المؤسسة</label>
           <input defaultValue={s.institutionName} onBlur={(e) => e.target.value !== s.institutionName && save({ institutionName: e.target.value })} className="u-input" />
         </div>
-        <div className="u-field"><label>الشعار المعتمد</label>
-          <div style={{ width: 'min(280px, 100%)', marginTop: 8, padding: '10px 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'transparent' }}>
-            {s.logoUrl
-              ? <BrandLogo src={s.logoUrl} />
-              : <div className="u-muted" style={{ textAlign: 'center', padding: '12px 6px', fontSize: 13 }}>لا يوجد شعار مرفوع</div>}
+
+        <div className="st-sub">الشعار</div>
+        <div className="st-logo-row">
+          <div className="st-logo">
+            {s.logoUrl ? <BrandLogo src={s.logoUrl} /> : <span>لا يوجد شعار</span>}
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          <div className="st-logo-act">
             <label className="u-btn u-btn-p sm" style={{ cursor: uploadingLogo ? 'wait' : 'pointer' }}>
-              {uploadingLogo ? 'جاري رفع الشعار…' : 'رفع شعار من الجهاز'}
+              {uploadingLogo ? 'جاري الرفع…' : s.logoUrl ? 'تغيير الشعار' : 'رفع شعار'}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -172,58 +172,54 @@ export default function SettingsPage() {
             {s.logoUrl && (
               <button
                 type="button"
-                className="u-btn u-btn-bad sm"
+                className="u-btn u-btn-g sm"
+                style={{ color: 'var(--bad)' }}
                 onClick={async () => {
                   const saved = await save({ logoUrl: null });
                   if (saved) announceBrandLogoChange(null);
                 }}
               >
-                حذف الشعار
+                حذف
               </button>
             )}
+            <small>PNG أو JPG أو WebP · حتى 2 ميجا</small>
           </div>
-          <div className="u-muted" style={{ marginTop: 6, fontSize: 11.5 }}>PNG أو JPG أو WebP، بحد أقصى 2 ميجابايت. عند الحذف لن يظهر شعار في الواجهات أو الشهادات.</div>
         </div>
-        <div className="u-field"><label>رابط صورة الدخول</label>
-          <input dir="ltr" defaultValue={s.loginImageUrl || ''} onBlur={(e) => (e.target.value || null) !== (s.loginImageUrl || null) && save({ loginImageUrl: e.target.value || null })} className="u-input" />
-          {s.loginImageUrl && <img src={s.loginImageUrl} alt="" style={{ height: 64, marginTop: 8, borderRadius: 10, border: '1px solid var(--line)' }} />}
-        </div>
-        <div className="u-field"><label>رابط خلفية الشهادة</label>
-          <input dir="ltr" defaultValue={s.certificateBgUrl || ''} onBlur={(e) => (e.target.value || null) !== (s.certificateBgUrl || null) && save({ certificateBgUrl: e.target.value || null })} className="u-input" />
-          {s.certificateBgUrl && <img src={s.certificateBgUrl} alt="" style={{ height: 80, marginTop: 8, borderRadius: 10, border: '1px solid var(--line)' }} />}
-        </div>
-      </Section>
 
-      <Section title="الدرجات والخصومات">
-        <div className="u-grid2 md4">
-          <div className="u-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="set-totalScore">الدرجة الكلية</label>
-            <input id="set-totalScore" type="number" min={0} step={1} defaultValue={s.totalScore} onBlur={(e) => handleNumericBlur('totalScore', e)} className="u-input" />
+        <div className="st-sub">الصور <small className="st-opt">اختياري، الصق رابط الصورة</small></div>
+        <div className="st-img">
+          <div className="st-thumb">{s.loginImageUrl ? <img src={s.loginImageUrl} alt="" /> : null}</div>
+          <div className="u-field"><label>صورة شاشة الدخول</label>
+            <input dir="ltr" placeholder="https://..." defaultValue={s.loginImageUrl || ''} onBlur={(e) => (e.target.value || null) !== (s.loginImageUrl || null) && save({ loginImageUrl: e.target.value || null })} className="u-input" />
           </div>
-          <div className="u-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="set-passThreshold">حد الرسوب</label>
-            <input id="set-passThreshold" type="number" min={0} step={1} defaultValue={s.passThreshold} onBlur={(e) => handleNumericBlur('passThreshold', e)} className="u-input" />
-          </div>
-          <div className="u-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="set-errorDeduction">خصم الخطأ</label>
-            <input id="set-errorDeduction" type="number" min={0} step={1} defaultValue={s.errorDeduction} onBlur={(e) => handleNumericBlur('errorDeduction', e)} className="u-input" />
-          </div>
-          <div className="u-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="set-alertDeduction">خصم التنبيه</label>
-            <input id="set-alertDeduction" type="number" min={0} step={1} defaultValue={s.alertDeduction} onBlur={(e) => handleNumericBlur('alertDeduction', e)} className="u-input" />
-          </div>
-          <div className="u-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="set-slowSessionMinutes">دقائق البطء</label>
-            <input id="set-slowSessionMinutes" type="number" min={0} step={1} defaultValue={s.slowSessionMinutes} onBlur={(e) => handleNumericBlur('slowSessionMinutes', e)} className="u-input" />
-          </div>
-          <div className="u-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="set-stuckSessionMinutes">دقائق التعثر</label>
-            <input id="set-stuckSessionMinutes" type="number" min={0} step={1} defaultValue={s.stuckSessionMinutes} onBlur={(e) => handleNumericBlur('stuckSessionMinutes', e)} className="u-input" />
+        </div>
+        <div className="st-img">
+          <div className="st-thumb">{s.certificateBgUrl ? <img src={s.certificateBgUrl} alt="" /> : null}</div>
+          <div className="u-field"><label>خلفية الشهادة</label>
+            <input dir="ltr" placeholder="https://..." defaultValue={s.certificateBgUrl || ''} onBlur={(e) => (e.target.value || null) !== (s.certificateBgUrl || null) && save({ certificateBgUrl: e.target.value || null })} className="u-input" />
           </div>
         </div>
       </Section>
 
-      <Section title="تجميع مستويات الطلاب">
+      <Section title="الدرجات والخصومات" hint="كيف تنحسب درجة التسميع ومتى يُعتبر راسب">
+        <div className="st-rows">
+          {([
+            ['totalScore', 'الدرجة الكلية', 'درجة التسميع بدون أخطاء'],
+            ['passThreshold', 'حد الرسوب', 'أقل من هذي الدرجة = راسب'],
+            ['errorDeduction', 'خصم الخطأ', 'ينقص من الدرجة لكل خطأ'],
+            ['alertDeduction', 'خصم التنبيه', 'ينقص من الدرجة لكل تنبيه'],
+            ['slowSessionMinutes', 'دقائق البطء', 'بعدها تتلوّن الجلسة المباشرة بالأصفر'],
+            ['stuckSessionMinutes', 'دقائق التعثر', 'بعدها تتلوّن الجلسة المباشرة بالأحمر']
+          ] as const).map(([k, label, hint]) => (
+            <label key={k} className="st-r" htmlFor={`set-${k}`}>
+              <span><b>{label}</b><small>{hint}</small></span>
+              <input id={`set-${k}`} type="number" min={0} step={1} defaultValue={(s as any)[k]} onBlur={(e) => handleNumericBlur(k as any, e)} className="u-input" />
+            </label>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="تجميع مستويات الطلاب" hint="دمج المستويات المتشابهة في فئة وحدة">
         <div className="u-note brand" style={{ marginBottom: 12 }}>
           اجمع المستويات التفصيلية تحت فئة واحدة للترتيب ولوحة الشرف. مثال: «نجيب 1، نجيب 2، نجيب 3» ← «النجباء». المستوى الأصلي للطالب لن يتغير.
         </div>
@@ -302,7 +298,7 @@ export default function SettingsPage() {
         )}
       </Section>
 
-      <Section title="لوحة الشرف — تسميات الإحصائيات">
+      <Section title="لوحة الشرف" hint="أسماء الأرقام اللي تطلع على الشاشة">
         {([
           ['hizbs', 'الأحزاب المنجزة'],
           ['pages', 'الأوجه المقروءة'],
@@ -311,7 +307,7 @@ export default function SettingsPage() {
           ['completion', 'متوسط النسبة'],
           ['sessions', 'محاولات التسميع']
         ] as const).map(([k, defaultLabel]) => (
-          <div key={k} className="u-field">
+          <div key={k} className="u-field st-half">
             <label>{defaultLabel}</label>
             <input
               defaultValue={s.honorLabels?.[k] || defaultLabel}
@@ -322,19 +318,21 @@ export default function SettingsPage() {
         ))}
       </Section>
 
-      <Section title="قالب الواتساب">
-        <div className="u-note brand" style={{ marginBottom: 10 }}>
-          المتغيرات المتاحة: <code>{'{name} {memorized} {hizbs} {errors} {alerts} {completion}'}</code>
+      <Section title="قالب الواتساب" hint="الرسالة اللي تنرسل لولي الأمر">
+        <div className="st-vars">
+          {([['{name}', 'الاسم'], ['{memorized}', 'المرصود'], ['{hizbs}', 'الأحزاب'], ['{errors}', 'الأخطاء'], ['{alerts}', 'التنبيهات'], ['{completion}', 'النسبة']] as const).map(([v, l]) => (
+            <span key={v}><code>{v}</code>{l}</span>
+          ))}
         </div>
         <textarea
           defaultValue={s.whatsappTemplate}
           onBlur={(e) => e.target.value !== s.whatsappTemplate && save({ whatsappTemplate: e.target.value })}
           rows={6}
           className="u-input"
-          style={{ height: 'auto', padding: 12, lineHeight: 1.6, fontFamily: 'ui-monospace, monospace' }}
+          style={{ height: 'auto', minHeight: 150, padding: 12, lineHeight: 1.7 }}
         />
-        <div className="u-note ok" style={{ marginTop: 10, whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>
-          <b>معاينة:</b>{'\n'}
+        <div className="st-prev-l">معاينة</div>
+        <div className="st-bubble">
           {(s.whatsappTemplate || '')
             .replace(/\{name\}/g, 'أحمد')
             .replace(/\{memorized\}/g, '18')
@@ -345,7 +343,7 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      <Section title="الأمان">
+      <Section title="الأمان" hint="كلمة مرور المدير والمسمّعين">
         <div className="u-field">
           <label htmlFor="set-admin-pw">كلمة مرور المدير الجديدة</label>
           <div className="u-row" style={{ gap: 6 }}>
@@ -393,11 +391,51 @@ export default function SettingsPage() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  // كل قسم مطوي: تشوف العناوين بس، وتفتح اللي تبيه
   return (
-    <section className="u-card">
-      <div className="u-card-h"><h3>{title}</h3></div>
+    <details className="u-card st-sec" style={{ padding: 0, overflow: 'hidden' }}>
+      <style dangerouslySetInnerHTML={{ __html: `
+        .st-sec > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 13px 14px; background: #E9EEF4; }
+        .st-sec > div { padding: 14px; }
+        details.st-sec.u-card { padding: 0 !important; }
+        .st-sec textarea.u-input { min-height: 150px !important; height: auto !important; }
+        .st-sec > summary::-webkit-details-marker { display: none; }
+        .st-sec > summary > span { flex: 1; min-width: 0; }
+        .st-sec > summary h3 { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
+        .st-sec > summary small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; margin-top: 2px; }
+        .st-sec > summary svg { color: var(--ink3); transition: transform .2s; flex-shrink: 0; }
+        .st-sec[open] > summary { border-bottom: 1px solid var(--line); } .st-sec[open] > summary svg { transform: rotate(180deg); }
+        .st-sec .u-field:last-child { margin-bottom: 0; }
+        .st-rows { display: grid; }
+        .st-r { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: text; }
+        .st-r:first-child { border-top: 0; padding-top: 0; }
+        .st-r > span { flex: 1; min-width: 0; } .st-r b { display: block; font-size: 14px; font-weight: 800; color: var(--ink); } .st-r small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 600; margin-top: 1px; }
+        .st-r input { width: 84px; flex-shrink: 0; text-align: center; font-weight: 800; font-size: 15px; height: 42px; }
+        .st-sec .st-half { display: inline-block; width: calc(50% - 5px); vertical-align: top; }
+        .st-sec .st-half:nth-of-type(odd) { margin-inline-end: 10px; }
+        .st-sub { margin: 16px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 800; color: var(--ink2); }
+        .st-logo-row { display: flex; gap: 12px; align-items: center; }
+        .st-logo { width: 120px; height: 76px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 8px; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--card2); overflow: hidden; }
+        .st-logo span { font-size: 11.5px; color: var(--ink3); font-weight: 700; }
+        .st-logo-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .st-logo-act small { flex-basis: 100%; font-size: 11px; color: var(--ink3); font-weight: 600; }
+        .st-img { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 10px; }
+        .st-img .u-field { flex: 1; min-width: 0; margin: 0; }
+        .st-thumb { width: 46px; height: 46px; flex-shrink: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); overflow: hidden; }
+        .st-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .st-opt { font-size: 11px; color: var(--ink3); font-weight: 600; margin-inline-start: 4px; }
+        .st-vars { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+        .st-vars span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 8px; background: var(--card2); border: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--ink2); }
+        .st-vars code { direction: ltr; font-size: 11px; color: var(--brand-ink); }
+        .st-prev-l { margin: 12px 0 6px; font-size: 12px; font-weight: 800; color: var(--ink3); }
+        .st-bubble { white-space: pre-wrap; line-height: 1.7; font-size: 13.5px; padding: 10px 12px; border-radius: 14px 14px 4px 14px; background: #DCF8C6; color: #1f2d1f; max-width: 92%; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+      ` }} />
+      <summary>
+        <span><h3>{title}</h3>{hint && <small>{hint}</small>}</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </summary>
       <div>{children}</div>
-    </section>
+    </details>
   );
 }

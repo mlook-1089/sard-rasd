@@ -121,57 +121,48 @@ export default function CommitteesPage() {
 
   return (
     <div className="u-page">
-      <div className="u-top">
-        <div><h1>اللجان</h1></div>
-        <div className="u-actions" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <a href="/api/reports/committee-sheets" download className="u-btn u-btn-s" style={{ minHeight: 44, textDecoration: 'none' }} title="ملف وورد بقالب لجان يوم السرد: صفحة لكل لجنة">
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-            <span>تحميل كشوف اللجان (وورد)</span>
-          </a>
-          <a href="/print/committee-signs" className="u-btn u-btn-s" style={{ minHeight: 44, textDecoration: 'none' }}>
-            <span>طباعة لوحات اللجان</span>
-          </a>
-          <button
-            type="button"
-            onClick={() => setShowBulkLimits(true)}
-            disabled={rows.length === 0}
-            className="u-btn u-btn-s"
-            style={{ minHeight: 44 }}
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            <span>ضبط حدود السعة لكل اللجان</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAutoAssign(true)}
-            disabled={rows.length === 0}
-            className="u-btn u-btn-p"
-            style={{ minHeight: 44 }}
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            <span>توزيع تلقائي ذكي</span>
-          </button>
-        </div>
+      <style dangerouslySetInnerHTML={{ __html: `
+        .cm-go { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; margin-bottom: 8px; }
+        .cm-go:disabled { opacity: .5; }
+        .cm-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+        .cm-tools > * { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); color: var(--ink2); font: inherit; font-size: 11.5px; font-weight: 800; text-decoration: none; cursor: pointer; text-align: center; }
+        .cm-tools > * svg { color: var(--brand-ink); }
+        .cm-tools > *:disabled { opacity: .5; }
+        .cm-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+        @media (min-width: 900px) { .cm-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .cm-new { border: 1.5px dashed var(--line); border-radius: 14px; background: none; margin-top: 10px; }
+        .cm-new > summary { list-style: none; padding: 12px 14px; font-weight: 800; font-size: 14px; color: var(--brand-ink); cursor: pointer; text-align: center; }
+        .cm-new > summary::-webkit-details-marker { display: none; }
+        .cm-new form { display: flex; gap: 8px; padding: 0 12px 12px; }
+      ` }} />
+
+      <button type="button" className="cm-go" onClick={() => setShowAutoAssign(true)} disabled={rows.length === 0}>
+        <svg width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        توزيع الطلاب على اللجان تلقائيًا
+      </button>
+      <div className="cm-tools">
+        <a href="/api/reports/committee-sheets" download title="ملف وورد بقالب لجان يوم السرد: صفحة لكل لجنة">
+          <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          كشوف اللجان
+        </a>
+        <a href="/print/committee-signs">
+          <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><rect x="3" y="4" width="18" height="12" rx="2" strokeLinejoin="round" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 16v4M8 20h8M7 8h10M7 12h6" /></svg>
+          لوحات اللجان
+        </a>
+        <button type="button" onClick={() => setShowBulkLimits(true)} disabled={rows.length === 0}>
+          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+          حدود السعة
+        </button>
       </div>
 
       {err && <div className="u-note bad" role="alert" style={{ marginBottom: 12 }}>⚠ {err}</div>}
 
-      <form onSubmit={add} className="u-card" noValidate>
-        <div className="u-row" style={{ gap: 8 }}>
-          <input required value={name} onChange={(e) => { setName(e.target.value); if (err) setErr(null); }}
-            placeholder="اسم اللجنة" aria-label="اسم اللجنة الجديدة" className="u-input" style={{ flex: 1, minHeight: 46 }} />
-          <button type="submit" disabled={adding} className="u-btn u-btn-p" style={{ minHeight: 46, minWidth: 88 }}>
-            {adding ? 'جاري الحفظ...' : 'إضافة'}
-          </button>
-        </div>
-      </form>
-
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
       ) : rows.length === 0 ? (
-        <div className="u-empty">لا توجد لجان بعد. أضف أولى اللجان أعلاه.</div>
+        <div className="u-empty">لا توجد لجان بعد. أضف أول لجنة من الأسفل.</div>
       ) : (
-        <div className="u-grid3">
+        <div className="cm-list">
           {rows.map((r) => (
             <CommitteeCard
               key={r.id}
@@ -185,6 +176,17 @@ export default function CommitteesPage() {
           ))}
         </div>
       )}
+
+      <details className="cm-new">
+        <summary>+ لجنة جديدة</summary>
+        <form onSubmit={add} noValidate>
+          <input required value={name} onChange={(e) => { setName(e.target.value); if (err) setErr(null); }}
+            placeholder="اسم اللجنة" aria-label="اسم اللجنة الجديدة" className="u-input" style={{ flex: 1, minHeight: 44 }} />
+          <button type="submit" disabled={adding} className="u-btn u-btn-p" style={{ minHeight: 44, minWidth: 80 }}>
+            {adding ? 'جاري...' : 'إضافة'}
+          </button>
+        </form>
+      </details>
 
       {confirmDelete && (
         <ConfirmDeleteCommitteeModal
@@ -347,14 +349,37 @@ function CommitteeCard({
   const hizbsPct = row.maxHizbs ? Math.min(100, Math.round((row.hizbsCount / row.maxHizbs) * 100)) : 0;
   const barColor = (pct: number) => pct >= 100 ? 'var(--bad)' : pct >= 80 ? 'var(--warn)' : 'var(--ok)';
 
+  const frac = (n: number, max: number | null) => <bdi className="cm-n">{n}{max ? <i>{'\u200F'}/{max}</i> : null}</bdi>;
   return (
-    <div className="u-card" style={{ marginBottom: 0 }}>
-      <input defaultValue={row.name} aria-label={`اسم ${row.name}`} disabled={saving}
-        onBlur={(e) => onRename(e.target.value, e.currentTarget)}
-        className="u-input" style={{ fontWeight: 700, height: 44, minHeight: 44 }} />
+    <div className="u-card cm-card" style={{ marginBottom: 0 }}>
+      <style dangerouslySetInnerHTML={{ __html: `
+        .cm-card { min-width: 0; }
+        .cm-hd { display: flex; align-items: center; gap: 8px; }
+        .cm-hd input { flex: 1; min-width: 0; font-weight: 800; font-size: 15.5px; height: 44px; min-height: 44px; }
+        .cm-card .u-field { margin: 10px 0 0; }
+        .cm-card .u-field label { font-size: 12px; }
+        .cm-nosup { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--line); font-size: 12.5px; color: var(--ink3); font-weight: 700; }
+        .cm-nosup a { color: var(--brand-ink); font-weight: 800; text-decoration: none; white-space: nowrap; }
+        .cm-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+        .cm-stats > div { padding: 8px 10px; border-radius: 12px; background: var(--card2); }
+        .cm-stats small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 700; }
+        .cm-n { font-size: 17px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; direction: rtl; unicode-bidi: isolate; }
+        .cm-n i { font-style: normal; font-size: 13px; color: var(--ink3); font-weight: 700; }
+        .cm-stats .u-bar { margin-top: 6px; }
+        .cm-lim { margin-top: 10px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
+        .cm-lim summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; font-size: 12.5px; font-weight: 800; color: var(--brand-ink); }
+        .cm-lim summary::-webkit-details-marker { display: none; }
+        .cm-lim summary span { flex: 1; } .cm-lim summary small { font-size: 11.5px; color: var(--ink3); font-weight: 700; }
+        .cm-lim .cv { color: var(--ink3); transition: transform .2s; } .cm-lim[open] .cv { transform: rotate(180deg); }
+      ` }} />
+      <div className="cm-hd">
+        <input defaultValue={row.name} aria-label={`اسم ${row.name}`} disabled={saving}
+          onBlur={(e) => onRename(e.target.value, e.currentTarget)} className="u-input" />
+        {saving && <span className="u-pill mute">يُحفظ...</span>}
+      </div>
 
-      <div className="u-field" style={{ margin: '10px 0 0' }}>
-        <label>اسم المشرف</label>
+      <div className="u-field">
+        <label>المشرف</label>
         {sup ? (
           <input
             defaultValue={sup.displayName || ''}
@@ -369,37 +394,30 @@ function CommitteeCard({
             }}
           />
         ) : (
-          <div className="u-muted" style={{ fontSize: 12.5 }}>لا يوجد مشرف مرتبط بهذه اللجنة. اربطه من «المستخدمون والمشرفون».</div>
+          <div className="cm-nosup"><span>لا يوجد مشرف</span><a href="/admin/users">اربطه ←</a></div>
         )}
       </div>
 
-      <div className="u-between" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
-        <div className="u-muted">
-          <span className="u-num">{row.studentsCount}</span> طالب
-          {row.maxStudents ? <> / <span className="u-num">{row.maxStudents}</span></> : ''} ·
-          <span className="u-num" style={{ marginInlineStart: 4 }}>{row.hizbsCount}</span> حزب
-          {row.maxHizbs ? <> / <span className="u-num">{row.maxHizbs}</span></> : ''}
+      <div className="cm-stats">
+        <div>
+          <small>الطلاب</small>{frac(row.studentsCount, row.maxStudents)}
+          {row.maxStudents != null && <div className="u-bar light"><i style={{ width: `${studentsPct}%`, background: barColor(studentsPct) }} /></div>}
         </div>
-        {saving && <span className="u-pill mute">يُحفظ...</span>}
+        <div>
+          <small>الأحزاب</small>{frac(row.hizbsCount, row.maxHizbs)}
+          {row.maxHizbs != null && <div className="u-bar light"><i style={{ width: `${hizbsPct}%`, background: barColor(hizbsPct) }} /></div>}
+        </div>
       </div>
 
-      {(row.maxStudents || row.maxHizbs) && (
-        <div style={{ marginTop: 8 }}>
-          {row.maxStudents != null && (
-            <div className="u-bar light" style={{ marginBottom: 6 }}>
-              <i style={{ width: `${studentsPct}%`, background: barColor(studentsPct) }} />
-            </div>
-          )}
-          {row.maxHizbs != null && (
-            <div className="u-bar light">
-              <i style={{ width: `${hizbsPct}%`, background: barColor(hizbsPct) }} />
-            </div>
-          )}
-        </div>
-      )}
-
-      <div style={{ marginTop: 10, padding: 10, background: 'var(--card2)', borderRadius: 12, border: '1px solid var(--line)' }}>
-        <div className="u-muted" style={{ fontSize: 12, fontWeight: 700, marginBottom: 8, color: 'var(--brand-ink)' }}>
+      {/* حدود السعة مطوية: نادرًا ما تتعدّل */}
+      <details className="cm-lim">
+        <summary>
+          <span>حدود السعة</span>
+          <small>{[row.minStudents, row.maxStudents, row.minHizbs, row.maxHizbs, row.maxPerCircle].some((v) => v != null) ? 'مضبوطة' : 'بدون حد'}</small>
+          <svg className="cv" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </summary>
+      <div style={{ padding: '4px 10px 10px' }}>
+        <div className="u-muted" style={{ fontSize: 12, fontWeight: 700, marginBottom: 8, color: 'var(--brand-ink)', display: 'none' }}>
           <svg width="14" height="14" style={{ display: 'inline', verticalAlign: '-2px', marginInlineEnd: 6 }} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           حدود السعة (تُستخدم في التوزيع الذكي)
         </div>
@@ -414,9 +432,9 @@ function CommitteeCard({
           value={row.maxPerCircle}
           onSave={(v) => onLimit('maxPerCircle', v)}
         />
+        <button type="button" onClick={onDelete} className="u-btn u-btn-bad sm" style={{ marginTop: 10 }}>حذف اللجنة</button>
       </div>
-
-      <button type="button" onClick={onDelete} className="u-btn u-btn-bad sm" style={{ marginTop: 10 }}>حذف</button>
+      </details>
     </div>
   );
 }
