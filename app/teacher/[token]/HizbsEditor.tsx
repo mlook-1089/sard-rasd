@@ -1,4 +1,5 @@
 'use client';
+import { SDX_CSS } from '@/components/studentDetailCss';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -93,10 +94,19 @@ function fillTemplate(tpl: string, vars: Record<string, string | number>): strin
   return tpl.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 }
 
+function LockIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, verticalAlign: '-2px' }}>
+      <rect x="5" y="11" width="14" height="10" rx="2.5" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
 function formatResultDate(raw: string): string {
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('ar-SA', {
+  return new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {
     day: 'numeric',
     month: 'short',
     year: 'numeric'
@@ -122,6 +132,9 @@ type HizbStat = {
   lastDate: string | null;
   lastReciter: string | null;
   isAssigned: boolean;
+  lastScore: number | null;
+  lastErrors: number;
+  lastAlerts: number;
 };
 
 function StudentDetail({
@@ -165,7 +178,7 @@ function StudentDetail({
     const assignedSet = new Set(assigned);
     const byHizb = new Map<number, HizbStat>();
     for (const h of assigned) {
-      byHizb.set(h, { hizb: h, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: true });
+      byHizb.set(h, { hizb: h, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: true, lastScore: null, lastErrors: 0, lastAlerts: 0 });
     }
     const sorted = [...sessions].sort((a, b) =>
       new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()
@@ -173,7 +186,7 @@ function StudentDetail({
     for (const r of sorted) {
       let stat = byHizb.get(r.hizbNumber);
       if (!stat) {
-        stat = { hizb: r.hizbNumber, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: assignedSet.has(r.hizbNumber) };
+        stat = { hizb: r.hizbNumber, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: assignedSet.has(r.hizbNumber), lastScore: null, lastErrors: 0, lastAlerts: 0 };
         byHizb.set(r.hizbNumber, stat);
       }
       stat.attempts++;
@@ -182,6 +195,9 @@ function StudentDetail({
         stat.bestScore = r.score;
       }
       stat.lastDate = r.startedAt;
+      stat.lastScore = r.score;
+      stat.lastErrors = r.errors || 0;
+      stat.lastAlerts = r.alerts || 0;
       stat.lastReciter = r.reciterName || stat.lastReciter;
     }
     return Array.from(byHizb.values()).sort((a, b) => a.hizb - b.hizb);
@@ -205,50 +221,77 @@ function StudentDetail({
   });
   const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(waText)}` : null;
 
-  return (
-    <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page tp-wrap">
-      <TeacherReportStyles />
+  const assignedStats = hizbStats.filter((h) => h.isAssigned);
+  const stOf = (h: HizbStat): 'passed' | 'failed' | 'remaining' => (h.passed ? 'passed' : h.attempts > 0 ? 'failed' : 'remaining');
+  const nPass = assignedStats.filter((h) => h.passed).length;
+  const nFail = assignedStats.filter((h) => !h.passed && h.attempts > 0).length;
+  const nRem = assignedStats.filter((h) => h.attempts === 0).length;
+  const juzs = Array.from(new Set(hizbStats.map((h) => Math.ceil(h.hizb / 2))));
+  const target = student.target || assignedStats.length;
+  const recorded = student.memorized;
+  const withScore = hizbStats.filter((h) => h.lastScore != null);
+  const avg = withScore.length ? Math.round((withScore.reduce((t, h) => t + (h.lastScore as number), 0) / withScore.length) * 10) / 10 : null;
+  const totE = hizbStats.reduce((t, h) => t + h.lastErrors, 0);
+  const totA = hizbStats.reduce((t, h) => t + h.lastAlerts, 0);
+  const anyMulti = hizbStats.some((h) => h.attempts > 1);
+  const focusStat = focusHizb != null ? hizbStats.find((x) => x.hizb === focusHizb) : undefined;
+  const focusSt = focusStat ? stOf(focusStat) : 'remaining';
+  const fmtD = (sec: number | null) => (sec == null ? '—' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} د`);
+  const committee = student.committeeName ? (student.committeeName.replace(/^\s*ال?لجنة\s+/, '') || student.committeeName) : null;
 
-      <div className="u-top">
-        <div>
-          <div className="u-sub">تقرير الحلقة · حلقة {circleName}</div>
-          <h1>{student.name}</h1>
-        </div>
-        <div className="u-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <HizbsEditor
-            token={token}
-            studentId={student.id}
-            initial={student.hizbsSet}
-            mandatory={student.mandatoryHizbs}
-            studentName={student.name}
-            editingLocked={student.hizbsLocked}
-            closed={closed}
-            compact
-            onSaved={onSaved}
-          />
-          {waUrl && (
-            <a
-              href={waUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="u-icon-btn u-icon-btn-whatsapp"
-              title={`إرسال تقرير ${student.name} عبر واتساب`}
-              aria-label={`إرسال تقرير ${student.name} عبر واتساب`}
-              style={{ textDecoration: 'none' }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
-            </a>
-          )}
-          <button type="button" onClick={onBack} className="u-btn u-btn-g sm">← رجوع</button>
-        </div>
+  return (
+    <div style={{ maxWidth: 720, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page tp-wrap">
+      <TeacherReportStyles />
+      <style dangerouslySetInnerHTML={{ __html: SDX_CSS }} />
+
+      <div className="sdx-acts">
+        <button type="button" onClick={onBack} className="u-btn u-btn-g sm">← رجوع</button>
+        <span style={{ flex: 1 }} />
+        <HizbsEditor
+          token={token}
+          studentId={student.id}
+          initial={student.hizbsSet}
+          mandatory={student.mandatoryHizbs}
+          studentName={student.name}
+          editingLocked={student.hizbsLocked}
+          closed={closed}
+          compact
+          onSaved={onSaved}
+        />
+        {waUrl && (
+          <a
+            href={waUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="u-icon-btn u-icon-btn-whatsapp"
+            title={`إرسال تقرير ${student.name} عبر واتساب`}
+            aria-label={`إرسال تقرير ${student.name} عبر واتساب`}
+            style={{ textDecoration: 'none' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
+          </a>
+        )}
       </div>
 
-      <div className="u-card">
-        <div className="u-card-h">
-          <h3>سجل الأحزاب</h3>
-          <span className="u-pill mute">اضغط على الحزب لتفاصيله</span>
+      <section className="sdx-h">
+        <div className="sdx-top">
+          <div className="sdx-id">
+            <h2>{student.name}</h2>
+            <div className="sdx-tags">
+              <span><b>الحلقة</b>{circleName}</span>
+              {committee && <span><b>اللجنة</b>{committee}</span>}
+            </div>
+          </div>
+          <div className="sdx-pct"><strong dir="ltr">{student.avgScore || 0}%</strong><span>النسبة</span></div>
         </div>
+        <div className="sdx-ks">
+          <div><strong>{target}</strong><span>الهدف</span></div>
+          <div><strong style={{ color: '#8EE3B5' }}>{recorded}</strong><span>المرصود</span></div>
+          <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, target - recorded)}</strong><span>المتبقي</span></div>
+        </div>
+      </section>
 
+      <section className="sdx-c">
         {loading ? (
           <div className="u-empty">...جاري التحميل</div>
         ) : error ? (
@@ -257,107 +300,111 @@ function StudentDetail({
           <div className="u-empty">لا توجد أحزاب مسندة ولا جلسات مسجّلة لهذا الطالب</div>
         ) : (
           <>
-            <div className="hz-grid">
-              {hizbStats.map((h) => {
-                const cls = h.passed ? 'passed' : (h.attempts > 0 ? 'attempted' : 'pending');
-                const status = h.passed ? 'منجز' : (h.attempts > 0 ? 'لم يُجتز' : 'لم يُسمّع');
+            <div className="jx-chips">
+              <span className="passed">مجتاز <b>{nPass}</b></span>
+              <span className="failed">غير مجتاز <b>{nFail}</b></span>
+              <span className="remaining">متبقٍ <b>{nRem}</b></span>
+            </div>
+            <div className="jx-grid">
+              {juzs.map((j) => {
+                const hs = hizbStats.filter((h) => Math.ceil(h.hizb / 2) === j);
                 return (
-                  <div
-                    key={h.hizb}
-                    className={`hz-card ${cls} ${!h.isAssigned ? 'extra' : ''}`}
-                    onClick={() => setFocusHizb(h.hizb)}
-                  >
-                    {h.attempts > 0 && <span className="hz-attempts">×{h.attempts}</span>}
-                    {!h.isAssigned && <span className="hz-extra-tag">خارج المسند</span>}
-                    <div className="hz-num">{h.hizb}</div>
-                    <div className="hz-label">الحزب</div>
-                    <span className="hz-status">{status}</span>
-                    {h.bestScore != null && (
-                      <div className="hz-score">الدرجة: {h.bestScore}</div>
-                    )}
-                    {h.lastReciter && (
-                      <div className="hz-reciter" title={`آخر مسمع: ${h.lastReciter}`}>
-                        {h.lastReciter}
-                      </div>
-                    )}
+                  <div key={j} className="jx">
+                    <div className="jx-hd">الجزء {j}</div>
+                    <div className={`jx-hs${hs.length === 1 ? ' one' : ''}`}>
+                      {hs.map((h) => (
+                        <button
+                          key={h.hizb}
+                          type="button"
+                          className={`jx-h ${stOf(h)}${!h.isAssigned ? ' extra' : ''}${focusHizb === h.hizb ? ' selected' : ''}`}
+                          onClick={() => setFocusHizb(h.hizb)}
+                          title={!h.isAssigned ? 'خارج الأحزاب المحددة' : undefined}
+                        >
+                          <small>حزب {h.hizb}</small>
+                          <b>{h.lastScore ?? '—'}</b>
+                          <em>
+                            {h.lastErrors > 0 && <span className="e">{h.lastErrors}</span>}
+                            {h.lastAlerts > 0 && <span className="a">{h.lastAlerts}</span>}
+                            {h.attempts > 1 && <span className="x">×{h.attempts}</span>}
+                          </em>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 );
               })}
             </div>
-            <div className="hz-legend">
-              <span className="leg"><span className="dot ok" />منجز</span>
-              <span className="leg"><span className="dot warn" />لم يُجتز بعد</span>
-              <span className="leg"><span className="dot mute" />لم يُسمّع</span>
+            <div className="jx-lg">
+              <span className="t">المجموع:</span>
+              <span><em className="s">{avg ?? '—'}</em>متوسط الدرجات</span>
+              <span><em className="e">{totE}</em>أخطاء</span>
+              <span><em className="a">{totA}</em>تنبيهات</span>
+              {anyMulti && <span><em className="x">×{sessions.length}</em>محاولات</span>}
             </div>
           </>
         )}
-      </div>
+      </section>
 
-      {/* Hizb detail bottom sheet */}
-      <div className={`u-sheet-bg ${focusHizb != null ? 'show' : ''}`} onClick={() => setFocusHizb(null)} />
-      <div className={`u-sheet ${focusHizb != null ? 'show' : ''}`}>
-        <div className="grab" />
-        {focusHizb != null && (
-          <>
-            <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 15, marginBottom: 12 }}>
-              الحزب {focusHizb} · {student.name}
+      {focusHizb != null && (
+        <>
+          <div className="jx-bg" onClick={() => setFocusHizb(null)} />
+          <div className={`jx-float ${focusSt}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
+            <div className="jf-h">
+              <div className="jf-n"><b>{focusHizb}</b></div>
+              <div className="jf-t">
+                <h3>الحزب {focusHizb}</h3>
+                <span>الجزء {Math.ceil(focusHizb / 2)}{focusSessions.length > 1 ? ` · ${focusSessions.length} محاولات` : ''}{focusStat && !focusStat.isAssigned ? ' · خارج الأحزاب المحددة' : ''}</span>
+              </div>
+              {focusSt !== 'remaining' && <span className={`jf-st ${focusSt}`}>{focusSt === 'passed' ? 'مجتاز' : 'غير مجتاز'}</span>}
+              <button type="button" className="jf-x" onClick={() => setFocusHizb(null)} aria-label="إغلاق">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7 7 10 10M17 7 7 17"/></svg>
+              </button>
             </div>
             {focusSessions.length === 0 ? (
-              <div className="u-empty" style={{ margin: '20px 0' }}>لم يُسمَّع هذا الحزب بعد</div>
+              <div className="u-empty" style={{ margin: '18px 0' }}>لم يُسمَّع هذا الحزب بعد</div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 12 }}>
-                {focusSessions.map((r) => {
-                  const cls = r.passed === true ? 'passed' : r.passed === false ? 'failed' : 'open';
-                  return (
-                    <div key={r.id} className={`sess-card ${cls}`}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
-                        <b style={{ fontSize: 13 }}>{formatResultDate(r.startedAt)}</b>
-                        {r.score != null ? (
-                          <span className={`u-pill ${r.passed ? 'ok' : 'bad'}`}>{r.score}</span>
-                        ) : (
-                          <span className="u-pill mute">مفتوحة</span>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', gap: 10, fontSize: 12, flexWrap: 'wrap', color: 'var(--ink2)' }}>
-                        <span style={{ color: 'var(--bad)' }}>أخطاء: <b>{r.errors}</b></span>
-                        <span style={{ color: 'var(--warn)' }}>تنبيهات: <b>{r.alerts}</b></span>
-                        <span>مدة الجلسة: <b>{formatResultDuration(r.durationSeconds)}</b></span>
-                        {r.recordingMode === 'mushaf' && <span className="u-pill brand">رصد بالمصحف</span>}
-                      </div>
-                      {Array.isArray(r.marks) && r.marks.length > 0 && (
-                        <details className="session-mark-details">
-                          <summary>تفاصيل الأخطاء والتنبيهات ({r.marks.length})</summary>
-                          <div className="session-mark-list">
-                            {r.marks.map((mark, index) => (
-                              <span key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={`session-mark ${mark.type}`}>
-                                {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
-                              </span>
-                            ))}
-                          </div>
-                        </details>
-                      )}
-                      <div>
-                        <span className="sess-reciter">
-                          <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 11V7a2 2 0 10-4 0v4M5 11h14l-1 10H6L5 11z"/>
-                          </svg>
-                          المسمع: {r.reciterName || 'بدون اسم'}
-                        </span>
-                      </div>
+              focusSessions.map((r, i) => {
+                const cls = r.passed === true ? 'passed' : r.passed === false ? 'failed' : 'open';
+                return (
+                  <div key={r.id} className="jf-a">
+                    <div className="jf-ah">
+                      {focusSessions.length > 1 && <b>{i === 0 ? 'أحدث محاولة' : `المحاولة ${focusSessions.length - i}`}</b>}
+                      <b className="dt">{formatResultDate(r.startedAt)}</b>
+                      <span>المسمّع: {r.reciterName || '—'}</span>
+                      {(focusSessions.length > 1 || cls === 'open') && <i className={`jf-st ${cls}`}>{cls === 'passed' ? 'مجتاز' : cls === 'failed' ? 'غير مجتاز' : 'مفتوحة'}</i>}
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="jf-m">
+                      <div><span>الدرجة</span><b className={cls === 'passed' ? 'ok' : cls === 'failed' ? 'bad' : ''}>{r.score ?? '—'}</b></div>
+                      <div><span>الأخطاء</span><b className={r.errors > 0 ? 'e' : ''}>{r.errors}</b></div>
+                      <div><span>التنبيهات</span><b className={r.alerts > 0 ? 'a' : ''}>{r.alerts}</b></div>
+                      <div><span>المدة</span><b>{fmtD(r.durationSeconds)}</b></div>
+                    </div>
+                    {Array.isArray(r.marks) && r.marks.length > 0 && (
+                      <details className="jf-mk">
+                        <summary>
+                          <span>مواضع الأخطاء والتنبيهات <i>({r.marks.length})</i></span>
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="m8 10 4 4 4-4"/></svg>
+                        </summary>
+                        <div className="jf-mk-l">
+                          {r.marks.map((mark, index) => (
+                            <span key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={mark.type}>
+                              {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
+                            </span>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                );
+              })
             )}
-            <button className="u-btn u-btn-g w sm" onClick={() => setFocusHizb(null)} style={{ marginTop: 6 }}>
-              إغلاق
-            </button>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
+
 
 // Shared styles block used by the teacher report table + student detail view
 function TeacherReportStyles() {
@@ -683,7 +730,7 @@ export default function HizbsEditor({
         className={`u-btn ${editingLocked ? 'u-btn-g' : 'u-btn-p'}${compact ? ' sm teacher-hizbs-btn' : ''}`}
         title={editingLocked ? lockTitle : `تحديد أجزاء ${studentName}`}
       >
-        {editingLocked && <span aria-hidden="true" style={{ fontSize: 13 }}>🔒</span>}
+        {editingLocked && <LockIcon size={14} />}
         <span>{editingLocked ? `مقفلة (${savedJuzs.length})` : compact ? `الأجزاء (${savedJuzs.length})` : `تحديد الأجزاء (${savedJuzs.length})`}</span>
       </button>
       )}
@@ -744,7 +791,7 @@ export default function HizbsEditor({
               .jz-grid.frozen { opacity: .35; filter: grayscale(1); pointer-events: none; }
               .jz-c:disabled { cursor: default; }
               .jz-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
-              .jz-lock { font-size: 12px; font-weight: 700; color: var(--ink3); }
+              .jz-lock { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ink3); }
               .jz-abs .u-btn { height: 34px; min-height: 34px; border-radius: 10px; font-size: 12.5px; padding: 0 12px; }
               .jz-err { margin-top: 10px; font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--bad) 78%, #000); }
               .jz-foot { padding: 12px 18px; padding-bottom: max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
@@ -813,7 +860,7 @@ export default function HizbsEditor({
                 )}
                 {(absentSlot || (editingLocked && !absent)) && (
                   <div className="jz-row">
-                    {editingLocked && !absent ? <span className="jz-lock">🔒 {closed ? 'انتهى الموعد' : 'مقفلة من الإدارة'}</span> : <span />}
+                    {editingLocked && !absent ? <span className="jz-lock"><LockIcon size={12} /> {closed ? 'انتهى الموعد' : 'مقفلة من الإدارة'}</span> : <span />}
                     {absentSlot && <div className="jz-abs">{absentSlot}</div>}
                   </div>
                 )}
