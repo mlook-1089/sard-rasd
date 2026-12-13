@@ -21,6 +21,7 @@ export const settings = pgTable('settings', {
   certificateBgUrl: text('certificate_bg_url'),
   totalScore: integer('total_score').default(100).notNull(),
   passThreshold: integer('pass_threshold').default(60).notNull(),
+  failScore: integer('fail_score').default(50).notNull(),
   errorDeduction: integer('error_deduction').default(2).notNull(),
   alertDeduction: integer('alert_deduction').default(1).notNull(),
   slowSessionMinutes: integer('slow_session_minutes').default(5).notNull(),
