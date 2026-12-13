@@ -130,7 +130,8 @@ export default async function StudentPage() {
         }))
       }))
   }));
-  const progressStyle = { '--student-progress': `${Math.min(100, completion)}%` } as CSSProperties;
+  const overall = target > 0 ? scorePct(mine) : 0;
+  const progressStyle = { '--student-progress': `${Math.min(100, overall)}%` } as CSSProperties;
 
   return (
     <main className="student-dashboard">
@@ -153,13 +154,14 @@ export default async function StudentPage() {
           .sh-id { flex: 1; min-width: 0; }
           .sh-id small { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #E8C068; font-weight: 700; }
           .sh-id h1 { margin: 2px 0 6px; font-size: 22px; font-weight: 800; line-height: 1.25; color: #fff; }
+          .sh-grp { font-style: normal; font-weight: 600; opacity: .7; font-size: .9em; }
           .sh-tags { display: flex; flex-wrap: wrap; gap: 5px; }
           .sh-tags span { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.10); font-size: 11.5px; font-weight: 700; color: rgba(255,255,255,.92); }
           .sh-tags b { font-weight: 600; opacity: .65; margin: 0 !important; letter-spacing: 0 !important; }
           .sh-ring { width: 72px; height: 72px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#E8C068 var(--student-progress), rgba(255,255,255,.14) 0); }
           .sh-ring > div { width: 58px; height: 58px; border-radius: 50%; background: #0A3552; display: grid; place-items: center; text-align: center; line-height: 1.1; }
           .sh-ring strong { font-size: 16px; font-weight: 900; } .sh-ring span { display: block; font-size: 8.5px; opacity: .7; font-weight: 700; }
-          .sh-ks { display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12); }
+          .sh-ks { display: grid; grid-template-columns: repeat(3, 1fr); padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12); }
           .sh-ks > div { text-align: center; padding: 0 4px; }
           .sh-ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.14); }
           .sh-ks strong { display: block; font-size: 19px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -182,18 +184,17 @@ export default async function StudentPage() {
               </div>
             </div>
             <div className="sh-ring" style={progressStyle}>
-              <div><div><strong dir="ltr">{completion}%</strong><span>الإنجاز</span></div></div>
+              <div><div><strong dir="ltr">{overall}%</strong><span>النسبة</span></div></div>
             </div>
           </div>
           <div className="sh-ks">
             <div><strong>{target}</strong><span>الهدف</span></div>
             <div><strong style={{ color: '#8EE3B5' }}>{memorized}</strong><span>المرصود</span></div>
             <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, target - memorized)}</strong><span>المتبقي</span></div>
-            <div><strong style={{ color: '#E8C068' }}>{averageScore ?? '—'}</strong><span>الدرجة</span></div>
           </div>
           <div className="sh-rk">
             <div><span>الترتيب العام</span><b>{rankOverall > 0 ? <>{rankOverall}<i>{'\u200F'}/{ranked.length}</i></> : '—'}</b></div>
-            <div><span>ترتيب الفئة</span><b>{rankInLevel > 0 ? <>{rankInLevel}<i>{'\u200F'}/{rankedInLevel.length}</i></> : '—'}</b></div>
+            <div><span>ترتيب الفئة{(studentLevelGroup || student.level) && <em className="sh-grp"> ({studentLevelGroup || student.level})</em>}</span><b>{rankInLevel > 0 ? <>{rankInLevel}<i>{'\u200F'}/{rankedInLevel.length}</i></> : '—'}</b></div>
           </div>
         </section>
 

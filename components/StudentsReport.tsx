@@ -677,125 +677,228 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
         رجوع للتقرير
       </button>
 
-      {admin && (
-        <div className="sd-acts">
-          <a className="u-btn u-btn-ok sm" href={waHref} target="_blank" rel="noopener noreferrer">واتساب لولي الأمر</a>
-          <a className="u-btn u-btn-s sm" href={`/admin/students?edit=${student.id}`}>تعديل الطالب وأحزابه</a>
-        </div>
-      )}
-
       {(() => {
         const assigned = hizbStats.filter((h) => h.isAssigned);
-        const done = assigned.filter((h) => h.attempts > 0).length;
-        const earned = assigned.reduce((a, h) => a + (h.bestScore ?? 0), 0);
-        const pct = assigned.length ? Math.round((earned / (assigned.length * 100)) * 1000) / 10 : 0;
+        const stOf = (h: HizbStat): 'passed' | 'failed' | 'remaining' => (h.passed ? 'passed' : h.attempts > 0 ? 'failed' : 'remaining');
+        const nPass = assigned.filter((h) => h.passed).length;
+        const nFail = assigned.filter((h) => !h.passed && h.attempts > 0).length;
+        const nRem = assigned.filter((h) => h.attempts === 0).length;
         const juzs = Array.from(new Set(hizbStats.map((h) => Math.ceil(h.hizb / 2))));
+        const target = student.target || assigned.length;
+        const recorded = student.recorded;
+        const pct = student.scoredCount || student.avgScore ? Math.round((student.avgScore || 0) * 10) / 10 : 0;
+        const withScore = hizbStats.filter((h) => h.lastScore != null);
+        const avg = withScore.length ? Math.round((withScore.reduce((t, h) => t + (h.lastScore as number), 0) / withScore.length) * 10) / 10 : null;
+        const totE = hizbStats.reduce((t, h) => t + h.lastErrors, 0);
+        const totA = hizbStats.reduce((t, h) => t + h.lastAlerts, 0);
+        const anyMulti = hizbStats.some((h) => h.attempts > 1);
+        const nH = hizbStats.length;
         return (
-          <div className="sd">
-            <div className="sd-h">
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <b>{student.name}</b>
-                <small>{student.circleName || 'بدون حلقة'} · {assigned.length} حزب · تم {done}</small>
+          <>
+            <section className="sdx-h">
+              <div className="sdx-top">
+                <div className="sdx-id">
+                  <small>تقرير الطالب</small>
+                  <h2>{student.name}</h2>
+                  <div className="sdx-tags">
+                    <span><b>الحلقة</b>{student.circleName || 'بدون حلقة'}</span>
+                    {student.level && <span><b>المستوى</b>{student.level}</span>}
+                    {student.committeeName && <span><b>اللجنة</b>{student.committeeName.replace(/^\s*ال?لجنة\s+/, '') || student.committeeName}</span>}
+                  </div>
+                </div>
+                <div className="sdx-pct"><strong dir="ltr">{pct}%</strong><span>النسبة</span></div>
               </div>
-              <span className="sd-pct" dir="ltr" style={{ color: pct >= 70 ? '#8EE3B5' : pct >= 60 ? '#F5D78A' : pct > 0 ? '#FFB4B4' : 'rgba(255,255,255,.55)' }}>
-                {pct % 1 === 0 ? pct.toFixed(0) : pct.toFixed(1)}%
-              </span>
-            </div>
+              <div className="sdx-ks">
+                <div><strong>{target}</strong><span>الهدف</span></div>
+                <div><strong style={{ color: '#8EE3B5' }}>{recorded}</strong><span>المرصود</span></div>
+                <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, target - recorded)}</strong><span>المتبقي</span></div>
+              </div>
+            </section>
 
-            {loading ? (
-              <div className="u-empty">...جاري التحميل</div>
-            ) : hizbStats.length === 0 ? (
-              <div className="u-empty">لا توجد أحزاب مسندة ولا جلسات مسجّلة لهذا الطالب</div>
-            ) : (
-              <>
-                <div className="sd-g">
-                  {juzs.map((j) => (
-                    <div key={j} className="sd-j">
-                      <div className="sd-jl">الجزء {j}</div>
-                      <div className="sd-pair">
-                        {hizbStats.filter((h) => Math.ceil(h.hizb / 2) === j).map((h) => {
-                          const cls = h.passed ? ' ok' : h.attempts > 0 ? ' bad' : '';
-                          return (
-                            <button
-                              key={h.hizb}
-                              type="button"
-                              className={`sd-c${cls}${!h.isAssigned ? ' extra' : ''}`}
-                              onClick={() => setFocusHizb(h.hizb)}
-                              title={!h.isAssigned ? 'خارج الأحزاب المحددة' : undefined}
-                            >
-                              <small>حزب {h.hizb}</small>
-                              <b>{h.lastScore ?? '—'}</b>
-                              <em>
-                                {h.lastErrors > 0 && <span className="e">{h.lastErrors}</span>}
-                                {h.lastAlerts > 0 && <span className="a">{h.lastAlerts}</span>}
-                                {h.attempts > 1 && <span className="x">×{h.attempts}</span>}
-                              </em>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="sd-lg">
-                  <span><i style={{ background: '#b91c1c' }} />أخطاء</span>
-                  <span><i style={{ background: '#d97706' }} />تنبيهات</span>
-                  <span>×عدد المحاولات</span>
-                </div>
-              </>
+            {admin && (
+              <div className="sd-acts">
+                <a className="u-btn u-btn-ok sm" href={waHref} target="_blank" rel="noopener noreferrer">واتساب لولي الأمر</a>
+                <a className="u-btn u-btn-s sm" href={`/admin/students?edit=${student.id}`}>تعديل الطالب وأحزابه</a>
+              </div>
             )}
-          </div>
+
+            <section className="sdx-c">
+              {loading ? (
+                <div className="u-empty">...جاري التحميل</div>
+              ) : hizbStats.length === 0 ? (
+                <div className="u-empty">لا توجد أحزاب مسندة ولا جلسات مسجّلة لهذا الطالب</div>
+              ) : (
+                <>
+                  <div className="jx-chips">
+                    <span className="passed">مجتاز <b>{nPass}</b></span>
+                    <span className="failed">غير مجتاز <b>{nFail}</b></span>
+                    <span className="remaining">متبقٍ <b>{nRem}</b></span>
+                  </div>
+                  <div className="jx-grid">
+                    {juzs.map((j) => {
+                      const hs = hizbStats.filter((h) => Math.ceil(h.hizb / 2) === j);
+                      return (
+                        <div key={j} className="jx">
+                          <div className="jx-hd">الجزء {j}</div>
+                          <div className={`jx-hs${hs.length === 1 ? ' one' : ''}`}>
+                            {hs.map((h) => (
+                              <button
+                                key={h.hizb}
+                                type="button"
+                                className={`jx-h ${stOf(h)}${!h.isAssigned ? ' extra' : ''}${focusHizb === h.hizb ? ' selected' : ''}`}
+                                onClick={() => setFocusHizb(h.hizb)}
+                                title={!h.isAssigned ? 'خارج الأحزاب المحددة' : undefined}
+                              >
+                                <small>حزب {h.hizb}</small>
+                                <b>{h.lastScore ?? '—'}</b>
+                                <em>
+                                  {h.lastErrors > 0 && <span className="e">{h.lastErrors}</span>}
+                                  {h.lastAlerts > 0 && <span className="a">{h.lastAlerts}</span>}
+                                  {h.attempts > 1 && <span className="x">×{h.attempts}</span>}
+                                </em>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="jx-lg">
+                    <span className="t">المجموع:</span>
+                    <span><em className="s">{avg ?? '—'}</em>متوسط الدرجات</span>
+                    <span><em className="e">{totE}</em>أخطاء</span>
+                    <span><em className="a">{totA}</em>تنبيهات</span>
+                    {anyMulti && <span><em className="x">×{rows.length}</em>محاولات</span>}
+                  </div>
+                </>
+              )}
+            </section>
+          </>
         );
       })()}
 
-      {/* Hizb detail bottom sheet */}
-      <div className={`u-sheet-bg ${focusHizb != null ? 'show' : ''}`} onClick={() => setFocusHizb(null)} />
-      <div className={`u-sheet ${focusHizb != null ? 'show' : ''}`}>
-        <div className="grab" />
-        {focusHizb != null && (
+      {/* تفاصيل الحزب: نافذة عائمة */}
+      {focusHizb != null && (() => {
+        const h = hizbStats.find((x) => x.hizb === focusHizb);
+        const st = h ? (h.passed ? 'passed' : h.attempts > 0 ? 'failed' : 'remaining') : 'remaining';
+        const fmtD = (sec: number | null) => (sec == null ? '—' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} د`);
+        return (
           <>
-            <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 15, marginBottom: 12 }}>
-              الحزب {focusHizb} · {student.name}
-            </div>
-            {focusSessions.length === 0 ? (
-              <div className="u-empty" style={{ margin: '20px 0' }}>لم يُسمَّع هذا الحزب بعد</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 12 }}>
-                {focusSessions.map((r) => {
+            <div className="jx-bg" onClick={() => setFocusHizb(null)} />
+            <div className={`jx-float ${st}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
+              <div className="jf-h">
+                <div className="jf-n"><b>{focusHizb}</b></div>
+                <div className="jf-t">
+                  <h3>الحزب {focusHizb}</h3>
+                  <span>الجزء {Math.ceil(focusHizb / 2)}{focusSessions.length > 1 ? ` · ${focusSessions.length} محاولات` : ''}{h && !h.isAssigned ? ' · خارج الأحزاب المحددة' : ''}</span>
+                </div>
+                {st !== 'remaining' && <span className={`jf-st ${st}`}>{st === 'passed' ? 'مجتاز' : 'غير مجتاز'}</span>}
+                <button type="button" className="jf-x" onClick={() => setFocusHizb(null)} aria-label="إغلاق">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7 7 10 10M17 7 7 17"/></svg>
+                </button>
+              </div>
+              {focusSessions.length === 0 ? (
+                <div className="u-empty" style={{ margin: '18px 0' }}>لم يُسمَّع هذا الحزب بعد</div>
+              ) : (
+                focusSessions.map((r, i) => {
                   const cls = r.passed === true ? 'passed' : r.passed === false ? 'failed' : 'open';
                   return (
-                    <div key={r.id} className={`sess-card ${cls}`}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
-                        <b style={{ fontSize: 13 }}>{fmtDate(r.startedAt)}</b>
-                        {r.score != null ? (
-                          <span className={`u-pill ${r.passed ? 'ok' : 'bad'}`}>{r.score}</span>
-                        ) : (
-                          <span className="u-pill mute">مفتوحة</span>
-                        )}
+                    <div key={r.id} className="jf-a">
+                      <div className="jf-ah">
+                        {focusSessions.length > 1 && <b>{i === 0 ? 'أحدث محاولة' : `المحاولة ${focusSessions.length - i}`}</b>}
+                        <b className="dt">{fmtDate(r.startedAt)}</b>
+                        <span>المسمّع: {r.reciterName || '—'}</span>
+                        {(focusSessions.length > 1 || cls === 'open') && <i className={`jf-st ${cls}`}>{cls === 'passed' ? 'مجتاز' : cls === 'failed' ? 'غير مجتاز' : 'مفتوحة'}</i>}
                       </div>
-                      <div style={{ display: 'flex', gap: 10, fontSize: 12, flexWrap: 'wrap', color: 'var(--ink2)' }}>
-                        <span style={{ color: 'var(--bad)' }}>أخطاء: <b>{r.errors}</b></span>
-                        <span style={{ color: 'var(--warn)' }}>تنبيهات: <b>{r.alerts}</b></span>
-                      </div>
-                      <div>
-                        <span className="sess-reciter">
-                          <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 11V7a2 2 0 10-4 0v4M5 11h14l-1 10H6L5 11z"/>
-                          </svg>
-                          المسمع: {r.reciterName || 'بدون اسم'}
-                        </span>
+                      <div className="jf-m">
+                        <div><span>الدرجة</span><b className={cls === 'passed' ? 'ok' : cls === 'failed' ? 'bad' : ''}>{r.score ?? '—'}</b></div>
+                        <div><span>الأخطاء</span><b className={r.errors > 0 ? 'e' : ''}>{r.errors}</b></div>
+                        <div><span>التنبيهات</span><b className={r.alerts > 0 ? 'a' : ''}>{r.alerts}</b></div>
+                        <div><span>المدة</span><b>{fmtD(r.durationSeconds)}</b></div>
                       </div>
                     </div>
                   );
-                })}
-              </div>
-            )}
-            <button className="u-btn u-btn-g w sm" onClick={() => setFocusHizb(null)} style={{ marginTop: 6 }}>
-              إغلاق
-            </button>
+                })
+              )}
+            </div>
           </>
-        )}
-      </div>
+        );
+      })()}
+      <style dangerouslySetInnerHTML={{ __html: `
+        .sdx-h { position: relative; overflow: hidden; padding: 12px 14px 10px; border-radius: 16px; color: #fff; background: linear-gradient(135deg, #082B45 0%, #0B3B5C 55%, #12507A 100%); box-shadow: 0 10px 30px rgba(11,59,92,.18); display: grid; gap: 8px; margin-bottom: 10px; }
+        .sdx-h::after { content: ""; position: absolute; inset-inline-start: -60px; top: -60px; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, rgba(232,192,104,.16), transparent 70%); pointer-events: none; }
+        .sdx-top { display: flex; align-items: center; gap: 12px; }
+        .sdx-id { flex: 1; min-width: 0; }
+        .sdx-id small { display: none; font-size: 11.5px; font-weight: 800; color: #E8C068; }
+        .sdx-id h2 { margin: 0 0 5px; font-size: 17px; font-weight: 800; color: #fff; line-height: 1.3; }
+        .sdx-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+        .sdx-tags span { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 7px; border-radius: 7px; background: rgba(255,255,255,.10); font-size: 10.5px; font-weight: 700; color: rgba(255,255,255,.92); }
+        .sdx-tags b { font-weight: 600; opacity: .65; }
+        .sdx-ring { width: 58px; height: 58px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#E8C068 var(--p), rgba(255,255,255,.14) 0); }
+        .sdx-ring > div { width: 46px; height: 46px; border-radius: 50%; background: #0A3552; display: grid; place-items: center; align-content: center; text-align: center; line-height: 1.1; }
+        .sdx-ring strong { font-size: 11.5px; font-weight: 900; } .sdx-ring span { display: block; font-size: 7.5px; opacity: .7; font-weight: 700; }
+        .sdx-pct { flex-shrink: 0; text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.14); line-height: 1.1; }
+        .sdx-pct strong { display: block; font-size: 24px; font-weight: 900; color: #E8C068; font-variant-numeric: tabular-nums; }
+        .sdx-pct span { font-size: 10.5px; font-weight: 700; opacity: .7; }
+        .sdx-ks { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(255,255,255,.14); padding-top: 7px; }
+        .sdx-ks > div { text-align: center; display: grid; gap: 1px; }
+        .sdx-ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.12); }
+        .sdx-ks strong { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .sdx-ks span { font-size: 10px; font-weight: 700; opacity: .75; }
+        .sdx-c { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 12px; }
+        .sdx-ch { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+        .sdx-ch h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
+        .sdx-ch span { padding: 4px 10px; border-radius: 999px; background: var(--card2); font-size: 11.5px; font-weight: 700; color: var(--ink2); }
+        .jx-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; }
+        .jx-chips span { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid; font-size: 11.5px; font-weight: 700; }
+        .jx-chips span b { font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .jx-chips .passed { background: #e6f4ea; border-color: #a7f3d0; color: #166534; } .jx-chips .passed b { color: #15803d; }
+        .jx-chips .failed { background: #fdecec; border-color: #f5c2c7; color: #991b1b; } .jx-chips .failed b { color: #b91c1c; }
+        .jx-chips .remaining { background: #FDFCF6; border: 1px dashed #ECE3C4; color: #8F8257; } .jx-chips .remaining b { color: #A39361; }
+        .jx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .jx { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; background: #fff; }
+        .jx-hd { background: var(--brand); color: #fff; font-size: 11.5px; font-weight: 800; text-align: center; padding: 3px 4px; }
+        .jx-hs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; }
+        .jx-hs.one { grid-template-columns: 1fr; }
+        .jx-h { position: relative; min-width: 0; height: 62px; padding: 3px 2px; border-radius: 8px; border: 1.5px dashed #cbd5e1; background: #f8fafc; display: grid; grid-template-rows: 12px 19px 12px; align-content: start; justify-items: center; gap: 3px; padding-top: 5px; font-family: inherit; cursor: pointer; color: #334155; transition: transform .12s ease, box-shadow .15s; }
+        .jx-h:active { transform: scale(.95); }
+        .jx-h small { font-size: 10px; font-weight: 800; line-height: 12px; }
+        .jx-h b { font-size: 16px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; color: #94a3b8; }
+        .jx-h em { font-style: normal; display: flex; gap: 5px; font-size: 9.5px; line-height: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .jx-h em .e { color: #b91c1c; } .jx-h em .a { color: #d97706; } .jx-h em .x { color: var(--ink3); }
+        .jx-h.remaining { background: #FDFCF6; border-color: #ECE3C4; } .jx-h.remaining small { color: #8F8257; } .jx-h.remaining b { color: #D3C69C; }
+        .jx-h.passed { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .jx-h.passed b { color: #15803d; }
+        .jx-h.failed { background: #fdecec; border: 1.5px solid #f5c2c7; } .jx-h.failed b { color: #b91c1c; }
+        .jx-h.extra { outline: 1.5px dashed color-mix(in srgb, var(--brand) 55%, transparent); outline-offset: 1px; }
+        .jx-h.selected { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--brand); }
+        .jx-lg { display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding-inline: 2px; font-size: 10.5px; font-weight: 700; color: var(--ink3); }
+        .jx-lg span { display: inline-flex; align-items: center; gap: 4px; }
+        .jx-lg em { font-style: normal; font-size: 11px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .jx-lg .s { color: #15803d; } .jx-lg .e { color: #b91c1c; } .jx-lg .a { color: #d97706; } .jx-lg .x { color: var(--ink2); } .jx-lg .t { color: var(--ink2); font-weight: 800; }
+        .jx-bg { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, .28); animation: jxFade .2s ease both; }
+        .jx-float { position: fixed; z-index: 61; inset-inline: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 520px; max-height: 75vh; overflow-y: auto; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 18px 48px rgba(15, 23, 42, .28); animation: jxUp .26s cubic-bezier(.2,.8,.2,1) both; }
+        .jx-float.passed { border: 1.5px solid #1E6B45; } .jx-float.failed { border: 1.5px solid #8E2A22; }
+        .jf-h { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #F6F8FA; border-bottom: 1px solid var(--line); }
+        .jx-float.passed .jf-h { background: #F1F9F4; } .jx-float.failed .jf-h { background: #FDF3F3; }
+        .jf-n { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: #94a3b8; flex-shrink: 0; }
+        .jx-float.passed .jf-n { background: var(--ok); } .jx-float.failed .jf-n { background: var(--bad); }
+        .jf-n b { font-size: 18px; font-weight: 900; }
+        .jf-t { flex: 1; min-width: 0; } .jf-t h3 { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--ink); } .jf-t span { font-size: 11px; font-weight: 700; color: var(--ink3); }
+        .jf-st { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; font-style: normal; white-space: nowrap; }
+        .jf-st::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+        .jf-st.passed { color: var(--ok); background: var(--ok-soft); } .jf-st.failed { color: var(--bad); background: var(--bad-soft); } .jf-st.open { color: var(--warn); background: var(--warn-soft); }
+        .jf-x { width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink3); cursor: pointer; }
+        .jf-x svg { width: 17px; height: 17px; }
+        .jf-a + .jf-a { border-top: 1px solid var(--line); }
+        .jf-ah { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--ink3); }
+        .jf-ah b { font-size: 12.5px; color: var(--ink); } .jf-ah b.dt { font-weight: 700; color: var(--ink2); } .jf-ah .jf-st { margin-inline-start: auto; }
+        .jf-m { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 4px; }
+        .jf-m > div { display: flex; flex-direction: column; align-items: center; gap: 2px; } .jf-m > div + div { border-inline-start: 1px solid var(--line); }
+        .jf-m span { font-size: 10.5px; color: var(--ink3); } .jf-m b { font-size: 14px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+        .jf-m > div:first-child b { font-size: 16px; } .jf-m b.ok { color: var(--ok); } .jf-m b.bad { color: var(--bad); } .jf-m b.e { color: #C0261F; } .jf-m b.a { color: #C28A00; }
+        @keyframes jxUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+        @keyframes jxFade { from { opacity: 0; } to { opacity: 1; } }
+      ` }} />
     </div>
   );
 }
