@@ -42,6 +42,14 @@ export const settings = pgTable('settings', {
   ).notNull(),
   adminPasswordHash: text('admin_password_hash').notNull(),
   reciterPasswordHash: text('reciter_password_hash').notNull(),
+  // ===== تكامل ناظم =====
+  nazemEnabled: boolean('nazem_enabled').default(false).notNull(),
+  nazemCompanyId: integer('nazem_company_id'),           // معرف اللجنة/المجمع في ناظم
+  nazemDefaultReaderId: integer('nazem_default_reader_id'), // reader_id الافتراضي عند تعذر الربط
+  // خريطة: student.id (محلي) → nazem_student_id
+  nazemStudentMap: jsonb('nazem_student_map').$type<Record<string, number>>().default({}).notNull(),
+  // خريطة: اسم المسمع (نص الجلسة) → nazem_reader_id
+  nazemReaderMap: jsonb('nazem_reader_map').$type<Record<string, number>>().default({}).notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull()
 });
 
@@ -180,7 +188,10 @@ export const sessions = pgTable('sessions', {
   cancelledAt: timestamp('cancelled_at'),
   // آخر من عدّل الجلسة بعد حفظها (اسم المدير على جهازه أو اسم المشرف)
   editedBy: text('edited_by'),
-  editedAt: timestamp('edited_at')
+  editedAt: timestamp('edited_at'),
+  // ===== رفع إلى ناظم =====
+  nazemUploadedAt: timestamp('nazem_uploaded_at'),
+  nazemError: text('nazem_error')
 }, (t) => ({
   studentIdx: index('sessions_student_idx').on(t.studentId),
   committeeIdx: index('sessions_committee_idx').on(t.committeeId),

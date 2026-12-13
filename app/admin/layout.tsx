@@ -47,7 +47,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       sections: [
         { href: '/admin/record', label: 'رصد التسميع', icon: icons.mic },
         { href: '/admin/attendance', label: 'التحضير', icon: icons.checkList },
-        { href: '/admin/sessions', label: 'سجل الرصد', icon: icons.list }
+        { href: '/admin/sessions', label: 'سجل الرصد', icon: icons.list },
+        { href: '/admin/nazem', label: 'رفع إلى ناظم', icon: icons.list }
       ]
     },
     {

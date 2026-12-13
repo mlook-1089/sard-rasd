@@ -243,6 +243,16 @@ async function main() {
   // v7: supervisor name typed on a committee that has no supervisor account
   await sql`ALTER TABLE committees ADD COLUMN IF NOT EXISTS supervisor_name TEXT`;
   await sql`CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
+
+  // v8: تكامل ناظم — أعمدة الإعدادات + أعمدة رفع الجلسات
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS nazem_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS nazem_company_id INTEGER`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS nazem_default_reader_id INTEGER`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS nazem_student_map JSONB NOT NULL DEFAULT '{}'::jsonb`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS nazem_reader_map JSONB NOT NULL DEFAULT '{}'::jsonb`;
+  await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS nazem_uploaded_at TIMESTAMP`;
+  await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS nazem_error TEXT`;
+  await sql`CREATE INDEX IF NOT EXISTS sessions_nazem_uploaded_idx ON sessions(nazem_uploaded_at)`;
   await sql`UPDATE students s SET exam_hizbs = m.h
     FROM (SELECT student_id, jsonb_agg(hizb_number ORDER BY hizb_number) AS h
           FROM student_hizbs WHERE is_mandatory GROUP BY student_id) m
