@@ -1317,7 +1317,7 @@ export default function RecordFlow({
             const failedCount = assignedList.filter((h) => hizbResults[h] && hizbResults[h].passed === false).length;
             const circleOrLevel = selected.circleName || 'بدون حلقة';
             const earned = assignedList.reduce((acc, h) => acc + (hizbResults[h] ? hizbResults[h].score : (grading.unreadScore ?? 0)), 0);
-            const pctNum = assignedList.length ? Math.round((earned / (assignedList.length * 100)) * 1000) / 10 : 0;
+            const pctNum = assignedList.length ? Math.round((earned / (assignedList.length * (grading.total || 100))) * 1000) / 10 : 0;
             return (
               <div className="hz-wrap">
               <button type="button" className="hz-sw" onClick={backToList}>
