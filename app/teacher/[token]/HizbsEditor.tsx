@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
+import { committeeNumber } from '@/lib/committeeLabel';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
 
@@ -35,6 +36,7 @@ export type TeacherStudentRow = {
   nationalId: string | null;
   parentPhone: string | null;
   committeeId?: number | null;
+  committeeName?: string | null;
   status: string;
   hizbsSet: number[];
   mandatoryHizbs: number[];
@@ -741,9 +743,9 @@ export default function HizbsEditor({
               .jz-grid.locked { opacity: .55; pointer-events: none; }
               .jz-grid.frozen { opacity: .35; filter: grayscale(1); pointer-events: none; }
               .jz-c:disabled { cursor: default; }
-              .jz-lock { margin-top: 12px; padding: 9px 12px; border-radius: 12px; background: var(--card2); font-size: 12.5px; font-weight: 700; color: var(--ink2); text-align: center; }
-              .jz-abs { margin-top: 12px; }
-              .jz-abs .u-btn { width: 100%; height: 44px; min-height: 44px; border-radius: 12px; font-size: 14px; }
+              .jz-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+              .jz-lock { font-size: 12px; font-weight: 700; color: var(--ink3); }
+              .jz-abs .u-btn { height: 34px; min-height: 34px; border-radius: 10px; font-size: 12.5px; padding: 0 12px; }
               .jz-err { margin-top: 10px; font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--bad) 78%, #000); }
               .jz-foot { padding: 12px 18px; padding-bottom: max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
               .jz-save { width: 100%; height: 48px; border: 0; border-radius: 14px; background: linear-gradient(135deg, #0A4F5A, #0D6672); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity .2s, transform .15s; }
@@ -809,8 +811,12 @@ export default function HizbsEditor({
                     تحديد أجزاء الاختبار المركزي
                   </button>
                 )}
-                {editingLocked && !absent && <div className="jz-lock">🔒 {lockTitle}</div>}
-                {absentSlot && <div className="jz-abs">{absentSlot}</div>}
+                {(absentSlot || (editingLocked && !absent)) && (
+                  <div className="jz-row">
+                    {editingLocked && !absent ? <span className="jz-lock">🔒 {closed ? 'انتهى الموعد' : 'مقفلة من الإدارة'}</span> : <span />}
+                    {absentSlot && <div className="jz-abs">{absentSlot}</div>}
+                  </div>
+                )}
                 {err && <div className="jz-err">{err}</div>}
               </div>
 
@@ -1064,6 +1070,78 @@ export function TeacherPortalClient({
   const tDone = rows.reduce((a, r) => a + Math.min(r.memorized || 0, r.target || 0), 0);
   const tPct = tTarget > 0 ? Math.round((tDone / tTarget) * 100) : 0;
   const [fil, setFil] = useState<'' | 'no' | 'in'>('');
+  const [sharing, setSharing] = useState(false);
+  // مشاركة التسجيل كصورة (واتساب وغيره)، وعمود اللجنة إذا تحددت اللجان
+  async function shareImage() {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      const list = [...rows].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+      const withCom = list.some((r) => r.committeeName);
+      const S = 2, W = 720, rowH = 44, headH = 116, colH = 38, pad = 20;
+      const H = headH + colH + list.length * rowH + 44;
+      const cv = document.createElement('canvas');
+      cv.width = W * S; cv.height = H * S;
+      const c = cv.getContext('2d')!;
+      c.scale(S, S);
+      try { await (document as any).fonts?.ready; } catch {}
+      const F = (w: number, px: number) => `${w} ${px}px "IBM Plex Sans Arabic", Tahoma, sans-serif`;
+      c.direction = 'rtl';
+      c.fillStyle = '#F4F7F8'; c.fillRect(0, 0, W, H);
+      const g = c.createLinearGradient(W, 0, 0, headH);
+      g.addColorStop(0, '#0A4F5A'); g.addColorStop(1, '#0D6672');
+      c.fillStyle = g; c.fillRect(0, 0, W, headH);
+      c.fillStyle = '#fff'; c.textAlign = 'right';
+      c.font = F(800, 26); c.fillText(`تسجيل الأجزاء · حلقة ${circleName}`, W - pad, 46);
+      c.font = F(600, 15); c.globalAlpha = .8;
+      c.fillText(`${activeProgramName || 'برنامج السرد'}  ·  سجّل ${regCount}  ·  لن يحضر ${absentCount}  ·  لم يُسجَّل ${rows.length - doneCount}`, W - pad, 80);
+      c.globalAlpha = 1;
+      // أعمدة: الطالب | الأجزاء | الحالة | اللجنة
+      const cols = withCom
+        ? [{ k: 'n', x: W - pad, a: 'right' }, { k: 'j', x: 300, a: 'center' }, { k: 's', x: 170, a: 'center' }, { k: 'c', x: 60, a: 'center' }]
+        : [{ k: 'n', x: W - pad, a: 'right' }, { k: 'j', x: 250, a: 'center' }, { k: 's', x: 90, a: 'center' }];
+      const head: Record<string, string> = { n: 'الطالب', j: 'الأجزاء', s: 'الحالة', c: 'اللجنة' };
+      let y = headH;
+      c.fillStyle = '#E3EFF1'; c.fillRect(0, y, W, colH);
+      c.fillStyle = '#0A4F5A'; c.font = F(800, 14);
+      for (const col of cols) { c.textAlign = col.a as CanvasTextAlign; c.fillText(head[col.k], col.x, y + 25); }
+      y += colH;
+      list.forEach((r, i) => {
+        const st = regState(r);
+        c.fillStyle = i % 2 ? '#FFFFFF' : '#FAFCFC'; c.fillRect(0, y, W, rowH);
+        c.fillStyle = st.state === 'reg' ? '#1F8A4C' : st.state === 'absent' ? '#C27C0E' : '#9B2C22';
+        c.fillRect(W - 5, y + 9, 5, rowH - 18);
+        c.fillStyle = '#E6ECEE'; c.fillRect(0, y + rowH - 1, W, 1);
+        for (const col of cols) {
+          c.textAlign = col.a as CanvasTextAlign;
+          let t = '';
+          if (col.k === 'n') { c.font = F(700, 16); c.fillStyle = '#16232B'; t = r.name; }
+          if (col.k === 'j') { c.font = F(800, 15); c.fillStyle = '#0A4F5A'; t = st.ranges || '—'; }
+          if (col.k === 's') { c.font = F(700, 14); c.fillStyle = st.state === 'reg' ? '#1F8A4C' : st.state === 'absent' ? '#C27C0E' : '#8A99A3'; t = st.label; }
+          if (col.k === 'c') { c.font = F(800, 15); c.fillStyle = '#16232B'; const n = r.committeeName ? committeeNumber(r.committeeName) : null; t = r.committeeName ? (n != null ? String(n) : r.committeeName) : '—'; }
+          if (col.k === 'j') { c.save(); c.direction = 'ltr'; c.fillText(t, col.x, y + 28); c.restore(); } else c.fillText(t, col.x, y + 28);
+        }
+        y += rowH;
+      });
+      c.textAlign = 'center'; c.fillStyle = '#8A99A3'; c.font = F(600, 12);
+      c.fillText(new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()), W / 2, y + 28);
+      const blob: Blob | null = await new Promise((res) => cv.toBlob(res, 'image/png'));
+      if (!blob) throw new Error('تعذّر إنشاء الصورة');
+      const file = new File([blob], `تسجيل-${circleName}.png`, { type: 'image/png' });
+      const nav: any = navigator;
+      if (nav.canShare && nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title: `تسجيل حلقة ${circleName}` }).catch(() => {});
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+    } catch (e: any) {
+      showToast(e?.message || 'تعذّرت المشاركة');
+    } finally {
+      setSharing(false);
+    }
+  }
   // تبويبان: قبل السرد (التسجيل) وبعده (التقرير). بعد انتهاء الإدخال يفتح التقرير
   const [tab, setTab] = useState<'reg' | 'rep'>(closed ? 'rep' : 'reg');
   const [rq, setRq] = useState('');
@@ -1110,7 +1188,7 @@ export function TeacherPortalClient({
         .tp-reg .d { flex: 1; min-width: 0; }
         .tp-reg .d small { display: block; font-size: 11px; opacity: .75; }
         .tp-reg .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tp-reg .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
+        .tp-reg .k { align-self: flex-end; margin-bottom: -2px; text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
         .tp-reg .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
         .tp-reg .k b i { font-style: normal; } .tp-reg .k b span { opacity: .55; }
         .tp-reg .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
@@ -1131,15 +1209,17 @@ export function TeacherPortalClient({
         .tp-tabs button[aria-pressed="true"] { color: #0C4A4D; background: color-mix(in srgb, #146B6C 10%, var(--card)); }
         .tp-tabs button.r[aria-pressed="true"] { color: #0E6470; background: #DDF1F3; }
         .tp-wrap { padding-bottom: 84px !important; }
-        .tq-list { display: grid; gap: 8px; }
+        .tq-list { gap: 8px; }
+        @media (max-width: 640px) { .st-mobile-view.tq-list { display: grid !important; } .st-rpt-card:has(.tq-list) { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; overflow: visible !important; } }
         .tq { width: 100%; display: flex; align-items: center; gap: 11px; padding: 10px 12px; font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
         .tq:active { background: var(--card2); }
         .tq { position: relative; overflow: hidden; padding-inline-start: 16px; }
-        .tq::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 5px; background: var(--line); }
+        .tq::before { content: ""; position: absolute; inset-block: 5px; inset-inline-start: 0; width: 5px; border-start-end-radius: 5px; border-end-end-radius: 5px; background: var(--line); }
         .tq.reg::before { background: var(--ok); } .tq.absent::before { background: var(--warn); } .tq.none::before { background: color-mix(in srgb, var(--bad) 78%, #000); }
         .tq-ch { flex-shrink: 0; color: var(--ink3); display: grid; transition: transform .25s; }
         .tq.open .tq-ch { transform: rotate(180deg); }
-        .tq.open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+        .tq.open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: #E7F2F3; border-color: color-mix(in srgb, #0D6672 22%, var(--line)); }
+        .tq.open .tq-nm { color: #0A4F5A; }
         .tq-nm { display: block; max-width: 100%; border: 0; background: none; padding: 0; font: inherit; font-size: 15px; font-weight: 800; color: var(--ink); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tq-id { flex: 1; min-width: 0; }
         .tq-id b { display: block; font-size: 15px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1151,7 +1231,12 @@ export function TeacherPortalClient({
         .tq.reg .tq-n { background: #DDF1F3; } .tq.reg .tq-n b { color: #0E6470; } .tq.reg .tq-n small { color: #3E8C96; font-size: 10px; }
         .tq.absent .tq-n { background: color-mix(in srgb, var(--warn) 14%, var(--card)); } .tq.absent .tq-n b { color: var(--warn); font-size: 12px; }
         .tq.none .tq-n { background: transparent; border: 1.5px dashed var(--line); } .tq.none .tq-n b { color: var(--ink3); }
-        .tq.none .tq-id small { color: color-mix(in srgb, var(--bad) 78%, #000); font-weight: 700; }
+        .tq.none .tq-id small { color: var(--ink3); font-weight: 600; }
+        .tp-shr { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 12px; }
+        .tp-shr .tp-dlx { margin: 0 4px; min-width: 0; }
+        .tp-shr button { flex: none; }
+        .tp-shr button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1.5px solid color-mix(in srgb, #0D6672 35%, var(--line)); background: var(--card); color: #0A4F5A; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+        .tp-shr button:disabled { opacity: .6; }
         .tp-dlx { display: flex; align-items: center; gap: 6px; margin: -4px 4px 12px; font-size: 12px; color: var(--ink3); }
         .tp-dlx svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #8B2A20; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
         .tp-dlx b { font-weight: 700; }
@@ -1159,6 +1244,7 @@ export function TeacherPortalClient({
         .tp-flt { display: flex; gap: 6px; margin-bottom: 10px; background: var(--card2); border-radius: 10px; padding: 3px; }
         .tp-flt button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; border-radius: 7px; padding: 7px 4px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
         .tp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; }
+        .tp-flt button b.bad { color: var(--bad); font-weight: 800; }
         .tp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
         .tp-flt.sub { border-bottom-left-radius: 0; }
         .tp-isub { display: flex; justify-content: flex-end; margin: -10px 0 12px; }
@@ -1244,16 +1330,22 @@ export function TeacherPortalClient({
         )}
 
         {tab === 'reg' && (<>
-        {registration && (
-          <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-            <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.weekday} <bdi dir="ltr">{registration.md}</bdi></b> · {registration.left}</>}</span>
-          </div>
-        )}
+        <div className="tp-shr">
+          {registration ? (
+            <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+              <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.weekday} <bdi dir="ltr">{registration.md}</bdi></b> · {registration.left}</>}</span>
+            </div>
+          ) : <span />}
+          <button type="button" onClick={shareImage} disabled={sharing}>
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2} aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path strokeLinecap="round" d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+            {sharing ? 'جاري التجهيز…' : 'مشاركة كصورة'}
+          </button>
+        </div>
         <div className={`tp-flt${regCount || absentCount ? ' sub' : ''}`}>
           {([['', 'الكل', rows.length], ['no', 'لم يُدخل', rows.length - doneCount], ['in', 'أُدخل', doneCount]] as const).map(([v, l, n]) => (
             <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>
-              <span>{l} <b>{n}</b></span>
+              <span>{l} <b className={v === 'no' && n > 0 ? 'bad' : undefined}>{n}</b></span>
             </button>
           ))}
         </div>
