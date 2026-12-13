@@ -100,7 +100,8 @@ export async function GET() {
     }
     st.errors += s.errors || 0;
     st.alerts += s.alerts || 0;
-    if (s.passed !== false) {
+    // المنجز = حزب انقرأ وله نتيجة (مجتاز أو راسب) — نفس تعريف lib/progress
+    if (s.passed != null) {
       st.passedSet.add(s.hizbNumber);
     }
   }
@@ -110,7 +111,9 @@ export async function GET() {
       const hizbs = (hizbsByStudent.get(r.id) || []).slice().sort((a, b) => a - b);
       const mandatoryHizbs = (mandatoryHizbsByStudent.get(r.id) || []).slice().sort((a, b) => a - b);
       const st = statsByStudent.get(r.id);
-      const completedHizbs = st ? Array.from(st.passedSet).sort((a, b) => a - b) : [];
+      // الأحزاب المسندة فقط (حزب انشال من الطالب ما يُحسب له)
+      const assignedSet = new Set(hizbs);
+      const completedHizbs = st ? Array.from(st.passedSet).filter((h) => assignedSet.has(h)).sort((a, b) => a - b) : [];
       const memorizedCount = completedHizbs.length;
       const errors = st ? st.errors : 0;
       const alerts = st ? st.alerts : 0;

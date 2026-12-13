@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
-import ExportButton from '@/components/ExportButton';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import PageLoading from '@/components/PageLoading';
 
 function buildWhatsAppUrl(phone: string | null | undefined, text: string): string {
   const encoded = encodeURIComponent(text);
@@ -19,254 +19,187 @@ function buildWhatsAppUrl(phone: string | null | undefined, text: string): strin
     : `https://wa.me/?text=${encoded}`;
 }
 
-function formatCircleWhatsApp(r: any): string {
-  const lines = [
-    'السلام عليكم ورحمة الله',
-    `تقرير الحلقة: ${r.name || '—'}`
-  ];
+type Row = {
+  id: number; name: string; teacherName: string; teacherPhone: string;
+  studentsCount: number; target: number; recited: number; passed: number; failed: number;
+  pending: number; completionNum: number;
+};
+
+function formatCircleWhatsApp(r: Row): string {
+  const lines = ['السلام عليكم ورحمة الله', `تقرير الحلقة: ${r.name || '—'}`];
   if (r.teacherName) lines.push(`المعلم: ${r.teacherName}`);
   lines.push(
-    `عدد الطلاب: ${r.studentsCount ?? 0}`,
-    `إجمالي الهدف: ${r.target ?? 0} حزب`,
-    `الأحزاب المجتازة: ${r.passed ?? 0}`,
-    `الأحزاب الراسبة: ${r.failed ?? 0}`,
-    `غير مقروءة: ${r.pending ?? 0}`,
-    `مجموع الدرجات: ${r.totalScore ?? 0}`,
-    `نسبة الإنجاز: ${r.completionNum ?? 0}%`
+    `عدد الطلاب: ${r.studentsCount}`,
+    `إجمالي الهدف: ${r.target} حزب`,
+    `المرصود: ${r.recited} (مجتاز ${r.passed} · راسب ${r.failed})`,
+    `المتبقي: ${r.pending}`,
+    `نسبة الإنجاز: ${r.completionNum}%`
   );
   return lines.join('\n');
 }
 
-type SortKey =
-  | 'name'
-  | 'teacherName'
-  | 'studentsCount'
-  | 'target'
-  | 'passed'
-  | 'failed'
-  | 'pending'
-  | 'totalScore'
-  | 'completionNum';
+type SortKey = 'name' | 'studentsCount' | 'target' | 'recited' | 'pending' | 'completionNum';
 
+const CHEV = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+);
+
+// نفس شكل تقرير الطلاب: ملخص فوق، وجدول، والضغط على حلقة يطلع زر طلابها وواتساب المعلم
 export default function CirclesReportPage() {
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortKey, setSortKey] = useState<SortKey>('completionNum');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [open, setOpen] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await fetch('/api/reports/circles?format=json');
-        if (res.ok) {
-          const d = await res.json();
-          if (alive) setRows(d.rows || []);
-        }
-      } finally {
-        if (alive) setLoading(false);
-      }
-    }
-    load();
+    fetch('/api/reports/circles?format=json', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { rows: [] }))
+      .then((d) => {
+        if (!alive) return;
+        setRows((d.rows || []).map((r: any) => ({
+          id: r.id, name: r.name || '', teacherName: r.teacherName || '', teacherPhone: r.teacherPhone || '',
+          studentsCount: Number(r.studentsCount || 0), target: Number(r.target || 0), recited: Number(r.recited || 0),
+          passed: Number(r.passed || 0), failed: Number(r.failed || 0), pending: Number(r.pending || 0),
+          completionNum: Number(r.completionNum || 0)
+        })));
+      })
+      .catch(() => {})
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, []);
 
   function toggleSort(key: SortKey) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir(key === 'name' || key === 'teacherName' ? 'asc' : 'desc');
-    }
+    if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { setSortKey(key); setSortDir(key === 'name' ? 'asc' : 'desc'); }
   }
+  const glyph = (key: SortKey) => (
+    <span className={`st-sort${sortKey === key ? ' on' : ''}`}>{sortKey === key && sortDir === 'asc' ? '▲' : '▼'}</span>
+  );
 
-  function clearFilters() {
-    setQ('');
-    setSortKey('name');
-    setSortDir('asc');
-  }
-
-  const filteredAndSorted = useMemo(() => {
-    const query = q.trim();
-    const list = rows.filter((r) => {
-      if (!query) return true;
-      return [r.name, r.teacherName, r.teacherPhone].some((x) => String(x || '').includes(query));
-    });
-
-    const dir = sortDir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (sortKey === 'name' || sortKey === 'teacherName') {
-        return String(a[sortKey] || '').localeCompare(String(b[sortKey] || ''), 'ar') * dir;
-      }
-      return (Number(a[sortKey] ?? 0) - Number(b[sortKey] ?? 0)) * dir;
+  const list = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const f = rows.filter((r) => !query || r.name.toLowerCase().includes(query) || r.teacherName.toLowerCase().includes(query));
+    return [...f].sort((a, b) => {
+      const cmp = sortKey === 'name' ? a.name.localeCompare(b.name, 'ar') : (a[sortKey] as number) - (b[sortKey] as number);
+      return sortDir === 'asc' ? cmp : -cmp;
     });
   }, [rows, q, sortKey, sortDir]);
 
-  function sortIcon(key: SortKey) {
-    if (sortKey !== key) return <span style={{ opacity: 0.35, marginInlineStart: 4, fontSize: 11 }}>⇅</span>;
-    return <span style={{ marginInlineStart: 4, fontSize: 11 }}>{sortDir === 'asc' ? '▲' : '▼'}</span>;
-  }
+  const tot = useMemo(() => rows.reduce((a, r) => ({ s: a.s + r.studentsCount, t: a.t + r.target, m: a.m + r.recited }), { s: 0, t: 0, m: 0 }), [rows]);
+  const pct = tot.t ? Math.min(100, Math.round((tot.m / tot.t) * 100)) : 0;
+
+  if (loading) return <PageLoading />;
 
   return (
-    <div className="u-page">
-      <div className="u-top" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <div><h1>تقرير الحلقات</h1></div>
-        <div className="u-actions" style={{ marginTop: 0 }}>
-          <ExportButton href="/api/reports/circles" />
-        </div>
-      </div>
-
+    <div className="u-page pg-enter">
       <style dangerouslySetInnerHTML={{ __html: `
-        .circ-rpt-th {
-          cursor: pointer;
-          user-select: none;
-          white-space: nowrap;
-        }
-        .circ-rpt-th:hover {
-          background: rgba(15, 118, 110, 0.08);
-        }
-        .circ-rpt-mobile {
-          display: none;
-        }
-        @media (max-width: 767px) {
-          .circ-rpt-desktop {
-            display: none !important;
-          }
-          .circ-rpt-mobile {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-          }
+        .sr-info { padding: 12px 14px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #0C4A4D, #146B6C); margin-bottom: 12px; }
+        .sr-info .t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+        .sr-info .t span { font-size: 13px; font-weight: 800; }
+        .sr-info .t small { font-size: 11.5px; font-weight: 600; opacity: .72; }
+        .sr-info .ks { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .sr-info .ks > div { text-align: center; padding: 0 4px; }
+        .sr-info .ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .sr-info .ks b { display: block; font-size: 22px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .sr-info .ks small { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .sr-info .pg { margin-top: 11px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .sr-info .pg i { display: block; height: 100%; background: #4BE08A; border-radius: 6px; }
+        .sr-xl { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; border-radius: 12px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--ok) 30%, var(--line)); color: var(--ok); font-weight: 800; font-size: 13px; text-decoration: none; white-space: nowrap; }
+        .cr-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; overflow: clip; box-shadow: var(--shadow); }
+        .cr-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .cr-table thead tr { background: var(--brand); }
+        .cr-table th { position: sticky; top: 0; z-index: 2; background: var(--brand); color: rgba(255,255,255,.82); font-size: 11.5px; font-weight: 700; padding: 10px 6px; text-align: center; white-space: nowrap; cursor: pointer; user-select: none; }
+        .cr-table th:first-child, .cr-table td:first-child { text-align: start; padding-inline-start: 14px; }
+        .cr-table th.ch { cursor: default; width: 1%; }
+        .cr-table td { padding: 10px 6px; border-bottom: 1px solid var(--line); text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .cr-table tbody tr.cr-row { cursor: pointer; }
+        .cr-table tbody tr.cr-row:nth-of-type(4n+3) { background: color-mix(in srgb, var(--brand) 5%, var(--card)); }
+        .cr-table td .nm { font-weight: 800; color: var(--ink); }
+        .cr-table td .sub { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 600; margin-top: 1px; }
+        .cr-table td.ch { width: 1%; color: var(--ink3); opacity: .55; padding-inline: 2px 10px; transition: transform .15s; }
+        .cr-table tr.on td.ch svg { transform: rotate(-90deg); }
+        .cr-acts td { background: color-mix(in srgb, var(--brand) 4%, var(--card)); padding: 8px 12px 12px; }
+        .cr-acts .b { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .cr-acts .u-btn { justify-content: center; text-decoration: none; }
+        .st-sort { display: inline-block; margin-inline-start: 2px; font-size: 8px; opacity: .45; }
+        .st-sort.on { opacity: 1; color: var(--gold-bright, #f5d27a); }
+        @media (max-width: 640px) {
+          .cr-table th { font-size: 10.5px; padding: 9px 3px; }
+          .cr-table td { padding: 9px 3px; font-size: 13.5px; }
         }
       ` }} />
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-        <div className="u-search" style={{ flex: '1 1 220px', marginBottom: 0 }}>
-          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="بحث باسم الحلقة أو المعلم..."
-          />
+      <h1 style={{ margin: '0 0 10px', fontSize: 19, fontWeight: 800, color: 'var(--ink)' }}>تقرير الحلقات</h1>
+
+      <section className="sr-info">
+        <div className="t"><span>كل الحلقات</span><small>{rows.length} حلقة · {tot.s} طالب</small></div>
+        <div className="ks">
+          <div><b>{tot.t}</b><small>الهدف</small></div>
+          <div><b style={{ color: '#8EE3B5' }}>{tot.m}</b><small>المرصود</small></div>
+          <div><b style={{ color: '#FFB4B4' }}>{Math.max(0, tot.t - tot.m)}</b><small>المتبقي</small></div>
+          <div><b>{pct}%</b><small>الإنجاز</small></div>
         </div>
+        <div className="pg"><i style={{ width: `${pct}%` }} /></div>
+      </section>
 
-        <button
-          type="button"
-          onClick={clearFilters}
-          className="u-btn u-btn-g sm"
-          style={{ whiteSpace: 'nowrap' }}
-        >
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-          <span>مسح الفلتر</span>
-        </button>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <div className="u-search" style={{ flex: 1, minWidth: 0 }}>
+          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الحلقة أو المعلم..." />
+        </div>
+        <a className="sr-xl" href="/api/reports/circles" download>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" /><path d="M6 8h12M6 12h12M6 16h12M11 6v12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" /></svg>
+          إكسل
+        </a>
       </div>
 
-      <div className="u-card">
-        {loading ? (
-          <div className="u-empty">...جاري التحميل</div>
-        ) : filteredAndSorted.length === 0 ? (
-          <div className="u-empty">لا توجد حلقات مطابقة.</div>
-        ) : (
-          <>
-            <div className="th-rpt-table-wrap circ-rpt-desktop">
-              <table className="th-rpt-table">
-                <thead>
-                  <tr>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('name')}>الحلقة{sortIcon('name')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('teacherName')}>المعلم{sortIcon('teacherName')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('studentsCount')}>الطلاب{sortIcon('studentsCount')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('target')}>إجمالي الهدف{sortIcon('target')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('passed')}>مجتازة{sortIcon('passed')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('failed')}>راسبة{sortIcon('failed')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('pending')}>غير مقروءة{sortIcon('pending')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('totalScore')}>مجموع الدرجات{sortIcon('totalScore')}</th>
-                    <th className="circ-rpt-th" onClick={() => toggleSort('completionNum')}>النسبة{sortIcon('completionNum')}</th>
-                    <th>إجراء</th>
+      {list.length === 0 ? (
+        <div className="u-empty">لا توجد حلقات مطابقة.</div>
+      ) : (
+        <div className="cr-card">
+          <table className="cr-table">
+            <thead>
+              <tr>
+                <th onClick={() => toggleSort('name')}>الحلقة{glyph('name')}</th>
+                <th onClick={() => toggleSort('studentsCount')}>الطلاب{glyph('studentsCount')}</th>
+                <th onClick={() => toggleSort('target')}>الأحزاب{glyph('target')}</th>
+                <th onClick={() => toggleSort('recited')}>المرصود{glyph('recited')}</th>
+                <th onClick={() => toggleSort('pending')}>المتبقي{glyph('pending')}</th>
+                <th onClick={() => toggleSort('completionNum')}>النسبة{glyph('completionNum')}</th>
+                <th className="ch" aria-hidden="true" />
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((r) => (
+                <Fragment key={r.id}>
+                  <tr className={`cr-row${open === r.id ? ' on' : ''}`} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                    <td><span className="nm">{r.name}</span>{r.teacherName && <span className="sub">{r.teacherName}</span>}</td>
+                    <td>{r.studentsCount}</td>
+                    <td style={{ color: 'var(--ink2)' }}>{r.target}</td>
+                    <td>{r.recited}</td>
+                    <td style={{ color: r.pending > 0 ? 'var(--bad)' : 'var(--ink3)', fontWeight: 800 }}>{r.pending > 0 ? r.pending : '—'}</td>
+                    <td style={{ color: r.completionNum >= 30 ? 'var(--ok)' : r.completionNum > 0 ? 'var(--warn)' : 'var(--ink3)', fontWeight: 800 }}>{r.target > 0 ? `${r.completionNum}%` : '—'}</td>
+                    <td className="ch">{CHEV}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {filteredAndSorted.map((r) => {
-                    const waHref = buildWhatsAppUrl(r.teacherPhone, formatCircleWhatsApp(r));
-                    return (
-                      <tr key={r.id}>
-                        <td><b>{r.name}</b></td>
-                        <td>{r.teacherName || '—'}</td>
-                        <td className="u-num">{r.studentsCount}</td>
-                        <td className="u-num">{r.target}</td>
-                        <td className="u-num" style={{ color: 'var(--ok)' }}>{r.passed}</td>
-                        <td className="u-num" style={{ color: 'var(--bad)' }}>{r.failed}</td>
-                        <td className="u-num">{r.pending}</td>
-                        <td className="u-num">{r.totalScore}</td>
-                        <td><span className="u-pill brand">{r.completionNum}%</span></td>
-                        <td>
-                          <a
-                            href={waHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="u-icon-btn u-icon-btn-whatsapp"
-                            style={{ textDecoration: 'none' }}
-                            title="إرسال تقرير الحلقة للمعلم عبر واتساب"
-                            aria-label="واتساب"
-                          >
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
-                          </a>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="circ-rpt-mobile">
-              {filteredAndSorted.map((r) => {
-                const waHref = buildWhatsAppUrl(r.teacherPhone, formatCircleWhatsApp(r));
-                return (
-                  <div
-                    key={r.id}
-                    style={{
-                      border: '1px solid var(--line)',
-                      borderRadius: 14,
-                      padding: 12,
-                      background: 'var(--card)'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <div>
-                        <b>{r.name}</b>
-                        {r.teacherName && <div className="u-muted" style={{ fontSize: 12 }}>المعلم: {r.teacherName}</div>}
-                      </div>
-                      <span className="u-pill brand">{r.completionNum}%</span>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6, fontSize: 13, marginBottom: 10 }}>
-                      <div><span className="u-muted">الطلاب: </span><b>{r.studentsCount}</b></div>
-                      <div><span className="u-muted">إجمالي الهدف: </span><b>{r.target}</b></div>
-                      <div><span className="u-muted">مجتازة: </span><b style={{ color: 'var(--ok)' }}>{r.passed}</b></div>
-                      <div><span className="u-muted">راسبة: </span><b style={{ color: 'var(--bad)' }}>{r.failed}</b></div>
-                      <div><span className="u-muted">غير مقروءة: </span><b>{r.pending}</b></div>
-                      <div><span className="u-muted">مجموع الدرجات: </span><b>{r.totalScore}</b></div>
-                    </div>
-                    <div style={{ paddingTop: 8, borderTop: '1px solid var(--line)', display: 'flex' }}>
-                      <a
-                        href={waHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="u-btn u-btn-ok sm"
-                        style={{ textDecoration: 'none', width: '100%', justifyContent: 'center' }}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
-                        <span>إرسال عبر واتساب</span>
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </div>
+                  {open === r.id && (
+                    <tr className="cr-acts">
+                      <td colSpan={7}>
+                        <div className="b">
+                          <a className="u-btn u-btn-s sm" href={`/admin/reports/students?circle=${encodeURIComponent(r.name)}`}>طلابها</a>
+                          <a className="u-btn u-btn-ok sm" href={buildWhatsAppUrl(r.teacherPhone, formatCircleWhatsApp(r))} target="_blank" rel="noopener noreferrer">واتساب للمعلم</a>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

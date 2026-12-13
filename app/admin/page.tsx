@@ -1,9 +1,10 @@
 import { db } from '@/lib/db';
-import { students, circles, committees, sessions, studentHizbs, attendance, supervisors } from '@/lib/schema';
+import { students, circles, committees, attendance, supervisors, sessions } from '@/lib/schema';
 import { committeeShort } from '@/lib/committeeLabel';
 import { sortCommittees } from '@/lib/committeeOrder';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { getActiveProgramId } from '@/lib/activeProgram';
+import { loadProgress, sumProgress, type Progress } from '@/lib/progress';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import Link from 'next/link';
 import CommitteeReportButton from '@/components/CommitteeReportButton';
@@ -11,46 +12,31 @@ import Collapse from '@/components/Collapse';
 
 export const dynamic = 'force-dynamic';
 
-async function kpis() {
-  // done = distinct hizbs the student actually passed (for "الإنجاز العام")
-  // recited = distinct hizbs the student recited with any result (pass or fail)
-  //   — "الأحزاب المقروءة" counts recited, not just passed.
-  const [[stCount], [crCount], [coCount], [sessDone], [passedHizbs], [recitedHizbs], [targetSum]] = await Promise.all([
+// كل أرقام الإنجاز من lib/progress (نفس تعريف باقي الصفحات):
+// الإنجاز = الأحزاب المقروءة (مجتاز أو راسب) ÷ الهدف، للبرنامج النشط.
+async function kpis(progress: Map<number, Progress>) {
+  const [[stCount], [crCount], [coCount], [tdCount]] = await Promise.all([
     db.select({ c: count() }).from(students),
     db.select({ c: count() }).from(circles),
     db.select({ c: count() }).from(committees),
-    db.select({ c: count() }).from(sessions)
-      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE`),
-    db.select({
-      c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
-    }).from(sessions)
-      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} = TRUE`),
-    db.select({
-      c: sql<number>`count(DISTINCT (${sessions.studentId}::text || '-' || ${sessions.hizbNumber}::text))`
-    }).from(sessions)
-      .where(sql`${sessions.endedAt} IS NOT NULL AND ${sessions.cancelled} = FALSE AND ${sessions.passed} IS NOT NULL`),
-    db.select({ c: count() }).from(studentHizbs)
+    // تسميعات اليوم بتوقيت الرياض
+    db.select({ c: count() }).from(sessions).where(and(eq(sessions.cancelled, false),
+      sql`${sessions.startedAt} >= (date_trunc('day', now() at time zone 'Asia/Riyadh') at time zone 'Asia/Riyadh')`))
   ]);
-  const target = targetSum?.c ?? 0;
-  const done = passedHizbs?.c ?? 0;
-  const recited = recitedHizbs?.c ?? 0;
-  const completion = target > 0 ? Math.round((Number(done) / Number(target)) * 100) : 0;
+  const t = sumProgress(progress.values());
   return {
-    students: stCount?.c ?? 0, circles: crCount?.c ?? 0, committees: coCount?.c ?? 0,
-    sessions: sessDone?.c ?? 0, done, recited, target, completion
+    students: stCount?.c ?? 0, circles: crCount?.c ?? 0, committees: coCount?.c ?? 0, today: tdCount?.c ?? 0,
+    attempts: t.attempts, recited: t.recited, passed: t.passed, failed: t.failed, target: t.target,
+    completion: Math.min(100, pctOf(t.recited, t.target))
   };
 }
 
-// إحصائيات كل لجنة: الحاضرون، من أتمّ (مجتاز الكل)، والأحزاب المرصودة ونسبتها.
-// المرصود = كل حزب قُرئ وحُسبت له نتيجة (مجتاز أو راسب)، مطابقًا لتقرير الطلاب.
-async function committeeStats() {
+// إحصائيات كل لجنة: الحاضرون، من أتمّ (قرأ كل أحزابه)، والأحزاب المقروءة ونسبتها.
+async function committeeStats(progress: Map<number, Progress>) {
   const programId = await getActiveProgramId();
-  const [coms, sts, hz, recorded, present, sups] = await Promise.all([
+  const [coms, sts, present, sups] = await Promise.all([
     db.select({ id: committees.id, name: committees.name, supName: committees.supervisorName }).from(committees).orderBy(asc(committees.id)),
     db.select({ id: students.id, cid: students.committeeId }).from(students),
-    db.select({ sid: studentHizbs.studentId, h: studentHizbs.hizbNumber }).from(studentHizbs),
-    db.select({ sid: sessions.studentId, h: sessions.hizbNumber, passed: sessions.passed }).from(sessions)
-      .where(and(sql`${sessions.passed} IS NOT NULL`, eq(sessions.cancelled, false))),
     programId
       ? db.select({ sid: attendance.studentId }).from(attendance)
           .where(and(eq(attendance.programId, programId), eq(attendance.status, 'present')))
@@ -60,13 +46,6 @@ async function committeeStats() {
   const supOf = new Map<number, string>();
   const supIdOf = new Map<number, number>();
   for (const x of sups) if (x.cid != null && !supOf.has(x.cid)) { supOf.set(x.cid, (x.dn || '').trim()); supIdOf.set(x.cid, x.id); }
-  const need = new Map<number, Set<number>>();
-  for (const r of hz) need.set(r.sid, (need.get(r.sid) || new Set<number>()).add(r.h));
-  // Hizbs recited (pass or fail) — «أتمّوا» يشمل الراسب أيضًا.
-  const rec = new Map<number, Set<number>>();
-  for (const r of recorded) {
-    rec.set(r.sid, (rec.get(r.sid) || new Set<number>()).add(r.h));
-  }
   const presentSet = new Set(present.map((r) => r.sid));
   const rows = sortCommittees(coms).map((c) => ({ id: c.id, name: c.name, short: committeeShort(c.name), sup: supOf.get(c.id) || (c.supName || '').trim(), supId: supIdOf.get(c.id) ?? 0, students: 0, present: 0, done: 0, withHizbs: 0, recited: 0, assigned: 0 }));
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -75,14 +54,12 @@ async function committeeStats() {
     if (!row) continue;
     row.students++;
     if (presentSet.has(st.id)) row.present++;
-    const set = need.get(st.id);
-    if (set && set.size > 0) {
-      const recSet = rec.get(st.id) || new Set<number>();
-      const recHit = Array.from(set).filter((h) => recSet.has(h)).length;
+    const p = progress.get(st.id);
+    if (p && p.target > 0) {
       row.withHizbs++;
-      row.assigned += set.size;
-      row.recited += recHit;
-      if (recHit >= set.size) row.done++;
+      row.assigned += p.target;
+      row.recited += p.recited;
+      if (p.recited >= p.target) row.done++;
     }
   }
   const out = rows.filter((r) => r.students > 0);
@@ -103,7 +80,8 @@ const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 
 export default async function AdminHome() {
-  const [k, cs] = await Promise.all([kpis(), committeeStats()]);
+  const progress = await loadProgress();
+  const [k, cs] = await Promise.all([kpis(progress), committeeStats(progress)]);
   const today = new Date();
   const dateStr = `${AR_DAYS[today.getDay()]}، ${today.getDate()} ${AR_MONTHS[today.getMonth()]} ${today.getFullYear()}`;
 
@@ -114,8 +92,12 @@ export default async function AdminHome() {
         .ah-hero { padding: 13px 14px 12px; border-radius: 14px; color: #fff; background: var(--brand); display: grid; gap: 8px; }
         .ah-hero small { font-size: 11.5px; opacity: .75; }
         .ah-hero b { font-size: 17px; font-weight: 700; }
-        .ah-hero .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; opacity: .9; }
-        .ah-hero .row strong { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .ah-hero .ks { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 2px; }
+        .ah-hero .ks > div { text-align: center; padding: 0 4px; }
+        .ah-hero .ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .ah-hero .ks strong { display: block; font-size: 18px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .ah-hero .ks span { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .ah-hero .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
         .ah-hero .pg { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .ah-hero .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; }
         .ah-q { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
@@ -123,12 +105,12 @@ export default async function AdminHome() {
         .ah-q a:first-child { border-inline-start: 0; }
         .ah-q a:active { background: var(--card2); }
         .ah-q a span { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-soft) !important; color: var(--brand-ink) !important; }
-        .ah-k { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-        .ah-k div { padding: 7px 4px; text-align: center; border-inline-start: 1px solid var(--line); }
-        .ah-k div:nth-child(3n+1) { border-inline-start: 0; }
-        .ah-k div:nth-child(n+4) { border-top: 1px solid var(--line); }
+        .ah-k a { display: block; padding: 8px 4px; text-align: center; border-inline-start: 1px solid var(--line); text-decoration: none; }
+        .ah-k a:first-child { border-inline-start: 0; }
+        .ah-k a:active { background: var(--card2); }
+        .ah-k { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-k b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--ink); }
-        .ah-k span { font-size: 10.5px; color: var(--ink3); font-weight: 700; }
+        .ah-k span { display: block; font-size: 10.5px; color: var(--ink3); font-weight: 700; }
         .ah-c { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .ah-c table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
         .ah-c th { border-top: 1px solid var(--line); padding: 9px 4px 7px; font-size: 11px; font-weight: 700; color: var(--ink3); text-align: center; }
@@ -151,13 +133,20 @@ export default async function AdminHome() {
         .ah-c .ah-cl i { display: block; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--ink3); line-height: 1.15; margin-top: 1px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
         .ah-c td small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
         .ah-c td .p { display: inline-block; vertical-align: 2px; margin-right: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; line-height: 1.5; color: #fff; direction: ltr; }
+        /* الجوالات الضيقة: النسبة تنزل تحت الرقم عشان ما ينقص العمود */
+        @media (max-width: 430px) { .ah-c td .p { display: block; width: fit-content; margin: 3px auto 0; } .ah-c tfoot td .p { margin-top: 4px; } }
       ` }} />
 
       <section className="ah-hero">
-        <small>{dateStr}</small>
-        <b>{greeting()} يا مدير المنصة</b>
-        <div className="row"><span>الإنجاز العام · {Number(k.done)} من {Number(k.target)} حزب</span><strong>{k.completion}%</strong></div>
+        <div className="top"><b>{greeting()} يا مدير المنصة</b><small>{dateStr}</small></div>
+        <div className="ks">
+          <div><strong>{Number(k.target)}</strong><span>الهدف</span></div>
+          <div><strong style={{ color: '#8EE3B5' }}>{Number(k.recited)}</strong><span>المرصود</span></div>
+          <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, Number(k.target) - Number(k.recited))}</strong><span>المتبقي</span></div>
+          <div><strong>{k.completion}%</strong><span>الإنجاز</span></div>
+        </div>
         <div className="pg"><i style={{ width: `${k.completion}%` }} /></div>
+        <small>مجتاز {Number(k.passed)} · راسب {Number(k.failed)}</small>
       </section>
 
       <nav className="ah-q">
@@ -167,14 +156,12 @@ export default async function AdminHome() {
         <Link href="/honor"><span style={{ background: 'var(--gold-soft)', color: 'var(--gold)' }}><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg></span>لوحة الشرف</Link>
       </nav>
 
-      <div className="ah-k">
-        <div><b>{k.students}</b><span>الطلاب</span></div>
-        <div><b>{k.circles}</b><span>الحلقات</span></div>
-        <div><b>{k.committees}</b><span>اللجان</span></div>
-        <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited)}</b><span>الأحزاب المقروءة</span></div>
-        <div><b style={{ color: 'var(--ok)' }}>{Number(k.recited) * 20}</b><span>الأوجه المقروءة</span></div>
-        <div><b style={{ color: 'var(--brand-ink)' }}>{Number(k.sessions)}</b><span>جلسات التسميع</span></div>
-      </div>
+      <nav className="ah-k">
+        <Link href="/admin/students"><b>{k.students}</b><span>الطلاب</span></Link>
+        <Link href="/admin/reports/circles"><b>{k.circles}</b><span>الحلقات</span></Link>
+        <Link href="/admin/committees"><b>{k.committees}</b><span>اللجان</span></Link>
+        <Link href="/admin/sessions"><b style={{ color: 'var(--ok)' }}>{Number(k.today)}</b><span>تسميع اليوم</span></Link>
+      </nav>
 
       {cs.length > 0 && (
         <section className="ah-c">
@@ -212,6 +199,7 @@ export default async function AdminHome() {
       )}
 
       <LiveSessionsPanel scope="all" allowCancel />
+
     </div>
   );
 }

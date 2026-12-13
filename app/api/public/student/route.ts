@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { students, studentHizbs, sessionMarks, sessions, committees, settings } from '@/lib/schema';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { loadProgress, emptyProgress, completionPct, scorePct } from '@/lib/progress';
 import { getSession } from '@/lib/auth';
 import { groupedLevelName } from '@/lib/levelGroups';
 
@@ -52,27 +53,20 @@ export async function GET() {
     marksBySession.set(mark.sessionId, current);
   }
 
-  const passedHizbs = new Set(
-    rawSessions.filter((s) => s.passed && s.endedAt).map((s) => s.hizbNumber)
-  );
-  const memorized = passedHizbs.size;
-  const completion = target > 0 ? Math.round((memorized / target) * 100) : 0;
-
-  // Rank overall: by # of unique passed hizbs, desc
-  const allStudents = await db.select({ id: students.id, level: students.level }).from(students);
-  const perStudentPassed = await db
-    .select({
-      studentId: sessions.studentId,
-      c: sql<number>`count(DISTINCT ${sessions.hizbNumber})`
-    })
-    .from(sessions)
-    .where(and(eq(sessions.cancelled, false), eq(sessions.passed, true)))
-    .groupBy(sessions.studentId);
-  const byId = new Map<number, number>();
-  for (const r of perStudentPassed) byId.set(r.studentId, Number(r.c));
+  // نفس أرقام بوابة الطالب ولوحة الشرف (lib/progress)
+  const [allStudents, progress] = await Promise.all([
+    db.select({ id: students.id, level: students.level }).from(students),
+    loadProgress()
+  ]);
+  const mine = progress.get(studentId) ?? emptyProgress(target);
+  const memorized = mine.recited;
+  const completion = completionPct(mine);
   const ranked = allStudents
-    .map((s) => ({ id: s.id, level: s.level, m: byId.get(s.id) ?? 0 }))
-    .sort((a, b) => b.m - a.m);
+    .map((s) => {
+      const p = progress.get(s.id) ?? emptyProgress();
+      return { id: s.id, level: s.level, score: scorePct(p), recited: p.recited };
+    })
+    .sort((a, b) => (b.score - a.score) || (b.recited - a.recited));
   const rankOverall = ranked.findIndex((r) => r.id === studentId) + 1;
 
   const inLevel = ranked.filter((r) =>

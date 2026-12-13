@@ -1,9 +1,11 @@
 'use client';
+import { SDX_CSS } from '@/components/studentDetailCss';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
+import { committeeNumber } from '@/lib/committeeLabel';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
 
@@ -35,6 +37,7 @@ export type TeacherStudentRow = {
   nationalId: string | null;
   parentPhone: string | null;
   committeeId?: number | null;
+  committeeName?: string | null;
   status: string;
   hizbsSet: number[];
   mandatoryHizbs: number[];
@@ -91,10 +94,19 @@ function fillTemplate(tpl: string, vars: Record<string, string | number>): strin
   return tpl.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 }
 
+function LockIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, verticalAlign: '-2px' }}>
+      <rect x="5" y="11" width="14" height="10" rx="2.5" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
 function formatResultDate(raw: string): string {
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('ar-SA', {
+  return new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {
     day: 'numeric',
     month: 'short',
     year: 'numeric'
@@ -120,6 +132,9 @@ type HizbStat = {
   lastDate: string | null;
   lastReciter: string | null;
   isAssigned: boolean;
+  lastScore: number | null;
+  lastErrors: number;
+  lastAlerts: number;
 };
 
 function StudentDetail({
@@ -163,7 +178,7 @@ function StudentDetail({
     const assignedSet = new Set(assigned);
     const byHizb = new Map<number, HizbStat>();
     for (const h of assigned) {
-      byHizb.set(h, { hizb: h, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: true });
+      byHizb.set(h, { hizb: h, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: true, lastScore: null, lastErrors: 0, lastAlerts: 0 });
     }
     const sorted = [...sessions].sort((a, b) =>
       new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()
@@ -171,7 +186,7 @@ function StudentDetail({
     for (const r of sorted) {
       let stat = byHizb.get(r.hizbNumber);
       if (!stat) {
-        stat = { hizb: r.hizbNumber, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: assignedSet.has(r.hizbNumber) };
+        stat = { hizb: r.hizbNumber, attempts: 0, passed: false, bestScore: null, lastDate: null, lastReciter: null, isAssigned: assignedSet.has(r.hizbNumber), lastScore: null, lastErrors: 0, lastAlerts: 0 };
         byHizb.set(r.hizbNumber, stat);
       }
       stat.attempts++;
@@ -180,6 +195,9 @@ function StudentDetail({
         stat.bestScore = r.score;
       }
       stat.lastDate = r.startedAt;
+      stat.lastScore = r.score;
+      stat.lastErrors = r.errors || 0;
+      stat.lastAlerts = r.alerts || 0;
       stat.lastReciter = r.reciterName || stat.lastReciter;
     }
     return Array.from(byHizb.values()).sort((a, b) => a.hizb - b.hizb);
@@ -203,50 +221,77 @@ function StudentDetail({
   });
   const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(waText)}` : null;
 
-  return (
-    <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
-      <TeacherReportStyles />
+  const assignedStats = hizbStats.filter((h) => h.isAssigned);
+  const stOf = (h: HizbStat): 'passed' | 'failed' | 'remaining' => (h.passed ? 'passed' : h.attempts > 0 ? 'failed' : 'remaining');
+  const nPass = assignedStats.filter((h) => h.passed).length;
+  const nFail = assignedStats.filter((h) => !h.passed && h.attempts > 0).length;
+  const nRem = assignedStats.filter((h) => h.attempts === 0).length;
+  const juzs = Array.from(new Set(hizbStats.map((h) => Math.ceil(h.hizb / 2))));
+  const target = student.target || assignedStats.length;
+  const recorded = student.memorized;
+  const withScore = hizbStats.filter((h) => h.lastScore != null);
+  const avg = withScore.length ? Math.round((withScore.reduce((t, h) => t + (h.lastScore as number), 0) / withScore.length) * 10) / 10 : null;
+  const totE = hizbStats.reduce((t, h) => t + h.lastErrors, 0);
+  const totA = hizbStats.reduce((t, h) => t + h.lastAlerts, 0);
+  const anyMulti = hizbStats.some((h) => h.attempts > 1);
+  const focusStat = focusHizb != null ? hizbStats.find((x) => x.hizb === focusHizb) : undefined;
+  const focusSt = focusStat ? stOf(focusStat) : 'remaining';
+  const fmtD = (sec: number | null) => (sec == null ? '—' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} د`);
+  const committee = student.committeeName ? (student.committeeName.replace(/^\s*ال?لجنة\s+/, '') || student.committeeName) : null;
 
-      <div className="u-top">
-        <div>
-          <div className="u-sub">تقرير الحلقة · حلقة {circleName}</div>
-          <h1>{student.name}</h1>
-        </div>
-        <div className="u-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <HizbsEditor
-            token={token}
-            studentId={student.id}
-            initial={student.hizbsSet}
-            mandatory={student.mandatoryHizbs}
-            studentName={student.name}
-            editingLocked={student.hizbsLocked}
-            closed={closed}
-            compact
-            onSaved={onSaved}
-          />
-          {waUrl && (
-            <a
-              href={waUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="u-icon-btn u-icon-btn-whatsapp"
-              title={`إرسال تقرير ${student.name} عبر واتساب`}
-              aria-label={`إرسال تقرير ${student.name} عبر واتساب`}
-              style={{ textDecoration: 'none' }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
-            </a>
-          )}
-          <button type="button" onClick={onBack} className="u-btn u-btn-g sm">← رجوع</button>
-        </div>
+  return (
+    <div style={{ maxWidth: 720, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page tp-wrap">
+      <TeacherReportStyles />
+      <style dangerouslySetInnerHTML={{ __html: SDX_CSS }} />
+
+      <div className="sdx-acts">
+        <button type="button" onClick={onBack} className="u-btn u-btn-g sm">← رجوع</button>
+        <span style={{ flex: 1 }} />
+        <HizbsEditor
+          token={token}
+          studentId={student.id}
+          initial={student.hizbsSet}
+          mandatory={student.mandatoryHizbs}
+          studentName={student.name}
+          editingLocked={student.hizbsLocked}
+          closed={closed}
+          compact
+          onSaved={onSaved}
+        />
+        {waUrl && (
+          <a
+            href={waUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="u-icon-btn u-icon-btn-whatsapp"
+            title={`إرسال تقرير ${student.name} عبر واتساب`}
+            aria-label={`إرسال تقرير ${student.name} عبر واتساب`}
+            style={{ textDecoration: 'none' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.11 4.9A10.14 10.14 0 0 0 11.9 2a10.08 10.08 0 0 0-8.7 15.17L2 22l4.95-1.17A10.07 10.07 0 0 0 11.9 22a10.08 10.08 0 0 0 7.21-17.1zM11.9 20.14a8.37 8.37 0 0 1-4.27-1.17l-.3-.18-3.1.73.82-3.04-.2-.31a8.37 8.37 0 0 1 7.05-12.83 8.3 8.3 0 0 1 5.9 2.45 8.3 8.3 0 0 1-5.9 14.35zm4.57-6.26c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.56.13s-.65.8-.8.97c-.14.17-.3.19-.55.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.1-.5.1-.1.23-.3.34-.44.11-.14.14-.25.21-.42.07-.17.04-.31-.02-.44-.06-.13-.56-1.35-.76-1.85-.2-.48-.4-.42-.56-.42h-.47c-.17 0-.44.06-.67.31-.22.25-.87.85-.87 2.07 0 1.22.9 2.4 1.02 2.57.12.17 1.77 2.72 4.3 3.81.6.26 1.07.42 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.19.21-.58.21-1.08.14-1.19-.06-.1-.23-.16-.47-.28z"/></svg>
+          </a>
+        )}
       </div>
 
-      <div className="u-card">
-        <div className="u-card-h">
-          <h3>سجل الأحزاب</h3>
-          <span className="u-pill mute">اضغط على الحزب لتفاصيله</span>
+      <section className="sdx-h">
+        <div className="sdx-top">
+          <div className="sdx-id">
+            <h2>{student.name}</h2>
+            <div className="sdx-tags">
+              <span><b>الحلقة</b>{circleName}</span>
+              {committee && <span><b>اللجنة</b>{committee}</span>}
+            </div>
+          </div>
+          <div className="sdx-pct"><strong dir="ltr">{student.avgScore || 0}%</strong><span>النسبة</span></div>
         </div>
+        <div className="sdx-ks">
+          <div><strong>{target}</strong><span>الهدف</span></div>
+          <div><strong style={{ color: '#8EE3B5' }}>{recorded}</strong><span>المرصود</span></div>
+          <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, target - recorded)}</strong><span>المتبقي</span></div>
+        </div>
+      </section>
 
+      <section className="sdx-c">
         {loading ? (
           <div className="u-empty">...جاري التحميل</div>
         ) : error ? (
@@ -255,107 +300,111 @@ function StudentDetail({
           <div className="u-empty">لا توجد أحزاب مسندة ولا جلسات مسجّلة لهذا الطالب</div>
         ) : (
           <>
-            <div className="hz-grid">
-              {hizbStats.map((h) => {
-                const cls = h.passed ? 'passed' : (h.attempts > 0 ? 'attempted' : 'pending');
-                const status = h.passed ? 'منجز' : (h.attempts > 0 ? 'لم يُجتز' : 'لم يُسمّع');
+            <div className="jx-chips">
+              <span className="passed">مجتاز <b>{nPass}</b></span>
+              <span className="failed">غير مجتاز <b>{nFail}</b></span>
+              <span className="remaining">متبقٍ <b>{nRem}</b></span>
+            </div>
+            <div className="jx-grid">
+              {juzs.map((j) => {
+                const hs = hizbStats.filter((h) => Math.ceil(h.hizb / 2) === j);
                 return (
-                  <div
-                    key={h.hizb}
-                    className={`hz-card ${cls} ${!h.isAssigned ? 'extra' : ''}`}
-                    onClick={() => setFocusHizb(h.hizb)}
-                  >
-                    {h.attempts > 0 && <span className="hz-attempts">×{h.attempts}</span>}
-                    {!h.isAssigned && <span className="hz-extra-tag">خارج المسند</span>}
-                    <div className="hz-num">{h.hizb}</div>
-                    <div className="hz-label">الحزب</div>
-                    <span className="hz-status">{status}</span>
-                    {h.bestScore != null && (
-                      <div className="hz-score">الدرجة: {h.bestScore}</div>
-                    )}
-                    {h.lastReciter && (
-                      <div className="hz-reciter" title={`آخر مسمع: ${h.lastReciter}`}>
-                        {h.lastReciter}
-                      </div>
-                    )}
+                  <div key={j} className="jx">
+                    <div className="jx-hd">الجزء {j}</div>
+                    <div className={`jx-hs${hs.length === 1 ? ' one' : ''}`}>
+                      {hs.map((h) => (
+                        <button
+                          key={h.hizb}
+                          type="button"
+                          className={`jx-h ${stOf(h)}${!h.isAssigned ? ' extra' : ''}${focusHizb === h.hizb ? ' selected' : ''}`}
+                          onClick={() => setFocusHizb(h.hizb)}
+                          title={!h.isAssigned ? 'خارج الأحزاب المحددة' : undefined}
+                        >
+                          <small>حزب {h.hizb}</small>
+                          <b>{h.lastScore ?? '—'}</b>
+                          <em>
+                            {h.lastErrors > 0 && <span className="e">{h.lastErrors}</span>}
+                            {h.lastAlerts > 0 && <span className="a">{h.lastAlerts}</span>}
+                            {h.attempts > 1 && <span className="x">×{h.attempts}</span>}
+                          </em>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 );
               })}
             </div>
-            <div className="hz-legend">
-              <span className="leg"><span className="dot ok" />منجز</span>
-              <span className="leg"><span className="dot warn" />لم يُجتز بعد</span>
-              <span className="leg"><span className="dot mute" />لم يُسمّع</span>
+            <div className="jx-lg">
+              <span className="t">المجموع:</span>
+              <span><em className="s">{avg ?? '—'}</em>متوسط الدرجات</span>
+              <span><em className="e">{totE}</em>أخطاء</span>
+              <span><em className="a">{totA}</em>تنبيهات</span>
+              {anyMulti && <span><em className="x">×{sessions.length}</em>محاولات</span>}
             </div>
           </>
         )}
-      </div>
+      </section>
 
-      {/* Hizb detail bottom sheet */}
-      <div className={`u-sheet-bg ${focusHizb != null ? 'show' : ''}`} onClick={() => setFocusHizb(null)} />
-      <div className={`u-sheet ${focusHizb != null ? 'show' : ''}`}>
-        <div className="grab" />
-        {focusHizb != null && (
-          <>
-            <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 15, marginBottom: 12 }}>
-              الحزب {focusHizb} · {student.name}
+      {focusHizb != null && (
+        <>
+          <div className="jx-bg" onClick={() => setFocusHizb(null)} />
+          <div className={`jx-float ${focusSt}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
+            <div className="jf-h">
+              <div className="jf-n"><b>{focusHizb}</b></div>
+              <div className="jf-t">
+                <h3>الحزب {focusHizb}</h3>
+                <span>الجزء {Math.ceil(focusHizb / 2)}{focusSessions.length > 1 ? ` · ${focusSessions.length} محاولات` : ''}{focusStat && !focusStat.isAssigned ? ' · خارج الأحزاب المحددة' : ''}</span>
+              </div>
+              {focusSt !== 'remaining' && <span className={`jf-st ${focusSt}`}>{focusSt === 'passed' ? 'مجتاز' : 'غير مجتاز'}</span>}
+              <button type="button" className="jf-x" onClick={() => setFocusHizb(null)} aria-label="إغلاق">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7 7 10 10M17 7 7 17"/></svg>
+              </button>
             </div>
             {focusSessions.length === 0 ? (
-              <div className="u-empty" style={{ margin: '20px 0' }}>لم يُسمَّع هذا الحزب بعد</div>
+              <div className="u-empty" style={{ margin: '18px 0' }}>لم يُسمَّع هذا الحزب بعد</div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 12 }}>
-                {focusSessions.map((r) => {
-                  const cls = r.passed === true ? 'passed' : r.passed === false ? 'failed' : 'open';
-                  return (
-                    <div key={r.id} className={`sess-card ${cls}`}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
-                        <b style={{ fontSize: 13 }}>{formatResultDate(r.startedAt)}</b>
-                        {r.score != null ? (
-                          <span className={`u-pill ${r.passed ? 'ok' : 'bad'}`}>{r.score}</span>
-                        ) : (
-                          <span className="u-pill mute">مفتوحة</span>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', gap: 10, fontSize: 12, flexWrap: 'wrap', color: 'var(--ink2)' }}>
-                        <span style={{ color: 'var(--bad)' }}>أخطاء: <b>{r.errors}</b></span>
-                        <span style={{ color: 'var(--warn)' }}>تنبيهات: <b>{r.alerts}</b></span>
-                        <span>مدة الجلسة: <b>{formatResultDuration(r.durationSeconds)}</b></span>
-                        {r.recordingMode === 'mushaf' && <span className="u-pill brand">رصد بالمصحف</span>}
-                      </div>
-                      {Array.isArray(r.marks) && r.marks.length > 0 && (
-                        <details className="session-mark-details">
-                          <summary>تفاصيل الأخطاء والتنبيهات ({r.marks.length})</summary>
-                          <div className="session-mark-list">
-                            {r.marks.map((mark, index) => (
-                              <span key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={`session-mark ${mark.type}`}>
-                                {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
-                              </span>
-                            ))}
-                          </div>
-                        </details>
-                      )}
-                      <div>
-                        <span className="sess-reciter">
-                          <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 11V7a2 2 0 10-4 0v4M5 11h14l-1 10H6L5 11z"/>
-                          </svg>
-                          المسمع: {r.reciterName || 'بدون اسم'}
-                        </span>
-                      </div>
+              focusSessions.map((r, i) => {
+                const cls = r.passed === true ? 'passed' : r.passed === false ? 'failed' : 'open';
+                return (
+                  <div key={r.id} className="jf-a">
+                    <div className="jf-ah">
+                      {focusSessions.length > 1 && <b>{i === 0 ? 'أحدث محاولة' : `المحاولة ${focusSessions.length - i}`}</b>}
+                      <b className="dt">{formatResultDate(r.startedAt)}</b>
+                      <span>المسمّع: {r.reciterName || '—'}</span>
+                      {(focusSessions.length > 1 || cls === 'open') && <i className={`jf-st ${cls}`}>{cls === 'passed' ? 'مجتاز' : cls === 'failed' ? 'غير مجتاز' : 'مفتوحة'}</i>}
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="jf-m">
+                      <div><span>الدرجة</span><b className={cls === 'passed' ? 'ok' : cls === 'failed' ? 'bad' : ''}>{r.score ?? '—'}</b></div>
+                      <div><span>الأخطاء</span><b className={r.errors > 0 ? 'e' : ''}>{r.errors}</b></div>
+                      <div><span>التنبيهات</span><b className={r.alerts > 0 ? 'a' : ''}>{r.alerts}</b></div>
+                      <div><span>المدة</span><b>{fmtD(r.durationSeconds)}</b></div>
+                    </div>
+                    {Array.isArray(r.marks) && r.marks.length > 0 && (
+                      <details className="jf-mk">
+                        <summary>
+                          <span>مواضع الأخطاء والتنبيهات <i>({r.marks.length})</i></span>
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="m8 10 4 4 4-4"/></svg>
+                        </summary>
+                        <div className="jf-mk-l">
+                          {r.marks.map((mark, index) => (
+                            <span key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={mark.type}>
+                              {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
+                            </span>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                );
+              })
             )}
-            <button className="u-btn u-btn-g w sm" onClick={() => setFocusHizb(null)} style={{ marginTop: 6 }}>
-              إغلاق
-            </button>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
+
 
 // Shared styles block used by the teacher report table + student detail view
 function TeacherReportStyles() {
@@ -515,7 +564,10 @@ export default function HizbsEditor({
   editingLocked: lockedByAdmin = false,
   closed = false,
   compact = false,
-  onSaved
+  onSaved,
+  trigger,
+  absent = false,
+  absentSlot
 }: {
   token: string;
   studentId: number;
@@ -526,6 +578,11 @@ export default function HizbsEditor({
   closed?: boolean;
   compact?: boolean;
   onSaved?: (newHizbs: number[], newStatus?: string) => void;
+  // البطاقة نفسها تفتح الشبكة بدل الزر
+  trigger?: (toggle: () => void, isOpen: boolean) => React.ReactNode;
+  // «لن يحضر» داخل الشبكة، وإذا فُعّل تتجمّد الأجزاء
+  absent?: boolean;
+  absentSlot?: React.ReactNode;
 }) {
   const router = useRouter();
   const editingLocked = lockedByAdmin || closed;
@@ -665,6 +722,7 @@ export default function HizbsEditor({
 
   return (
     <>
+      {trigger ? trigger(() => (open ? closeModal() : openModal()), open) : (
       <button
         type="button"
         onClick={openModal}
@@ -672,11 +730,12 @@ export default function HizbsEditor({
         className={`u-btn ${editingLocked ? 'u-btn-g' : 'u-btn-p'}${compact ? ' sm teacher-hizbs-btn' : ''}`}
         title={editingLocked ? lockTitle : `تحديد أجزاء ${studentName}`}
       >
-        {editingLocked && <span aria-hidden="true" style={{ fontSize: 13 }}>🔒</span>}
+        {editingLocked && <LockIcon size={14} />}
         <span>{editingLocked ? `مقفلة (${savedJuzs.length})` : compact ? `الأجزاء (${savedJuzs.length})` : `تحديد الأجزاء (${savedJuzs.length})`}</span>
       </button>
+      )}
 
-      {open && typeof document !== 'undefined' && createPortal((() => {
+      {open && typeof document !== 'undefined' && ((node: React.ReactNode) => (trigger ? node : createPortal(node, document.body)))((() => {
         const chosen = Array.from(sel).sort((a, b) => a - b);
         const n = chosen.length;
         const parts: string[] = [];
@@ -688,9 +747,10 @@ export default function HizbsEditor({
         }
         const countLabel = n === 0 ? 'لم تُحدَّد أجزاء' : n === 1 ? 'جزء واحد' : n === 2 ? 'جزءان' : n <= 10 ? `${n} أجزاء` : `${n} جزءًا`;
         const changed = n !== savedJuzs.length || chosen.some((j) => !savedJuzs.includes(j));
+        const frozen = editingLocked || absent;
         return (
           <div
-            className={`jz-ov${shown ? ' in' : ''}`}
+            className={`jz-ov${shown ? ' in' : ''}${trigger ? ' inline' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-label={`أجزاء ${studentName}`}
@@ -704,7 +764,7 @@ export default function HizbsEditor({
               .jz-grip { display: none; width: 38px; height: 4px; border-radius: 99px; background: var(--line2, var(--line)); margin: 8px auto 0; }
               .jz-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 18px 10px; }
               .jz-head h3 { margin: 0; font-size: 17px; font-weight: 800; color: var(--ink); }
-              .jz-sum { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--brand-ink); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-height: 20px; }
+              .jz-sum { margin-top: 3px; font-size: 13px; font-weight: 700; color: #0E6470; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-height: 20px; }
               .jz-sum.zero { color: var(--ink3); font-weight: 600; }
               .jz-sum small { color: var(--ink3); font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
               .jz-x { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--card2); color: var(--ink2); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: background .2s; }
@@ -714,7 +774,7 @@ export default function HizbsEditor({
               .jz-c { position: relative; aspect-ratio: 1; min-width: 0; border: 0; border-radius: 9px; background: var(--card2); color: var(--ink); font-family: inherit; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; transition: background .2s, color .2s, transform .15s, box-shadow .2s; }
               .jz-c:active:not(:disabled) { transform: scale(.9); }
               .jz-c.exam { background: rgba(184,145,46,.2); color: #6E5214; }
-              .jz-c.on { background: var(--brand); color: #fff; box-shadow: 0 5px 12px -7px var(--brand); animation: jzPop .26s cubic-bezier(.2,.8,.2,1); }
+              .jz-c.on { background: #0E6470; color: #fff; box-shadow: 0 5px 12px -7px #0E6470; animation: jzPop .26s cubic-bezier(.2,.8,.2,1); }
               .jz-c.exam.on { box-shadow: inset 0 -3px 0 #D9B45A, 0 5px 12px -7px var(--brand); }
               @keyframes jzPop { 0% { transform: scale(.86); } 60% { transform: scale(1.07); } 100% { transform: none; } }
               .jz-exam { margin-top: 12px; width: 100%; height: 40px; border-radius: 12px; border: 1.5px solid rgba(184,145,46,.55); background: transparent; color: #8A6B1E; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background .2s, color .2s, border-color .2s, transform .15s; }
@@ -722,9 +782,20 @@ export default function HizbsEditor({
               .jz-exam.on { background: #B8912E; border-color: #B8912E; color: #fff; }
               .jz-exam.on i { background: rgba(255,255,255,.55); }
               .jz-exam:active:not(:disabled) { transform: scale(.98); }
+              .jz-ov.inline { position: static; inset: auto; z-index: auto; display: block; padding: 0; background: none; margin-top: -9px; }
+              .jz-ov.inline .jz-sheet { max-width: none; max-height: none; transform: none !important; opacity: 1; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 14px 14px; box-shadow: none; overflow: hidden; }
+              .jz-ov.inline .jz-sheet > * { transition: opacity .25s ease; opacity: 0; } .jz-ov.inline.in .jz-sheet > * { opacity: 1; }
+              .jz-ov.inline .jz-grip, .jz-ov.inline .jz-head h3, .jz-ov.inline .jz-x { display: none; }
+              .jz-ov.inline .jz-head { padding: 12px 14px 6px; } .jz-ov.inline .jz-body { padding: 4px 14px 12px; } .jz-ov.inline .jz-foot { padding: 0 14px 14px; border-top: 0; }
+              .jz-grid.locked { opacity: .55; pointer-events: none; }
+              .jz-grid.frozen { opacity: .35; filter: grayscale(1); pointer-events: none; }
+              .jz-c:disabled { cursor: default; }
+              .jz-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+              .jz-lock { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ink3); }
+              .jz-abs .u-btn { height: 34px; min-height: 34px; border-radius: 10px; font-size: 12.5px; padding: 0 12px; }
               .jz-err { margin-top: 10px; font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--bad) 78%, #000); }
               .jz-foot { padding: 12px 18px; padding-bottom: max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-              .jz-save { width: 100%; height: 48px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity .2s, transform .15s; }
+              .jz-save { width: 100%; height: 48px; border: 0; border-radius: 14px; background: linear-gradient(135deg, #0A4F5A, #0D6672); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity .2s, transform .15s; }
               .jz-save:active:not(:disabled) { transform: scale(.98); }
               .jz-save:disabled { opacity: .4; cursor: default; }
               @media (max-width: 640px) {
@@ -753,7 +824,7 @@ export default function HizbsEditor({
               </div>
 
               <div className="jz-body">
-                <div className="jz-grid">
+                <div className={`jz-grid${absent ? ' frozen' : editingLocked ? ' locked' : ''}`}>
                   {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => {
                     const on = sel.has(j);
                     const isMandatory = mandatoryJuzs.includes(j);
@@ -764,7 +835,7 @@ export default function HizbsEditor({
                         onPointerUp={(event) => finishTouchTap(event, j)}
                         onPointerCancel={(event) => touchStartsRef.current.delete(event.pointerId)}
                         onClick={(event) => handleJuzClick(event, j)}
-                        disabled={saving}
+                        disabled={saving || frozen}
                         className={`jz-c${isMandatory ? ' exam' : ''}${on ? ' on' : ''}`}
                         type="button"
                         aria-pressed={on}
@@ -776,7 +847,7 @@ export default function HizbsEditor({
                     );
                   })}
                 </div>
-                {mandatoryJuzs.length > 0 && (
+                {mandatoryJuzs.length > 0 && !frozen && (
                   <button
                     type="button"
                     className={`jz-exam${mandatoryJuzs.every((j) => sel.has(j)) ? ' on' : ''}`}
@@ -787,18 +858,24 @@ export default function HizbsEditor({
                     تحديد أجزاء الاختبار المركزي
                   </button>
                 )}
+                {(absentSlot || (editingLocked && !absent)) && (
+                  <div className="jz-row">
+                    {editingLocked && !absent ? <span className="jz-lock"><LockIcon size={12} /> {closed ? 'انتهى الموعد' : 'مقفلة من الإدارة'}</span> : <span />}
+                    {absentSlot && <div className="jz-abs">{absentSlot}</div>}
+                  </div>
+                )}
                 {err && <div className="jz-err">{err}</div>}
               </div>
 
               <div className="jz-foot">
-                <button type="button" className="jz-save" onClick={save} disabled={saving || !changed}>
-                  {saving ? 'جاري الحفظ…' : 'حفظ'}
+                <button type="button" className="jz-save" onClick={frozen ? closeModal : save} disabled={saving || (!frozen && !changed)}>
+                  {saving ? 'جاري الحفظ…' : frozen ? 'إغلاق' : 'حفظ'}
                 </button>
               </div>
             </div>
           </div>
         );
-      })(), document.body)}
+      })())}
     </>
   );
 }
@@ -1036,7 +1113,86 @@ export function TeacherPortalClient({
   const doneCount = rows.filter((r) => regState(r).state !== 'none').length;
   const regCount = rows.filter((r) => regState(r).state === 'reg').length;
   const absentCount = rows.filter((r) => regState(r).state === 'absent').length;
+  const tTarget = rows.reduce((a, r) => a + (r.target || 0), 0);
+  const tDone = rows.reduce((a, r) => a + Math.min(r.memorized || 0, r.target || 0), 0);
+  const tPct = tTarget > 0 ? Math.round((tDone / tTarget) * 100) : 0;
   const [fil, setFil] = useState<'' | 'no' | 'in'>('');
+  const [sharing, setSharing] = useState(false);
+  // مشاركة التسجيل كصورة (واتساب وغيره)، وعمود اللجنة إذا تحددت اللجان
+  async function shareImage() {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      const list = [...rows].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+      const withCom = list.some((r) => r.committeeName);
+      const S = 2, W = 720, rowH = 44, headH = 116, colH = 38, pad = 20;
+      const H = headH + colH + list.length * rowH + 44;
+      const cv = document.createElement('canvas');
+      cv.width = W * S; cv.height = H * S;
+      const c = cv.getContext('2d')!;
+      c.scale(S, S);
+      try { await (document as any).fonts?.ready; } catch {}
+      const F = (w: number, px: number) => `${w} ${px}px "IBM Plex Sans Arabic", Tahoma, sans-serif`;
+      c.direction = 'rtl';
+      c.fillStyle = '#F4F7F8'; c.fillRect(0, 0, W, H);
+      const g = c.createLinearGradient(W, 0, 0, headH);
+      g.addColorStop(0, '#0A4F5A'); g.addColorStop(1, '#0D6672');
+      c.fillStyle = g; c.fillRect(0, 0, W, headH);
+      c.fillStyle = '#fff'; c.textAlign = 'right';
+      c.font = F(800, 26); c.fillText(`تسجيل الأجزاء · حلقة ${circleName}`, W - pad, 46);
+      c.font = F(600, 15); c.globalAlpha = .8;
+      c.fillText(`${activeProgramName || 'برنامج السرد'}  ·  سجّل ${regCount}  ·  لن يحضر ${absentCount}  ·  لم يُسجَّل ${rows.length - doneCount}`, W - pad, 80);
+      c.globalAlpha = 1;
+      // أعمدة: الطالب | الأجزاء | الحالة | اللجنة
+      const cols = withCom
+        ? [{ k: 'n', x: W - pad, a: 'right' }, { k: 'j', x: 300, a: 'center' }, { k: 's', x: 170, a: 'center' }, { k: 'c', x: 60, a: 'center' }]
+        : [{ k: 'n', x: W - pad, a: 'right' }, { k: 'j', x: 250, a: 'center' }, { k: 's', x: 90, a: 'center' }];
+      const head: Record<string, string> = { n: 'الطالب', j: 'الأجزاء', s: 'الحالة', c: 'اللجنة' };
+      let y = headH;
+      c.fillStyle = '#E3EFF1'; c.fillRect(0, y, W, colH);
+      c.fillStyle = '#0A4F5A'; c.font = F(800, 14);
+      for (const col of cols) { c.textAlign = col.a as CanvasTextAlign; c.fillText(head[col.k], col.x, y + 25); }
+      y += colH;
+      list.forEach((r, i) => {
+        const st = regState(r);
+        c.fillStyle = i % 2 ? '#FFFFFF' : '#FAFCFC'; c.fillRect(0, y, W, rowH);
+        c.fillStyle = st.state === 'reg' ? '#1F8A4C' : st.state === 'absent' ? '#C27C0E' : '#9B2C22';
+        c.fillRect(W - 5, y + 9, 5, rowH - 18);
+        c.fillStyle = '#E6ECEE'; c.fillRect(0, y + rowH - 1, W, 1);
+        for (const col of cols) {
+          c.textAlign = col.a as CanvasTextAlign;
+          let t = '';
+          if (col.k === 'n') { c.font = F(700, 16); c.fillStyle = '#16232B'; t = r.name; }
+          if (col.k === 'j') { c.font = F(800, 15); c.fillStyle = '#0A4F5A'; t = st.ranges || '—'; }
+          if (col.k === 's') { c.font = F(700, 14); c.fillStyle = st.state === 'reg' ? '#1F8A4C' : st.state === 'absent' ? '#C27C0E' : '#8A99A3'; t = st.label; }
+          if (col.k === 'c') { c.font = F(800, 15); c.fillStyle = '#16232B'; const n = r.committeeName ? committeeNumber(r.committeeName) : null; t = r.committeeName ? (n != null ? String(n) : r.committeeName) : '—'; }
+          if (col.k === 'j') { c.save(); c.direction = 'ltr'; c.fillText(t, col.x, y + 28); c.restore(); } else c.fillText(t, col.x, y + 28);
+        }
+        y += rowH;
+      });
+      c.textAlign = 'center'; c.fillStyle = '#8A99A3'; c.font = F(600, 12);
+      c.fillText(new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()), W / 2, y + 28);
+      const blob: Blob | null = await new Promise((res) => cv.toBlob(res, 'image/png'));
+      if (!blob) throw new Error('تعذّر إنشاء الصورة');
+      const file = new File([blob], `تسجيل-${circleName}.png`, { type: 'image/png' });
+      const nav: any = navigator;
+      if (nav.canShare && nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title: `تسجيل حلقة ${circleName}` }).catch(() => {});
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+    } catch (e: any) {
+      showToast(e?.message || 'تعذّرت المشاركة');
+    } finally {
+      setSharing(false);
+    }
+  }
+  // تبويبان: قبل السرد (التسجيل) وبعده (التقرير). بعد انتهاء الإدخال يفتح التقرير
+  const [tab, setTab] = useState<'reg' | 'rep'>(closed ? 'rep' : 'reg');
+  const [rq, setRq] = useState('');
+  const repRows = useMemo(() => rows.filter((r) => r.target > 0 && (!rq.trim() || (r.name || '').includes(rq.trim()))).sort((a, b) => (b.avgScore - a.avgScore) || (a.name || '').localeCompare(b.name || '', 'ar')), [rows, rq]);
   const visibleRows = fil === '' ? sortedRows : sortedRows.filter((r) => (regState(r).state === 'none') === (fil === 'no'));
 
   const selectedStudent = sel == null ? null : rows.find((row) => row.id === sel) || null;
@@ -1062,17 +1218,72 @@ export function TeacherPortalClient({
     <div style={{ maxWidth: 1120, width: '100%', margin: '0 auto', padding: '12px', boxSizing: 'border-box' }} className="u-page">
       <TeacherReportStyles />
       <style dangerouslySetInnerHTML={{ __html: `
-        .tp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: var(--brand); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
+        .tp-info { display: grid; gap: 8px; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #0C4A4D, #146B6C); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes tpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-        .tp-info .d { flex: 1; min-width: 0; }
-        .tp-info .d small { display: block; font-size: 11px; opacity: .75; }
-        .tp-info .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tp-info .k { text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
-        .tp-info .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
-        .tp-info .k b i { font-style: normal; opacity: .55; }
-        .tp-info .k b span:first-of-type { opacity: .55; }
-        .tp-info .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .tp-info .t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+        .tp-info .t b { font-size: 16px; font-weight: 800; }
+        .tp-info .t small, .tp-info .rg { font-size: 11.5px; opacity: .78; font-weight: 600; }
+        .tp-info .ks { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .tp-info .ks > div { text-align: center; padding: 0 4px; }
+        .tp-info .ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.16); }
+        .tp-info .ks strong { display: block; font-size: 18px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+        .tp-info .ks span { display: block; font-size: 11px; font-weight: 700; opacity: .72; margin-top: 2px; }
+        .tp-info .pg { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
         .tp-info .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+        .tp-info .fr { font-weight: 800; direction: rtl; unicode-bidi: isolate; } .tp-info .fr i { font-style: normal; opacity: .7; }
+        .tp-reg { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 11px 14px 12px; margin-bottom: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #0A4F5A, #0D6672); animation: tpIn .4s cubic-bezier(.2,.8,.2,1) both; }
+        .tp-reg .d { flex: 1; min-width: 0; }
+        .tp-reg .d small { display: block; font-size: 11px; opacity: .75; }
+        .tp-reg .d b { display: block; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tp-reg .k { align-self: flex-end; margin-bottom: -2px; text-align: center; padding-inline-start: 12px; border-inline-start: 1px solid rgba(255,255,255,.18); }
+        .tp-reg .k b { display: inline-flex; direction: rtl; gap: 1px; font-size: 21px; line-height: 1.2; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .tp-reg .k b i { font-style: normal; } .tp-reg .k b span { opacity: .55; }
+        .tp-reg .pg { flex-basis: 100%; margin-top: -3px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+        .tp-reg .pg i { display: block; height: 100%; border-radius: 5px; background: #4BE08A; transition: width .5s ease; }
+        .tr-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+        .tr-t { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+        .tr-t thead tr { background: #0C4A4D; }
+        .tr-t th { position: sticky; top: 0; background: #0C4A4D; color: #fff; font-size: 11.5px; font-weight: 700; padding: 10px 4px; text-align: center; white-space: nowrap; }
+        .tr-t th:first-child, .tr-t td.nm { text-align: start; padding-inline-start: 14px; }
+        .tr-t td { padding: 11px 4px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+        .tr-t td.nm { font-size: 13.5px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tr-t td.ch { color: var(--ink3); opacity: .55; width: 22px; padding-inline-end: 8px; }
+        .tr-t tbody tr { cursor: pointer; } .tr-t tbody tr:nth-child(even) td { background: color-mix(in srgb, #146B6C 4%, var(--card)); }
+        .tr-t tbody tr:active td { background: color-mix(in srgb, #146B6C 10%, var(--card)); }
+        .tr-empty { color: var(--ink3) !important; font-weight: 600 !important; padding: 24px !important; }
+        .tp-tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-top: 1px solid var(--line); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0,0,0,.05); }
+        .tp-tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 800; color: var(--ink3); padding: 6px 0; border-radius: 12px; cursor: pointer; }
+        .tp-tabs button[aria-pressed="true"] { color: #0C4A4D; background: color-mix(in srgb, #146B6C 10%, var(--card)); }
+        .tp-tabs button.r[aria-pressed="true"] { color: #0E6470; background: #DDF1F3; }
+        .tp-wrap { padding-bottom: 84px !important; }
+        .tq-list { gap: 8px; }
+        @media (max-width: 640px) { .st-mobile-view.tq-list { display: grid !important; } .st-rpt-card:has(.tq-list) { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; overflow: visible !important; } }
+        .tq { width: 100%; display: flex; align-items: center; gap: 11px; padding: 10px 12px; font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+        .tq:active { background: var(--card2); }
+        .tq { position: relative; overflow: hidden; padding-inline-start: 16px; }
+        .tq::before { content: ""; position: absolute; inset-block: 5px; inset-inline-start: 0; width: 5px; border-start-end-radius: 5px; border-end-end-radius: 5px; background: var(--line); }
+        .tq.reg::before { background: var(--ok); } .tq.absent::before { background: var(--warn); } .tq.none::before { background: color-mix(in srgb, var(--bad) 78%, #000); }
+        .tq-ch { flex-shrink: 0; color: var(--ink3); display: grid; transition: transform .25s; }
+        .tq.open .tq-ch { transform: rotate(180deg); }
+        .tq.open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: #E7F2F3; border-color: color-mix(in srgb, #0D6672 22%, var(--line)); }
+        .tq.open .tq-nm { color: #0A4F5A; }
+        .tq-nm { display: block; max-width: 100%; border: 0; background: none; padding: 0; font: inherit; font-size: 15px; font-weight: 800; color: var(--ink); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tq-id { flex: 1; min-width: 0; }
+        .tq-id b { display: block; font-size: 15px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tq-id small { display: block; margin-top: 3px; font-size: 12px; color: var(--ink3); font-weight: 600; }
+        .tq-id small bdi { font-weight: 800; color: var(--ink2); } .tq-id small i { font-style: normal; }
+        .tq-n { flex-shrink: 0; width: 46px; height: 46px; border-radius: 13px; display: grid; place-content: center; text-align: center; line-height: 1.05; background: var(--card2); }
+        .tq-n b { display: block; font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .tq-n small { font-size: 11px; font-weight: 700; color: var(--ink3); }
+        .tq.reg .tq-n { background: #DDF1F3; } .tq.reg .tq-n b { color: #0E6470; } .tq.reg .tq-n small { color: #3E8C96; font-size: 10px; }
+        .tq.absent .tq-n { background: color-mix(in srgb, var(--warn) 14%, var(--card)); } .tq.absent .tq-n b { color: var(--warn); font-size: 12px; }
+        .tq.none .tq-n { background: transparent; border: 1.5px dashed var(--line); } .tq.none .tq-n b { color: var(--ink3); }
+        .tq.none .tq-id small { color: var(--ink3); font-weight: 600; }
+        .tp-shr { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 12px; }
+        .tp-shr .tp-dlx { margin: 0 4px; min-width: 0; }
+        .tp-shr button { flex: none; }
+        .tp-shr button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1.5px solid color-mix(in srgb, #0D6672 35%, var(--line)); background: var(--card); color: #0A4F5A; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+        .tp-shr button:disabled { opacity: .6; }
         .tp-dlx { display: flex; align-items: center; gap: 6px; margin: -4px 4px 12px; font-size: 12px; color: var(--ink3); }
         .tp-dlx svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #8B2A20; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
         .tp-dlx b { font-weight: 700; }
@@ -1080,6 +1291,7 @@ export function TeacherPortalClient({
         .tp-flt { display: flex; gap: 6px; margin-bottom: 10px; background: var(--card2); border-radius: 10px; padding: 3px; }
         .tp-flt button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; border-radius: 7px; padding: 7px 4px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
         .tp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; }
+        .tp-flt button b.bad { color: color-mix(in srgb, var(--bad) 72%, #000); font-weight: 800; }
         .tp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
         .tp-flt.sub { border-bottom-left-radius: 0; }
         .tp-isub { display: flex; justify-content: flex-end; margin: -10px 0 12px; }
@@ -1109,35 +1321,78 @@ export function TeacherPortalClient({
         <div className="u-empty">لا يوجد طلاب بعد</div>
       ) : (
         <>
+        {tab === 'rep' ? (
         <section className="tp-info">
+          <div className="t">
+            <b>حلقة {circleName}</b>
+            <small>{exam ? <>يوم السرد <bdi dir="ltr">{exam.date}</bdi> · {exam.left}</> : (activeProgramName || 'برنامج السرد')}</small>
+          </div>
+          <div className="ks">
+            <div><strong>{tTarget}</strong><span>الهدف</span></div>
+            <div><strong style={{ color: '#8EE3B5' }}>{tDone}</strong><span>المرصود</span></div>
+            <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, tTarget - tDone)}</strong><span>المتبقي</span></div>
+            <div><strong>{tPct}%</strong><span>الإنجاز</span></div>
+          </div>
+          <div className="pg" aria-hidden="true"><i style={{ width: `${tPct}%` }} /></div>
+        </section>
+        ) : (
+        <section className="tp-reg">
           <div className="d">
-            {exam ? (
-              <>
-                <small>موعد يوم السرد · {exam.left}</small>
-                <b><bdi dir="ltr">{exam.date}</bdi> هـ</b>
-              </>
-            ) : (
-              <>
-                <small>تسجيل الأجزاء</small>
-                <b>{activeProgramName || 'برنامج السرد'}</b>
-              </>
-            )}
+            {exam ? (<><small>موعد يوم السرد · {exam.left}</small><b><bdi dir="ltr">{exam.date}</bdi> هـ</b></>) : (<><small>تسجيل الأجزاء</small><b>{activeProgramName || 'برنامج السرد'}</b></>)}
           </div>
-          <div className="k">
-            <b><i>{doneCount}</i><span>/</span><span>{rows.length}</span></b>
-          </div>
+          <div className="k"><b><i>{doneCount}</i><span>/</span><span>{rows.length}</span></b></div>
           <div className="pg" aria-hidden="true"><i style={{ width: `${rows.length ? Math.round((doneCount / rows.length) * 100) : 0}%` }} /></div>
         </section>
-        {registration && (
-          <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-            <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.weekday} <bdi dir="ltr">{registration.md}</bdi></b> · {registration.left}</>}</span>
-          </div>
         )}
+
+        {tab === 'rep' && (
+          <>
+            <div className="u-search" style={{ margin: '0 0 10px' }}>
+              <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+              <input value={rq} onChange={(e) => setRq(e.target.value)} placeholder="بحث باسم الطالب..." />
+            </div>
+            <div className="tr-card">
+              <table className="tr-t">
+                <thead><tr><th>الطالب</th><th>الأحزاب</th><th>المرصود</th><th>المتبقي</th><th>النسبة</th><th aria-hidden="true" /></tr></thead>
+                <tbody>
+                  {repRows.length === 0 ? (
+                    <tr><td colSpan={6} className="tr-empty">لا يوجد طلاب سُجّلت أحزابهم</td></tr>
+                  ) : repRows.map((r) => {
+                    const left = Math.max(0, r.target - r.memorized);
+                    return (
+                      <tr key={r.id} onClick={() => setSel(r.id)}>
+                        <td className="nm">{r.name}</td>
+                        <td>{r.target}</td>
+                        <td>{r.memorized}</td>
+                        <td style={{ color: left > 0 ? 'var(--bad)' : undefined }}>{left > 0 ? left : '—'}</td>
+                        <td style={{ color: r.scoredCount > 0 ? pctColor(r.avgScore) : 'var(--ink3)' }}>{r.scoredCount > 0 ? `${r.avgScore}%` : '—'}</td>
+                        <td className="ch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {tab === 'reg' && (<>
+        <div className="tp-shr">
+          {registration ? (
+            <div className={`tp-dlx${closed ? ' end' : registration.days <= 2 ? ' near' : ''}`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+              <span>{closed ? 'انتهى وقت الإدخال' : <>نهاية الإدخال <b>{registration.weekday} <bdi dir="ltr">{registration.md}</bdi></b> · {registration.left}</>}</span>
+            </div>
+          ) : <span />}
+          <button type="button" onClick={shareImage} disabled={sharing}>
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2} aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path strokeLinecap="round" d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+            {sharing ? 'جاري التجهيز…' : 'مشاركة كصورة'}
+          </button>
+        </div>
         <div className={`tp-flt${regCount || absentCount ? ' sub' : ''}`}>
           {([['', 'الكل', rows.length], ['no', 'لم يُدخل', rows.length - doneCount], ['in', 'أُدخل', doneCount]] as const).map(([v, l, n]) => (
             <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>
-              <span>{l} <b>{n}</b></span>
+              <span>{l} <b className={v === 'no' && n > 0 ? 'bad' : undefined}>{n}</b></span>
             </button>
           ))}
         </div>
@@ -1175,7 +1430,7 @@ export function TeacherPortalClient({
                     <td>
                       <RegStatus row={r} />
                       {r.scoredCount > 0 && (
-                        <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
+                        <div className="tp-prog">المرصود {r.memorized} من {r.target} · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
                       )}
                     </td>
                     <td>
@@ -1209,31 +1464,23 @@ export function TeacherPortalClient({
           </table>
           </div>
 
-          <div className="st-mobile-view st-cards-list">
+          <div className="st-mobile-view tq-list">
             {visibleRows.map((r) => {
+              const rs = regState(r);
+              const nJuz = new Set(r.hizbsSet.map((h) => Math.ceil(h / 2))).size;
               return (
-                <div key={r.id} className={`st-stu-card tp-card ${regState(r).state}`}>
-                  <div className="st-stu-head">
-                    <button type="button" onClick={() => setSel(r.id)} className="st-stu-name">
-                      {r.name}
-                    </button>
-                    <RegStatus row={r} />
-                  </div>
-                  {r.scoredCount > 0 && (
-                    <div className="tp-prog">سمّع {r.memorized} من {r.target} حزب · متوسط <b style={{ color: pctColor(r.avgScore) }}>{r.avgScore}%</b></div>
-                  )}
-                  <div className="st-stu-actions">
-                    <HizbsEditor
-                      token={token}
-                      studentId={r.id}
-                      initial={r.hizbsSet}
-                      mandatory={r.mandatoryHizbs}
-                      studentName={r.name}
-                      editingLocked={r.hizbsLocked}
-                      closed={closed}
-                      compact
-                      onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
-                    />
+                <HizbsEditor
+                  key={r.id}
+                  token={token}
+                  studentId={r.id}
+                  initial={r.hizbsSet}
+                  mandatory={r.mandatoryHizbs}
+                  studentName={r.name}
+                  editingLocked={r.hizbsLocked}
+                  closed={closed}
+                  absent={r.attendance === 'absent'}
+                  onSaved={(newHizbs, newStatus) => handleStudentSaved(r.id, newHizbs, newStatus)}
+                  absentSlot={
                     <AbsentButton
                       token={token}
                       studentId={r.id}
@@ -1241,14 +1488,37 @@ export function TeacherPortalClient({
                       attendance={r.attendance}
                       hasActiveProgram={hasActiveProgram}
                       onChanged={(status) => handleAttendanceChanged(r.id, status)}
-                      variant="compact"
                     />
-                  </div>
-                </div>
+                  }
+                  trigger={(toggle, isOpen) => (
+                    <div className={`tq ${rs.state}${isOpen ? ' open' : ''}`} role="button" tabIndex={0} onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }} aria-expanded={isOpen}>
+                      <span className="tq-id">
+                        <b className="tq-nm">{r.name}</b>
+                        <small>{rs.state === 'reg' ? <>الأجزاء <bdi dir="ltr">{rs.ranges}</bdi></> : rs.state === 'absent' ? 'لن يحضر يوم السرد' : 'لم تُسجَّل أجزاؤه'}</small>
+                      </span>
+                      <span className="tq-n">
+                        {rs.state === 'reg' ? <><b>{nJuz}</b><small>{nJuz === 1 ? 'جزء' : nJuz === 2 ? 'جزءان' : nJuz <= 10 ? 'أجزاء' : 'جزءًا'}</small></> : rs.state === 'absent' ? <b className="x">غائب</b> : <b className="x">—</b>}
+                      </span>
+                      <span className="tq-ch" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></span>
+                    </div>
+                  )}
+                />
               );
             })}
           </div>
         </div>
+        </>)}
+
+        <nav className="tp-tabs" aria-label="أقسام البوابة">
+          <button type="button" className="r" aria-pressed={tab === 'reg'} onClick={() => { setTab('reg'); window.scrollTo(0, 0); }}>
+            <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+            التسجيل
+          </button>
+          <button type="button" aria-pressed={tab === 'rep'} onClick={() => { setTab('rep'); window.scrollTo(0, 0); }}>
+            <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+            التقرير
+          </button>
+        </nav>
         </>
       )}
     </div>

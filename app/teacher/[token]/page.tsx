@@ -1,6 +1,6 @@
 import { unstable_noStore as noStore } from 'next/cache';
 import { db } from '@/lib/db';
-import { circles, students, studentHizbs, sessions, settings, attendance } from '@/lib/schema';
+import { circles, students, studentHizbs, sessions, settings, attendance, committees } from '@/lib/schema';
 import { and, eq, sql, inArray, isNotNull } from 'drizzle-orm';
 import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
@@ -83,6 +83,8 @@ export default async function TeacherPortal({ params }: PageProps) {
     }
   }
 
+  const comRows = await db.select({ id: committees.id, name: committees.name }).from(committees);
+  const comName = new Map(comRows.map((c) => [c.id, c.name]));
   const rows: TeacherStudentRow[] = [];
 
   // Two queries for the whole circle instead of two per student.
@@ -151,6 +153,7 @@ export default async function TeacherPortal({ params }: PageProps) {
       nationalId: s.nationalId,
       parentPhone: s.parentPhone,
       committeeId: s.committeeId,
+      committeeName: s.committeeId ? comName.get(s.committeeId) ?? null : null,
       status: effectiveStatus,
       hizbsSet,
       mandatoryHizbs,
