@@ -179,9 +179,19 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 
   if (b.action === 'edit') {
-    // Permissions: admin always; supervisor within their committee; reciter for any recorded session in their committee.
+    // Permissions: admin always; supervisor within their committee; reciter only for sessions recorded from their own device.
     if (session.role === 'supervisor' && session.committeeId !== row.committeeId) {
       return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+    }
+    // المسمّع يعدّل ما رصده هو فقط: الجلسة لازم تكون مرصودة من نفس جهازه
+    // (الجلسات القديمة بلا جهاز: بنفس اسم المسمّع).
+    if (session.role === 'reciter') {
+      const tag = String(b.deviceTag || '').trim();
+      const name = String(b.reciterName || '').trim();
+      const mine = row.deviceTag ? !!tag && row.deviceTag === tag : !!name && row.reciterName === name;
+      if (!mine) {
+        return NextResponse.json({ error: 'لا يمكنك تعديل جلسة رصدها مسمّع آخر — اطلب من المشرف' }, { status: 403 });
+      }
     }
     const errors = Math.max(0, Math.floor(Number(b.errors ?? row.errors) || 0));
     const alerts = Math.max(0, Math.floor(Number(b.alerts ?? row.alerts) || 0));
