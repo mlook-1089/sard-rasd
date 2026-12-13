@@ -204,6 +204,8 @@ export default function RecordFlow({
     res: HizbResult;
   } | null>(null);
   const [savingRecordedEdit, setSavingRecordedEdit] = useState(false);
+  const [edOut, setEdOut] = useState(false);
+  const closeEdit = () => { setEdOut(true); setTimeout(() => { setEditingRecordedHizb(null); setEdOut(false); }, 220); };
 
   const hizbCardRef = useRef<HTMLDivElement | null>(null);
   const restoredOnceRef = useRef(false);
@@ -682,7 +684,7 @@ export default function RecordFlow({
       const updatedList = await loadStudents(liveCommitteeId);
       const refreshed = updatedList.find((s) => s.id === selected.id);
       if (refreshed) setSelected(refreshed);
-      setEditingRecordedHizb(null);
+      closeEdit();
     } catch {
       setErrorMsg('خطأ في الاتصال بالخادم أثناء تعديل الرصد');
     } finally {
@@ -1460,11 +1462,15 @@ export default function RecordFlow({
             };
             const dur = o.durationSeconds != null ? `${Math.floor(o.durationSeconds / 60)}:${String(o.durationSeconds % 60).padStart(2, '0')} د` : '—';
             return (
-              <div className="ed-ov" role="dialog" aria-modal="true" aria-label="تعديل الرصد" onClick={() => !savingRecordedEdit && setEditingRecordedHizb(null)}>
+              <div className={`ed-ov${edOut ? ' out' : ''}`} role="dialog" aria-modal="true" aria-label="تعديل الرصد" onClick={() => !savingRecordedEdit && closeEdit()}>
                 <style dangerouslySetInnerHTML={{ __html: `
-                  .ed-ov { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); animation: edFade .22s ease both; }
+                  .ed-ov { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); animation: edFade .24s ease both; }
+                  .ed-ov.out { animation: edFadeOut .22s ease both; }
+                  .ed-ov.out .ed-box { animation: edDown .22s cubic-bezier(.4,0,1,1) both; }
+                  @keyframes edFadeOut { from { opacity: 1; } to { opacity: 0; } }
+                  @keyframes edDown { from { transform: none; } to { transform: translateY(40px); opacity: 0; } }
                   @keyframes edFade { from { opacity: 0; } to { opacity: 1; } }
-                  .ed-box { width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto; background: var(--bg, var(--card)); border-radius: 20px; padding: 10px; display: grid; gap: 8px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
+                  .ed-box { width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto; background: var(--bg, var(--card)); border-radius: 20px; padding: 10px; display: grid; gap: 8px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .34s cubic-bezier(.32,.72,0,1) both; }
                   @keyframes edUp { from { transform: translateY(18px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
                   .ed-hd { border-radius: 16px; padding: 10px 12px 11px; color: #fff; background: #013856; box-shadow: 0 10px 24px -16px rgba(1,56,86,.9); }
                   .ed-h1 { display: flex; align-items: center; gap: 10px; }
@@ -1507,6 +1513,8 @@ export default function RecordFlow({
                     .ed-ov { align-items: flex-end; padding: 0; }
                     .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); animation-name: edSheet; }
                     @keyframes edSheet { from { transform: translateY(100%); } to { transform: none; } }
+                    .ed-ov.out .ed-box { animation-name: edSheetOut; }
+                    @keyframes edSheetOut { from { transform: none; } to { transform: translateY(100%); } }
                   }
                 ` }} />
                 <div className="ed-box" onClick={(ev) => ev.stopPropagation()}>
@@ -1517,7 +1525,7 @@ export default function RecordFlow({
                         <small>الحزب {toAr(e.hizbNumber)} · {o.reciterName || '—'}</small>
                         <small>{fmtAt(o.startedAt)} · {dur}</small>
                       </div>
-                      <button type="button" className="ed-x" aria-label="إغلاق" disabled={savingRecordedEdit} onClick={() => setEditingRecordedHizb(null)}>
+                      <button type="button" className="ed-x" aria-label="إغلاق" disabled={savingRecordedEdit} onClick={closeEdit}>
                         <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24"><path strokeLinecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
                       </button>
                     </div>
@@ -1552,7 +1560,7 @@ export default function RecordFlow({
 
                   <div className="ed-a">
                     <button type="button" className="ed-save" onClick={saveEditedRecordedHizb} disabled={savingRecordedEdit || !changed}>{savingRecordedEdit ? 'جاري الحفظ…' : changed ? `حفظ التعديل · ${previewScore}` : 'ما فيه تعديل'}</button>
-                    <button type="button" className="ed-cl" onClick={() => setEditingRecordedHizb(null)} disabled={savingRecordedEdit}>إلغاء</button>
+                    <button type="button" className="ed-cl" onClick={closeEdit} disabled={savingRecordedEdit}>إلغاء</button>
                   </div>
                 </div>
               </div>

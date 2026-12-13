@@ -527,7 +527,9 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
   const [targetHizbs, setTargetHizbs] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [focusHizb, setFocusHizb] = useState<number | null>(null);
-  useBackClose(focusHizb != null, () => setFocusHizb(null));
+  const [focusOut, setFocusOut] = useState(false);
+  const closeFocus = () => { setFocusOut(true); setTimeout(() => { setFocusHizb(null); setFocusOut(false); }, 220); };
+  useBackClose(focusHizb != null, closeFocus);
 
   useEffect(() => {
     setLoading(true);
@@ -788,8 +790,8 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
         const fmtD = (sec: number | null) => (sec == null ? '—' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} د`);
         return (
           <>
-            <div className="jx-bg" onClick={() => setFocusHizb(null)} />
-            <div className={`jx-float ${st}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
+            <div className={`jx-bg${focusOut ? ' out' : ''}`} onClick={closeFocus} />
+            <div className={`jx-float ${st}${focusOut ? ' out' : ''}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
               <div className="jf-h">
                 <div className="jf-n"><b>{focusHizb}</b></div>
                 <div className="jf-t">
@@ -797,7 +799,7 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
                   <span>الجزء {Math.ceil(focusHizb / 2)}{focusSessions.length > 1 ? ` · ${focusSessions.length} محاولات` : ''}{h && !h.isAssigned ? ' · خارج الأحزاب المحددة' : ''}</span>
                 </div>
                 {st !== 'remaining' && <span className={`jf-st ${st}`}>{st === 'passed' ? 'مجتاز' : 'غير مجتاز'}</span>}
-                <button type="button" className="jf-x" onClick={() => setFocusHizb(null)} aria-label="إغلاق">
+                <button type="button" className="jf-x" onClick={closeFocus} aria-label="إغلاق">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7 7 10 10M17 7 7 17"/></svg>
                 </button>
               </div>

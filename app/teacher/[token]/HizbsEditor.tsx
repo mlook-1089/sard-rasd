@@ -160,6 +160,8 @@ function StudentDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [focusHizb, setFocusHizb] = useState<number | null>(null);
+  const [focusOut, setFocusOut] = useState(false);
+  const closeFocus = () => { setFocusOut(true); setTimeout(() => { setFocusHizb(null); setFocusOut(false); }, 220); };
 
   useEffect(() => {
     setLoading(true);
@@ -348,8 +350,8 @@ function StudentDetail({
 
       {focusHizb != null && (
         <>
-          <div className="jx-bg" onClick={() => setFocusHizb(null)} />
-          <div className={`jx-float ${focusSt}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
+          <div className={`jx-bg${focusOut ? ' out' : ''}`} onClick={closeFocus} />
+          <div className={`jx-float ${focusSt}${focusOut ? ' out' : ''}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
             <div className="jf-h">
               <div className="jf-n"><b>{focusHizb}</b></div>
               <div className="jf-t">
@@ -357,7 +359,7 @@ function StudentDetail({
                 <span>الجزء {Math.ceil(focusHizb / 2)}{focusSessions.length > 1 ? ` · ${focusSessions.length} محاولات` : ''}{focusStat && !focusStat.isAssigned ? ' · خارج الأحزاب المحددة' : ''}</span>
               </div>
               {focusSt !== 'remaining' && <span className={`jf-st ${focusSt}`}>{focusSt === 'passed' ? 'مجتاز' : 'غير مجتاز'}</span>}
-              <button type="button" className="jf-x" onClick={() => setFocusHizb(null)} aria-label="إغلاق">
+              <button type="button" className="jf-x" onClick={closeFocus} aria-label="إغلاق">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7 7 10 10M17 7 7 17"/></svg>
               </button>
             </div>
