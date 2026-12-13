@@ -118,7 +118,7 @@ export default async function AdminHome() {
         .ah-c .cl-h { background: var(--brand); color: #fff; }
         .ah-c .cl-h svg { color: rgba(255,255,255,.75); }
         .ah-c .cl.open .cl-h + .cl-b th { border-top: 0; }
-        .ah-c td { padding: 6px 4px; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+        .ah-c td { padding: 4px 4px; line-height: 1.2; white-space: nowrap; border-top: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
         .ah-c th:first-child, .ah-c td:first-child { text-align: start; padding-inline-start: 14px; }
         .ah-c tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--brand) 3%, var(--card)); }
         /* صف الإجمالي مميّز */
@@ -130,11 +130,11 @@ export default async function AdminHome() {
         .ah-c .ah-cl { display: block; color: inherit; border: 0; background: none; padding: 0; font: inherit; line-height: 1.25; text-align: start; cursor: pointer; }
         .ah-c .ah-cl::after { content: ""; position: absolute; inset: 0; }
         .ah-c tbody tr:active td { background: color-mix(in srgb, var(--brand) 9%, var(--card)); }
-        .ah-c .ah-cl i { display: block; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--ink3); line-height: 1.15; margin-top: 1px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+        .ah-c .ah-cl i { display: block; font-style: normal; font-size: 10px; font-weight: 600; color: var(--ink3); line-height: 1.1; margin-top: 0; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
         .ah-c td small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
         .ah-c td .p { display: inline-block; vertical-align: 2px; margin-right: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; line-height: 1.5; color: #fff; direction: ltr; }
         /* الجوالات الضيقة: النسبة تنزل تحت الرقم عشان ما ينقص العمود */
-        @media (max-width: 430px) { .ah-c td .p { display: block; width: fit-content; margin: 3px auto 0; } .ah-c tfoot td .p { margin-top: 4px; } }
+        @media (max-width: 430px) { .ah-c td .p { display: block; width: fit-content; margin: 1px auto 0; line-height: 1.35; } .ah-c tfoot td .p { margin-top: 4px; } }
       ` }} />
 
       <section className="ah-hero">

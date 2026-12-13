@@ -22,6 +22,8 @@ export const settings = pgTable('settings', {
   totalScore: integer('total_score').default(100).notNull(),
   passThreshold: integer('pass_threshold').default(60).notNull(),
   failScore: integer('fail_score').default(50).notNull(),
+  // درجة الحزب اللي ما رُصد في نسبة الطالب
+  unreadScore: integer('unread_score').default(0).notNull(),
   errorDeduction: integer('error_deduction').default(2).notNull(),
   alertDeduction: integer('alert_deduction').default(1).notNull(),
   slowSessionMinutes: integer('slow_session_minutes').default(5).notNull(),

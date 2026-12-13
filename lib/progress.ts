@@ -2,6 +2,7 @@ import { db } from './db';
 import { sessions, studentHizbs } from './schema';
 import { sql } from 'drizzle-orm';
 import { getActiveProgramId } from './activeProgram';
+import { getGrading } from './grading';
 
 /**
  * المصدر الوحيد لأرقام الإنجاز في كل الموقع (الرئيسية، التقارير، لوحة الشرف،
@@ -15,7 +16,7 @@ import { getActiveProgramId } from './activeProgram';
  * - الراسب  failed  : المقروء − المجتاز.
  * - المحاولات attempts: كل جلسة تسميع انتهت ولم تُلغَ (تشمل إعادة الراسب).
  * - مجموع أفضل الدرجات bestSum: أفضل درجة لكل حزب مقروء؛ نسبة الدرجات = bestSum ÷ الهدف
- *   (الحزب غير المقروء = صفر).
+ *   (الحزب اللي ما رُصد = «درجة الحزب اللي ما رُصد» من الإعدادات، افتراضيًا صفر).
  */
 export type Progress = {
   target: number;
@@ -52,7 +53,7 @@ export async function sessionScopeSql() {
  */
 export async function loadProgress(): Promise<Map<number, Progress>> {
   const scope = await sessionScopeSql();
-  const [targets, perHizb] = await Promise.all([
+  const [targets, perHizb, grd] = await Promise.all([
     db.select({ sid: studentHizbs.studentId, c: sql<number>`count(*)` })
       .from(studentHizbs)
       .groupBy(studentHizbs.studentId),
@@ -69,7 +70,8 @@ export async function loadProgress(): Promise<Map<number, Progress>> {
       .from(sessions)
       .innerJoin(studentHizbs, sql`${studentHizbs.studentId} = ${sessions.studentId} AND ${studentHizbs.hizbNumber} = ${sessions.hizbNumber}`)
       .where(scope)
-      .groupBy(sessions.studentId, sessions.hizbNumber)
+      .groupBy(sessions.studentId, sessions.hizbNumber),
+    getGrading()
   ]);
 
   const out = new Map<number, Progress>();
@@ -84,7 +86,10 @@ export async function loadProgress(): Promise<Map<number, Progress>> {
     p.alerts += Number(r.alerts);
     out.set(r.sid, p);
   }
-  for (const p of out.values()) p.failed = p.recited - p.passed;
+  for (const p of out.values()) {
+    p.failed = p.recited - p.passed;
+    p.bestSum += Math.max(0, p.target - p.recited) * grd.unreadScore;
+  }
   return out;
 }
 

@@ -11,7 +11,7 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const g = await getGrading();
   return NextResponse.json(
-    { total: g.total, pass: g.pass, errDeduct: g.errDeduct, alertDeduct: g.alertDeduct },
+    { total: g.total, pass: g.pass, errDeduct: g.errDeduct, alertDeduct: g.alertDeduct, failScore: g.failScore, unreadScore: g.unreadScore },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }

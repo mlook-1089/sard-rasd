@@ -118,7 +118,7 @@ const QUICK_NOTE_TAGS = [
   'يحتاج مراجعة'
 ];
 
-type Grading = { total: number; pass: number; errDeduct: number; alertDeduct: number };
+type Grading = { total: number; pass: number; errDeduct: number; alertDeduct: number; unreadScore?: number };
 const GRADING_KEY = 'rasd_grading';
 const DEFAULT_GRADING: Grading = { total: 100, pass: 60, errDeduct: 2, alertDeduct: 1 };
 const scoreOf = (g: Grading, errors: number, alerts: number) => Math.max(0, g.total - errors * g.errDeduct - alerts * g.alertDeduct);
@@ -210,7 +210,7 @@ export default function RecordFlow({
       .then((r) => (r.ok ? r.json() : null))
       .then((g) => {
         if (!g || typeof g.total !== 'number') return;
-        const next: Grading = { total: g.total, pass: g.pass, errDeduct: g.errDeduct, alertDeduct: g.alertDeduct };
+        const next: Grading = { total: g.total, pass: g.pass, errDeduct: g.errDeduct, alertDeduct: g.alertDeduct, unreadScore: g.unreadScore };
         setGrading(next);
         try { localStorage.setItem(GRADING_KEY, JSON.stringify(next)); } catch {}
       })
@@ -1316,7 +1316,7 @@ export default function RecordFlow({
             const passedCount = assignedList.filter((h) => hizbResults[h]?.passed === true).length;
             const failedCount = assignedList.filter((h) => hizbResults[h] && hizbResults[h].passed === false).length;
             const circleOrLevel = selected.circleName || 'بدون حلقة';
-            const earned = assignedList.reduce((acc, h) => acc + (hizbResults[h]?.score ?? 0), 0);
+            const earned = assignedList.reduce((acc, h) => acc + (hizbResults[h] ? hizbResults[h].score : (grading.unreadScore ?? 0)), 0);
             const pctNum = assignedList.length ? Math.round((earned / (assignedList.length * 100)) * 1000) / 10 : 0;
             return (
               <div className="hz-wrap">

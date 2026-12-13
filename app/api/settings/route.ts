@@ -5,6 +5,7 @@ import { and, eq, isNotNull, ne } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
 import { hash, passwordCollides } from '@/lib/auth';
 import { normalizeLevelGroups } from '@/lib/levelGroups';
+import { recalcActiveProgramScores } from '@/lib/grading';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -41,7 +42,7 @@ export async function PATCH(req: Request) {
   }
   // Numeric fields: clamp to non-negative integers via Math.max(0, Math.floor(Number(val) || 0)).
   for (const f of [
-    'totalScore', 'passThreshold', 'failScore', 'errorDeduction', 'alertDeduction',
+    'totalScore', 'passThreshold', 'failScore', 'unreadScore', 'errorDeduction', 'alertDeduction',
     'slowSessionMinutes', 'stuckSessionMinutes'
   ] as const) {
     if (f in b) {
@@ -86,6 +87,12 @@ export async function PATCH(req: Request) {
         isNotNull(sessions.endedAt),
         ne(sessions.score, patch.failScore)
       ));
+  }
+
+  // أي تعديل في الدرجة الكلية أو حد النجاح أو درجة الراسب أو الخصومات يتطبق على كل نتائج البرنامج
+  if (['totalScore', 'passThreshold', 'failScore', 'errorDeduction', 'alertDeduction'].some((k) => k in patch)) {
+    const recalculated = await recalcActiveProgramScores();
+    return NextResponse.json({ ok: true, recalculated });
   }
 
   return NextResponse.json({ ok: true });

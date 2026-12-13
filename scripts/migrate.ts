@@ -32,6 +32,7 @@ async function main() {
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS level_groups JSONB NOT NULL DEFAULT '[]'::jsonb`;
   // v8: درجة الحزب الراسب الثابتة (قابلة للتعديل من إعدادات المدير)
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS fail_score INTEGER NOT NULL DEFAULT 50`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS unread_score INTEGER NOT NULL DEFAULT 0`;
   // backfill: كل جلسة راسبة (منتهية وغير ملغاة) تأخذ fail_score الحالي
   await sql`
     UPDATE sessions

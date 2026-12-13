@@ -207,6 +207,7 @@ export default function SettingsPage() {
             ['totalScore', 'الدرجة الكلية', 'درجة التسميع بدون أخطاء'],
             ['passThreshold', 'حد الرسوب', 'أقل من هذي الدرجة = راسب'],
             ['failScore', 'درجة الحزب الراسب', 'الدرجة اللي تنحفظ لأي حزب راسب'],
+            ['unreadScore', 'درجة الحزب اللي ما رُصد', 'ينحسب بها في نسبة الطالب لين يُرصد'],
             ['errorDeduction', 'خصم الخطأ', 'ينقص من الدرجة لكل خطأ'],
             ['alertDeduction', 'خصم التنبيه', 'ينقص من الدرجة لكل تنبيه'],
             ['slowSessionMinutes', 'دقائق البطء', 'بعدها تتلوّن الجلسة المباشرة بالأصفر'],
@@ -393,20 +394,27 @@ export default function SettingsPage() {
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
-  // كل قسم مطوي: تشوف العناوين بس، وتفتح اللي تبيه
+  // كل قسم مطوي: تشوف العناوين بس، وتفتح اللي تبيه بانسيابية
+  const [open, setOpen] = useState(false);
   return (
-    <details className="u-card st-sec" style={{ padding: 0, overflow: 'hidden' }}>
+    <div className={`u-card st-sec${open ? ' on' : ''}`} style={{ padding: 0, overflow: 'hidden' }}>
       <style dangerouslySetInnerHTML={{ __html: `
-        .st-sec > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 13px 14px; background: #E9EEF4; }
-        .st-sec > div { padding: 14px; }
-        details.st-sec.u-card { padding: 0 !important; }
+        .st-sec > .st-h { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 13px 14px; background: #E9EEF4; width: 100%; border: 0; font-family: inherit; text-align: start; color: inherit; }
+        .st-b { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s cubic-bezier(.2,.8,.2,1); }
+        .st-sec.on .st-b { grid-template-rows: 1fr; }
+        .st-bi { min-height: 0; overflow: hidden; }
+        .st-bi > div { padding: 14px; opacity: 0; transition: opacity .25s ease; }
+        .st-sec.on .st-bi > div { opacity: 1; transition-delay: .06s; }
+        div.st-sec.u-card { padding: 0 !important; }
+        @media (prefers-reduced-motion: reduce) { .st-b, .st-bi > div { transition: none; } }
         .st-sec textarea.u-input { min-height: 150px !important; height: auto !important; }
-        .st-sec > summary::-webkit-details-marker { display: none; }
-        .st-sec > summary > span { flex: 1; min-width: 0; }
-        .st-sec > summary h3 { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
-        .st-sec > summary small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; margin-top: 2px; }
-        .st-sec > summary svg { color: var(--ink3); transition: transform .2s; flex-shrink: 0; }
-        .st-sec[open] > summary { border-bottom: 1px solid var(--line); } .st-sec[open] > summary svg { transform: rotate(180deg); }
+        .st-sec > .st-h::-webkit-details-marker { display: none; }
+        .st-sec > .st-h > span { flex: 1; min-width: 0; }
+        .st-sec > .st-h h3 { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
+        .st-sec > .st-h small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; margin-top: 2px; }
+        .st-sec > .st-h svg { color: var(--ink3); transition: transform .2s; flex-shrink: 0; }
+        .st-sec > .st-h { border-bottom: 1px solid transparent; transition: border-color .3s; } .st-sec.on > .st-h { border-bottom-color: var(--line); } .st-sec.on > .st-h svg { transform: rotate(180deg); }
+        .st-sec > .st-h svg { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
         .st-sec .u-field:last-child { margin-bottom: 0; }
         .st-rows { display: grid; }
         .st-r { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: text; }
@@ -432,11 +440,11 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
         .st-prev-l { margin: 12px 0 6px; font-size: 12px; font-weight: 800; color: var(--ink3); }
         .st-bubble { white-space: pre-wrap; line-height: 1.7; font-size: 13.5px; padding: 10px 12px; border-radius: 14px 14px 4px 14px; background: #DCF8C6; color: #1f2d1f; max-width: 92%; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
       ` }} />
-      <summary>
+      <div className="st-h" role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpen((v) => !v)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((v) => !v); } }}>
         <span><h3>{title}</h3>{hint && <small>{hint}</small>}</span>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-      </summary>
-      <div>{children}</div>
-    </details>
+      </div>
+      <div className="st-b"><div className="st-bi"><div>{children}</div></div></div>
+    </div>
   );
 }
