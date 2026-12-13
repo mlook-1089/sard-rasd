@@ -1456,7 +1456,7 @@ export default function RecordFlow({
             const fmtAt = (iso?: string | null) => {
               if (!iso) return '—';
               const d = new Date(iso);
-              return d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + d.toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+              return d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
             };
             const dur = o.durationSeconds != null ? `${Math.floor(o.durationSeconds / 60)}:${String(o.durationSeconds % 60).padStart(2, '0')} د` : '—';
             return (
@@ -1464,22 +1464,23 @@ export default function RecordFlow({
                 <style dangerouslySetInnerHTML={{ __html: `
                   .ed-ov { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); animation: edFade .22s ease both; }
                   @keyframes edFade { from { opacity: 0; } to { opacity: 1; } }
-                  .ed-box { width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; background: var(--bg, var(--card)); border-radius: 22px; padding: 12px; display: grid; gap: 10px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
+                  .ed-box { width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto; background: var(--bg, var(--card)); border-radius: 20px; padding: 10px; display: grid; gap: 8px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
                   @keyframes edUp { from { transform: translateY(18px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
-                  .ed-hd { border-radius: 18px; padding: 12px 14px 14px; color: #fff; background: #013856; box-shadow: 0 10px 24px -16px rgba(1,56,86,.9); }
+                  .ed-hd { border-radius: 16px; padding: 10px 12px 11px; color: #fff; background: #013856; box-shadow: 0 10px 24px -16px rgba(1,56,86,.9); }
                   .ed-h1 { display: flex; align-items: center; gap: 10px; }
                   .ed-who { flex: 1; min-width: 0; }
-                  .ed-who b { display: block; font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-                  .ed-who small { font-size: 12px; font-weight: 600; opacity: .7; }
+                  .ed-who b { display: block; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                  .ed-who small { display: block; font-size: 11.5px; font-weight: 600; opacity: .72; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                   .ed-x { width: 32px; height: 32px; flex: none; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; cursor: pointer; }
-                  .ed-h2 { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; }
+                  .ed-h2 { display: flex; align-items: flex-end; gap: 10px; margin-top: 8px; }
                   .ed-sc { display: flex; align-items: baseline; gap: 8px; }
-                  .ed-sc b { font-size: 40px; font-weight: 900; line-height: .95; color: #fff; font-variant-numeric: tabular-nums; }
+                  .ed-sc b { font-size: 32px; font-weight: 900; line-height: .95; color: #fff; font-variant-numeric: tabular-nums; }
                   .ed-sc span { align-self: center; padding: 3px 10px; border-radius: 99px; color: #fff; font-size: 12.5px; font-weight: 800; }
                   .ed-was { margin-inline-start: auto; font-size: 11.5px; font-weight: 600; opacity: .75; padding-bottom: 3px; }
-                  .ed-bar { position: relative; height: 6px; margin-top: 10px; border-radius: 99px; background: rgba(255,255,255,.14); }
+                  .ed-bar { position: relative; height: 5px; margin-top: 8px; border-radius: 99px; background: rgba(255,255,255,.14); }
                   .ed-bar i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; transition: width .35s ease, background-color .3s; }
                   .ed-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: rgba(255,255,255,.75); }
+                  .ed-md { padding: 7px 12px; border-radius: 12px; background: #FFF7E0; color: #7A5A00; font-size: 12px; font-weight: 800; }
                   .ed-inf { border-radius: 16px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
                   .ed-inf > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; font-size: 13px; }
                   .ed-inf > div + div { border-top: 1px solid var(--line); }
@@ -1487,24 +1488,24 @@ export default function RecordFlow({
                   .ed-inf b { color: var(--ink); font-weight: 800; text-align: end; }
                   .ed-inf .md { background: #FFF7E0; } .ed-inf .md span, .ed-inf .md b { color: #7A5A00; }
                   .ed-cnt { border-radius: 16px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
-                  .ed-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+                  .ed-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
                   .ed-row + .ed-row { border-top: 1px solid var(--line); }
                   .ed-lbl { min-width: 64px; }
-                  .ed-lbl b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+                  .ed-lbl b { display: block; font-size: 14px; font-weight: 800; color: var(--ink); }
                   .ed-lbl small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
-                  .ed-num { margin-inline-start: auto; min-width: 34px; text-align: center; font-size: 26px; font-weight: 900; color: var(--c); font-variant-numeric: tabular-nums; }
+                  .ed-num { margin-inline-start: auto; min-width: 34px; text-align: center; font-size: 22px; font-weight: 900; color: var(--c); font-variant-numeric: tabular-nums; }
                   .ed-row button { border: 0; font-family: inherit; cursor: pointer; display: grid; place-items: center; touch-action: manipulation; transition: transform .12s ease, opacity .2s; }
                   .ed-row button:active { transform: scale(.93); }
-                  .ed-min { width: 40px; height: 44px; border-radius: 12px; background: var(--card2); color: var(--ink2); font-size: 22px; font-weight: 700; }
+                  .ed-min { width: 38px; height: 38px; border-radius: 12px; background: var(--card2); color: var(--ink2); font-size: 22px; font-weight: 700; }
                   .ed-min:disabled { opacity: .35; cursor: default; }
-                  .ed-add { width: 64px; height: 44px; border-radius: 12px; background: var(--c); color: #fff; font-size: 26px; font-weight: 600; line-height: 1; }
+                  .ed-add { width: 56px; height: 38px; border-radius: 12px; background: var(--c); color: #fff; font-size: 26px; font-weight: 600; line-height: 1; }
                   .ed-a { display: flex; gap: 8px; }
-                  .ed-save { flex: 1; height: 50px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+                  .ed-save { flex: 1; height: 44px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
                   .ed-save:disabled { opacity: .5; cursor: default; }
-                  .ed-cl { height: 50px; padding: 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+                  .ed-cl { height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
                   @media (max-width: 640px) {
                     .ed-ov { align-items: flex-end; padding: 0; }
-                    .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); animation-name: edSheet; }
+                    .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); animation-name: edSheet; }
                     @keyframes edSheet { from { transform: translateY(100%); } to { transform: none; } }
                   }
                 ` }} />
@@ -1513,7 +1514,8 @@ export default function RecordFlow({
                     <div className="ed-h1">
                       <div className="ed-who">
                         <b>{selected.name}</b>
-                        <small>تعديل الحزب {toAr(e.hizbNumber)} · الجزء {toAr(Math.ceil(e.hizbNumber / 2))}</small>
+                        <small>الحزب {toAr(e.hizbNumber)} · {o.reciterName || '—'}</small>
+                        <small>{fmtAt(o.startedAt)} · {dur}</small>
                       </div>
                       <button type="button" className="ed-x" aria-label="إغلاق" disabled={savingRecordedEdit} onClick={() => setEditingRecordedHizb(null)}>
                         <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24"><path strokeLinecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -1532,12 +1534,7 @@ export default function RecordFlow({
                     </div>
                   </div>
 
-                  <div className="ed-inf">
-                    <div><span>المسمّع</span><b>{o.reciterName || '—'}</b></div>
-                    <div><span>وقت التسميع</span><b>{fmtAt(o.startedAt)}</b></div>
-                    <div><span>المدة</span><b>{dur}</b></div>
-                    {o.editedAt && <div className="md"><span>✎ معدّل</span><b>{o.editedBy ? `${o.editedBy} · ` : ''}{fmtAt(o.editedAt)}</b></div>}
-                  </div>
+                  {o.editedAt && <div className="ed-md">✎ عدّله {o.editedBy || '—'} · {fmtAt(o.editedAt)}</div>}
 
                   <div className="ed-cnt">
                     {([
