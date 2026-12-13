@@ -28,6 +28,11 @@ type HizbResult = {
   passed: boolean;
   errors: number;
   alerts: number;
+  reciterName?: string;
+  startedAt?: string;
+  durationSeconds?: number | null;
+  editedBy?: string | null;
+  editedAt?: string | null;
 };
 
 type Student = {
@@ -196,6 +201,7 @@ export default function RecordFlow({
     sessionId: number;
     errors: number;
     alerts: number;
+    res: HizbResult;
   } | null>(null);
   const [savingRecordedEdit, setSavingRecordedEdit] = useState(false);
 
@@ -646,7 +652,8 @@ export default function RecordFlow({
       hizbNumber,
       sessionId: res.sessionId,
       errors: Math.max(0, Math.floor(Number(res.errors) || 0)),
-      alerts: Math.max(0, Math.floor(Number(res.alerts) || 0))
+      alerts: Math.max(0, Math.floor(Number(res.alerts) || 0)),
+      res
     });
   }
 
@@ -1353,6 +1360,8 @@ export default function RecordFlow({
                   .hz-c em .e { color: #b91c1c; } .hz-c em .a { color: #d97706; }
                   .hz-c.ok { background: #e6f4ea; border: 1.5px solid #a7f3d0; } .hz-c.ok b { color: #15803d; }
                   .hz-c.bad { background: #fdecec; border: 1.5px solid #f5c2c7; } .hz-c.bad b { color: #b91c1c; }
+                  .hz-c { position: relative; }
+                  .hz-c .md { position: absolute; top: 4px; inset-inline-start: 4px; width: 6px; height: 6px; border-radius: 50%; background: #07476e; }
                   .hz-c.on { background: #e0f2fe; border: 2px solid #07476e; color: #07476e; } .hz-c.on b { color: #07476e; }
                   .hz-busy { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--warn); }
                   .hz-busy i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: hzBlink 1.2s ease-in-out infinite; }
@@ -1408,6 +1417,7 @@ export default function RecordFlow({
                                   title={res ? 'اضغط لتعديل الرصد' : undefined}
                                   onClick={() => { if (res) openEditRecordedHizbModal(n, res); else { setChosenHizb(n); setErrorMsg(null); } }}
                                 >
+                                  {res?.editedAt && <i className="md" title="معدّل" />}
                                   <small>حزب {n}</small>
                                   <b>{res ? res.score : '—'}</b>
                                   <em>{res && res.errors > 0 && <span className="e">{res.errors}</span>}{res && res.alerts > 0 && <span className="a">{res.alerts}</span>}</em>
@@ -1419,7 +1429,7 @@ export default function RecordFlow({
                       ))}
                     </div>
                     {Object.keys(hizbResults).length > 0 && (
-                      <div className="hz-lg"><span><i style={{ background: '#b91c1c' }} />أخطاء</span><span><i style={{ background: '#d97706' }} />تنبيهات</span></div>
+                      <div className="hz-lg"><span><i style={{ background: '#b91c1c' }} />أخطاء</span><span><i style={{ background: '#d97706' }} />تنبيهات</span>{Object.values(hizbResults).some((r) => r.editedAt) && <span><i style={{ background: '#07476e' }} />معدّل</span>}</div>
                     )}
                     {selected.activeSession && !isMyActiveSession(selected.activeSession) && (
                       <div className="hz-busy"><i />يسمّع الآن عند {selected.activeSession.reciterName} · الحزب {selected.activeSession.hizbNumber}</div>
@@ -1438,60 +1448,114 @@ export default function RecordFlow({
 
           {editingRecordedHizb && selected && (() => {
             const e = editingRecordedHizb;
+            const o = e.res;
             const previewScore = scoreOf(grading, e.errors, e.alerts);
             const previewPassed = previewScore >= grading.pass;
+            const changed = e.errors !== o.errors || e.alerts !== o.alerts;
             const set = (k: 'errors' | 'alerts', d: number) => setEditingRecordedHizb((p) => p ? { ...p, [k]: Math.max(0, p[k] + d) } : p);
+            const fmtAt = (iso?: string | null) => {
+              if (!iso) return '—';
+              const d = new Date(iso);
+              return d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + d.toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+            };
+            const dur = o.durationSeconds != null ? `${Math.floor(o.durationSeconds / 60)}:${String(o.durationSeconds % 60).padStart(2, '0')} د` : '—';
             return (
               <div className="ed-ov" role="dialog" aria-modal="true" aria-label="تعديل الرصد" onClick={() => !savingRecordedEdit && setEditingRecordedHizb(null)}>
                 <style dangerouslySetInnerHTML={{ __html: `
                   .ed-ov { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,20,35,.45); animation: edFade .22s ease both; }
                   @keyframes edFade { from { opacity: 0; } to { opacity: 1; } }
-                  .ed-box { width: 100%; max-width: 400px; background: var(--card); border-radius: 20px; padding: 18px; display: grid; gap: 14px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
+                  .ed-box { width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; background: var(--bg, var(--card)); border-radius: 22px; padding: 12px; display: grid; gap: 10px; box-shadow: 0 24px 60px -20px rgba(0,30,50,.45); animation: edUp .3s cubic-bezier(.2,.8,.2,1) both; }
                   @keyframes edUp { from { transform: translateY(18px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
-                  .ed-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-                  .ed-h b { font-size: 16px; font-weight: 800; color: var(--ink); }
-                  .ed-h small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; }
-                  .ed-s { text-align: center; }
-                  .ed-s b { display: block; font-size: 56px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-                  .ed-s span { font-size: 13.5px; font-weight: 800; }
-                  .ed-t { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-                  .ed-c { border-radius: 16px; color: #fff; padding: 10px; display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; text-align: center; }
-                  .ed-c.err { background: #B42318; } .ed-c.alt { background: #B54708; }
-                  .ed-c b { font-size: 34px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-                  .ed-c small { grid-column: 1 / -1; font-size: 12.5px; font-weight: 800; margin-top: 4px; }
-                  .ed-c button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(0,0,0,.22); color: #fff; font-size: 20px; font-weight: 900; cursor: pointer; }
-                  .ed-c button:disabled { opacity: .3; }
-                  .ed-a { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-                  .ed-a .u-btn { min-height: 48px; font-size: 15px; }
+                  .ed-hd { border-radius: 18px; padding: 12px 14px 14px; color: #fff; background: #013856; box-shadow: 0 10px 24px -16px rgba(1,56,86,.9); }
+                  .ed-h1 { display: flex; align-items: center; gap: 10px; }
+                  .ed-who { flex: 1; min-width: 0; }
+                  .ed-who b { display: block; font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                  .ed-who small { font-size: 12px; font-weight: 600; opacity: .7; }
+                  .ed-x { width: 32px; height: 32px; flex: none; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; cursor: pointer; }
+                  .ed-h2 { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; }
+                  .ed-sc { display: flex; align-items: baseline; gap: 8px; }
+                  .ed-sc b { font-size: 40px; font-weight: 900; line-height: .95; color: #fff; font-variant-numeric: tabular-nums; }
+                  .ed-sc span { align-self: center; padding: 3px 10px; border-radius: 99px; color: #fff; font-size: 12.5px; font-weight: 800; }
+                  .ed-was { margin-inline-start: auto; font-size: 11.5px; font-weight: 600; opacity: .75; padding-bottom: 3px; }
+                  .ed-bar { position: relative; height: 6px; margin-top: 10px; border-radius: 99px; background: rgba(255,255,255,.14); }
+                  .ed-bar i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; transition: width .35s ease, background-color .3s; }
+                  .ed-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: rgba(255,255,255,.75); }
+                  .ed-inf { border-radius: 16px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
+                  .ed-inf > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; font-size: 13px; }
+                  .ed-inf > div + div { border-top: 1px solid var(--line); }
+                  .ed-inf span { color: var(--ink3); font-weight: 700; }
+                  .ed-inf b { color: var(--ink); font-weight: 800; text-align: end; }
+                  .ed-inf .md { background: #FFF7E0; } .ed-inf .md span, .ed-inf .md b { color: #7A5A00; }
+                  .ed-cnt { border-radius: 16px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
+                  .ed-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+                  .ed-row + .ed-row { border-top: 1px solid var(--line); }
+                  .ed-lbl { min-width: 64px; }
+                  .ed-lbl b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+                  .ed-lbl small { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
+                  .ed-num { margin-inline-start: auto; min-width: 34px; text-align: center; font-size: 26px; font-weight: 900; color: var(--c); font-variant-numeric: tabular-nums; }
+                  .ed-row button { border: 0; font-family: inherit; cursor: pointer; display: grid; place-items: center; touch-action: manipulation; transition: transform .12s ease, opacity .2s; }
+                  .ed-row button:active { transform: scale(.93); }
+                  .ed-min { width: 40px; height: 44px; border-radius: 12px; background: var(--card2); color: var(--ink2); font-size: 22px; font-weight: 700; }
+                  .ed-min:disabled { opacity: .35; cursor: default; }
+                  .ed-add { width: 64px; height: 44px; border-radius: 12px; background: var(--c); color: #fff; font-size: 26px; font-weight: 600; line-height: 1; }
+                  .ed-a { display: flex; gap: 8px; }
+                  .ed-save { flex: 1; height: 50px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+                  .ed-save:disabled { opacity: .5; cursor: default; }
+                  .ed-cl { height: 50px; padding: 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink2); font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
                   @media (max-width: 640px) {
                     .ed-ov { align-items: flex-end; padding: 0; }
-                    .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); animation-name: edSheet; }
+                    .ed-box { max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); animation-name: edSheet; }
                     @keyframes edSheet { from { transform: translateY(100%); } to { transform: none; } }
                   }
                 ` }} />
                 <div className="ed-box" onClick={(ev) => ev.stopPropagation()}>
-                  <div className="ed-h">
-                    <div><b>تعديل الحزب {e.hizbNumber}</b><small>{selected.name}</small></div>
-                    <button type="button" className="u-icon-btn" aria-label="إغلاق" disabled={savingRecordedEdit} onClick={() => setEditingRecordedHizb(null)}>
-                      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                    </button>
+                  <div className="ed-hd">
+                    <div className="ed-h1">
+                      <div className="ed-who">
+                        <b>{selected.name}</b>
+                        <small>تعديل الحزب {toAr(e.hizbNumber)} · الجزء {toAr(Math.ceil(e.hizbNumber / 2))}</small>
+                      </div>
+                      <button type="button" className="ed-x" aria-label="إغلاق" disabled={savingRecordedEdit} onClick={() => setEditingRecordedHizb(null)}>
+                        <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24"><path strokeLinecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                      </button>
+                    </div>
+                    <div className="ed-h2">
+                      <div className="ed-sc">
+                        <b>{previewScore}</b>
+                        <span style={{ background: previewPassed ? RX_OK : RX_BAD }}>{previewPassed ? 'ناجح' : 'راسب'}</span>
+                      </div>
+                      <span className="ed-was">{changed ? `كانت ${o.score}` : `النجاح من ${grading.pass}`}</span>
+                    </div>
+                    <div className="ed-bar" aria-hidden="true">
+                      <i style={{ width: `${Math.min(100, (previewScore / Math.max(1, grading.total)) * 100)}%`, background: previewPassed ? '#2FA866' : '#E0483D' }} />
+                      <u style={{ insetInlineStart: `${Math.min(100, (grading.pass / Math.max(1, grading.total)) * 100)}%` }} />
+                    </div>
                   </div>
-                  <div className="ed-s" style={{ color: previewPassed ? 'var(--ok)' : 'var(--bad)' }}>
-                    <b>{previewScore}</b><span>{previewPassed ? 'ناجح' : 'راسب'}</span>
+
+                  <div className="ed-inf">
+                    <div><span>المسمّع</span><b>{o.reciterName || '—'}</b></div>
+                    <div><span>وقت التسميع</span><b>{fmtAt(o.startedAt)}</b></div>
+                    <div><span>المدة</span><b>{dur}</b></div>
+                    {o.editedAt && <div className="md"><span>✎ معدّل</span><b>{o.editedBy ? `${o.editedBy} · ` : ''}{fmtAt(o.editedAt)}</b></div>}
                   </div>
-                  <div className="ed-t">
-                    {([['errors', 'err', 'الأخطاء'], ['alerts', 'alt', 'التنبيهات']] as const).map(([k, c, l]) => (
-                      <div key={k} className={`ed-c ${c}`}>
-                        <button type="button" onClick={() => set(k, +1)} aria-label={`زيادة ${l}`}>+</button>
-                        <b>{e[k]}</b>
-                        <button type="button" disabled={e[k] <= 0} onClick={() => set(k, -1)} aria-label={`إنقاص ${l}`}>−</button>
-                        <small>{l}</small>
+
+                  <div className="ed-cnt">
+                    {([
+                      ['errors', 'أخطاء', grading.errDeduct, 'خطأ', '#C0342A'],
+                      ['alerts', 'تنبيهات', grading.alertDeduct, 'تنبيه', '#C77A0A']
+                    ] as const).map(([k, label, d, one, c]) => (
+                      <div key={k} className="ed-row" style={{ ['--c' as string]: c }}>
+                        <button type="button" className="ed-add" onClick={() => set(k, +1)} aria-label={`إضافة ${one}`}>+</button>
+                        <div className="ed-lbl"><b>{label}</b><small>−{toAr(d)} لكل {one}</small></div>
+                        <span className="ed-num">{e[k]}</span>
+                        <button type="button" className="ed-min" disabled={e[k] <= 0} onClick={() => set(k, -1)} aria-label={`إنقاص ${label}`}>−</button>
                       </div>
                     ))}
                   </div>
+
                   <div className="ed-a">
-                    <button type="button" className="u-btn u-btn-p" onClick={saveEditedRecordedHizb} disabled={savingRecordedEdit}>{savingRecordedEdit ? 'جاري الحفظ…' : 'حفظ التعديل'}</button>
-                    <button type="button" className="u-btn u-btn-g" onClick={() => setEditingRecordedHizb(null)} disabled={savingRecordedEdit}>إلغاء</button>
+                    <button type="button" className="ed-save" onClick={saveEditedRecordedHizb} disabled={savingRecordedEdit || !changed}>{savingRecordedEdit ? 'جاري الحفظ…' : changed ? `حفظ التعديل · ${previewScore}` : 'ما فيه تعديل'}</button>
+                    <button type="button" className="ed-cl" onClick={() => setEditingRecordedHizb(null)} disabled={savingRecordedEdit}>إلغاء</button>
                   </div>
                 </div>
               </div>

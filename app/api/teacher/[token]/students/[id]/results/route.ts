@@ -1,3 +1,4 @@
+import { marksForSessions } from '@/lib/sessionMarks';
 import { NextResponse } from 'next/server';
 import { unstable_noStore as noStore } from 'next/cache';
 import { db } from '@/lib/db';
@@ -94,13 +95,14 @@ export async function GET(
     marksBySession.set(mark.sessionId, current);
   }
 
+  const resolvedMarks = await marksForSessions(records.map((record) => record.id));
   return NextResponse.json(
     {
       student: { id: student.id, name: student.name },
       assignedHizbs: assigned.map((row) => row.hizbNumber).sort((a, b) => a - b),
       sessions: records.map((record) => ({
         ...record,
-        marks: (marksBySession.get(record.id) || []).map(({ surah, ayah, type }) => ({ surah, ayah, type }))
+        marks: resolvedMarks.get(record.id) || []
       }))
     },
     { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }

@@ -1,5 +1,7 @@
 'use client';
 import { SDX_CSS } from '@/components/studentDetailCss';
+import MarkWordChip from '@/components/MarkWordChip';
+import { surahName } from '@/lib/quranSurahs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PageLoading from '@/components/PageLoading';
 import { useRouter } from 'next/navigation';
@@ -22,6 +24,7 @@ type SessRow = {
   id: number; startedAt: string; durationSeconds: number | null;
   hizbNumber: number; errors: number; alerts: number; score: number | null;
   passed: boolean | null; reciterName: string; programId?: number | null;
+  marks?: { type: 'error' | 'alert'; surah: number; ayah: number; resolved: { words: { page: number; code: string; isMark: boolean; isEnd: boolean }[]; truncatedBefore?: boolean; truncatedAfter?: boolean } | null }[];
 };
 
 type SortKey = 'name' | 'circleName' | 'target' | 'recorded' | 'left' | 'avgScore';
@@ -529,7 +532,7 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
   useEffect(() => {
     setLoading(true);
     Promise.all([
-      fetch(`/api/sessions?studentId=${student.id}`).then((r) => r.json()),
+      fetch(`/api/sessions?studentId=${student.id}&withMarks=1`).then((r) => r.json()),
       fetch(`/api/students/${student.id}`).then((r) => r.json())
     ])
       .then(([sessData, stData]) => {
@@ -817,6 +820,22 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
                         <div><span>التنبيهات</span><b className={r.alerts > 0 ? 'a' : ''}>{r.alerts}</b></div>
                         <div><span>المدة</span><b>{fmtD(r.durationSeconds)}</b></div>
                       </div>
+                      {Array.isArray(r.marks) && r.marks.length > 0 && (
+                        <details className="jf-mk">
+                          <summary>
+                            <span>مواضع الأخطاء والتنبيهات <i>({r.marks.length})</i></span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="m8 10 4 4 4-4"/></svg>
+                          </summary>
+                          <div className="jf-mk-l">
+                            {r.marks.map((mark, index) => (
+                              <div key={`${r.id}-${index}`} className={mark.type}>
+                                {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
+                                {mark.resolved && <span className="w"><MarkWordChip words={mark.resolved.words} kind={mark.type} truncatedBefore={mark.resolved.truncatedBefore} truncatedAfter={mark.resolved.truncatedAfter} /></span>}
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
                   );
                 })

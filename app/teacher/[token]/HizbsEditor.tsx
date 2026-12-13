@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
+import MarkWordChip from '@/components/MarkWordChip';
 import { committeeNumber } from '@/lib/committeeLabel';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
@@ -72,7 +73,7 @@ type StudentSessionResult = {
   alerts: number;
   score: number | null;
   passed: boolean | null;
-  marks: { surah: number; ayah: number; type: 'error' | 'alert' }[];
+  marks: { surah: number; ayah: number; type: 'error' | 'alert'; resolved?: { words: { page: number; code: string; isMark: boolean; isEnd: boolean }[]; truncatedBefore?: boolean; truncatedAfter?: boolean } | null }[];
 };
 
 type HizbResultRow = {
@@ -387,9 +388,10 @@ function StudentDetail({
                         </summary>
                         <div className="jf-mk-l">
                           {r.marks.map((mark, index) => (
-                            <span key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={mark.type}>
+                            <div key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={mark.type}>
                               {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
-                            </span>
+                              {mark.resolved && <span className="w"><MarkWordChip words={mark.resolved.words} kind={mark.type} truncatedBefore={mark.resolved.truncatedBefore} truncatedAfter={mark.resolved.truncatedAfter} /></span>}
+                            </div>
                           ))}
                         </div>
                       </details>

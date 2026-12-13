@@ -6,6 +6,7 @@ import { getSession } from '@/lib/auth';
 import { getActiveProgramId } from '@/lib/activeProgram';
 import { isSessionLive } from '@/lib/sessionLiveness';
 import { adminName } from '@/lib/actor';
+import { marksForSessions } from '@/lib/sessionMarks';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -62,6 +63,11 @@ export async function GET(req: Request) {
     .orderBy(desc(sessions.id))
     .limit(500);
 
+  // تقرير الطالب: مواضع الأخطاء والتنبيهات بالكلمة نفسها
+  if (studentId && url.searchParams.get('withMarks') === '1') {
+    const marks = await marksForSessions(rows.map((r) => r.id));
+    return NextResponse.json({ rows: rows.map((r) => ({ ...r, marks: marks.get(r.id) || [] })) });
+  }
   return NextResponse.json({ rows });
 }
 

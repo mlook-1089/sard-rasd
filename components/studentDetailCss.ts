@@ -80,7 +80,8 @@ export const SDX_CSS = `        .sdx-h { position: relative; overflow: hidden; p
         .jf-mk summary i { font-style: normal; color: #9A7D3A; }
         .jf-mk summary svg { width: 15px; height: 15px; transition: transform .15s; } .jf-mk[open] summary svg { transform: rotate(180deg); }
         .jf-mk-l { display: grid; gap: 5px; padding: 0 8px 8px; }
-        .jf-mk-l span { position: relative; overflow: hidden; padding: 6px 12px 6px 8px; border-radius: 8px; background: #FDFAF2; border: 1px solid var(--line); font-size: 11.5px; font-weight: 700; }
-        .jf-mk-l span::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; }
+        .jf-mk-l > * { position: relative; overflow: hidden; padding: 6px 12px 6px 8px; border-radius: 8px; background: #FDFAF2; border: 1px solid var(--line); font-size: 11.5px; font-weight: 700; }
+        .jf-mk-l > *::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; }
         .jf-mk-l .error { color: #B42318; } .jf-mk-l .alert { color: #A16207; }
+        .jf-mk-l .w { display: block; margin-top: 6px; color: var(--ink); }
 `;

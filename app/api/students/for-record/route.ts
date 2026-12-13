@@ -91,6 +91,11 @@ export async function GET(req: Request) {
     passed: boolean;
     errors: number;
     alerts: number;
+    reciterName: string;
+    startedAt: string;
+    durationSeconds: number | null;
+    editedBy: string | null;
+    editedAt: string | null;
   };
 
   const out: {
@@ -136,7 +141,12 @@ export async function GET(req: Request) {
           score: sessions.score,
           passed: sessions.passed,
           errors: sessions.errors,
-          alerts: sessions.alerts
+          alerts: sessions.alerts,
+          reciterName: sessions.reciterName,
+          startedAt: sessions.startedAt,
+          durationSeconds: sessions.durationSeconds,
+          editedBy: sessions.editedBy,
+          editedAt: sessions.editedAt
         })
           .from(sessions)
           .where(and(...completedWhere))
@@ -161,7 +171,12 @@ export async function GET(req: Request) {
           score: Number(r.score ?? 0),
           passed: Boolean(r.passed),
           errors: Number(r.errors ?? 0),
-          alerts: Number(r.alerts ?? 0)
+          alerts: Number(r.alerts ?? 0),
+          reciterName: r.reciterName,
+          startedAt: new Date(r.startedAt).toISOString(),
+          durationSeconds: r.durationSeconds ?? null,
+          editedBy: r.editedBy ?? null,
+          editedAt: r.editedAt ? new Date(r.editedAt).toISOString() : null
         };
       }
     }
