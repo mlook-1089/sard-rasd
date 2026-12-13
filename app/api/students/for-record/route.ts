@@ -166,9 +166,8 @@ export async function GET(req: Request) {
       }
     }
 
-    const recited = Object.entries(hizbResults)
-      .filter(([, v]) => v.passed)
-      .map(([k]) => Number(k));
+    // المنجز = كل حزب له نتيجة (مجتاز أو راسب) — نفس تعريف lib/progress
+    const recited = Object.keys(hizbResults).map(Number);
     const remaining = assigned.filter((h) => !recited.includes(h)).sort((a, b) => a - b);
     const attendanceStatus = attMap.get(st.id) ?? 'unset';
     const activeSession = activeSessionMap.get(st.id) ?? null;

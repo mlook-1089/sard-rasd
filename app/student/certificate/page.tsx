@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { students, studentHizbs, sessions, settings } from '@/lib/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { getActiveProgram } from '@/lib/activeProgram';
 import PrintButton from './PrintButton';
 import BrandLogo from '@/components/BrandLogo';
@@ -30,8 +30,9 @@ export default async function CertificatePage() {
   const passedRows = await db
     .select({ hizbNumber: sessions.hizbNumber })
     .from(sessions)
-    .where(and(eq(sessions.studentId, studentId), eq(sessions.passed, true), eq(sessions.cancelled, false)));
-  const memorized = new Set(passedRows.map((r) => r.hizbNumber)).size;
+    .where(and(eq(sessions.studentId, studentId), isNotNull(sessions.passed), eq(sessions.cancelled, false)));
+  const assignedSet = new Set(hs.map((h) => h.hizbNumber));
+  const memorized = new Set(passedRows.map((r) => r.hizbNumber).filter((h) => assignedSet.has(h))).size;
   const completion = target > 0 ? Math.round((memorized / target) * 100) : 0;
 
   // Block: no certificate for students with zero progress
@@ -44,7 +45,7 @@ export default async function CertificatePage() {
             لا يمكن إصدار الشهادة
           </h1>
           <p className="u-muted" style={{ marginBottom: 16, lineHeight: 1.7 }}>
-            لا يمكن إصدار الشهادة قبل اجتياز حزب واحد على الأقل. ارجع للصفحة الرئيسية وتابع تسميعك.
+            لا يمكن إصدار الشهادة قبل تسميع حزب واحد على الأقل. ارجع للصفحة الرئيسية وتابع تسميعك.
           </p>
           <a href="/student" className="u-btn u-btn-p" style={{ textDecoration: 'none' }}>رجوع للصفحة</a>
         </div>
