@@ -1244,7 +1244,7 @@ export function TeacherPortalClient({
         .tp-flt { display: flex; gap: 6px; margin-bottom: 10px; background: var(--card2); border-radius: 10px; padding: 3px; }
         .tp-flt button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; border-radius: 7px; padding: 7px 4px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
         .tp-flt button b { font-size: 12px; color: var(--ink3); font-weight: 600; }
-        .tp-flt button b.bad { color: var(--bad); font-weight: 800; }
+        .tp-flt button b.bad { color: color-mix(in srgb, var(--bad) 72%, #000); font-weight: 800; }
         .tp-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
         .tp-flt.sub { border-bottom-left-radius: 0; }
         .tp-isub { display: flex; justify-content: flex-end; margin: -10px 0 12px; }

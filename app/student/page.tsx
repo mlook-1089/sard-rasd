@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 function fmtDuration(seconds: number | null): string {
   if (seconds == null) return '—';
   const minutes = Math.floor(seconds / 60);
-  return `${minutes}د ${seconds % 60}ث`;
+  return `${minutes}:${String(seconds % 60).padStart(2, '0')} د`;
 }
 
 function fmtDate(value: Date | string | null): string {
@@ -130,7 +130,7 @@ export default async function StudentPage() {
         }))
       }))
   }));
-  const progressStyle = { '--student-progress': `${Math.min(100, completion) * 3.6}deg` } as CSSProperties;
+  const progressStyle = { '--student-progress': `${Math.min(100, completion)}%` } as CSSProperties;
 
   return (
     <main className="student-dashboard">
@@ -146,28 +146,54 @@ export default async function StudentPage() {
       </header>
 
       <div className="student-dashboard-content student-dashboard-compact">
-        <section className="student-hero student-hero-compact">
-          <div className="student-hero-glow" aria-hidden="true" />
-          <div className="student-hero-copy">
-            <div className="student-welcome"><span aria-hidden="true">✦</span> تقريرك المباشر</div>
-            <h1>{student.name}</h1>
-            <div className="student-profile-tags">
-              {student.level && <span><b>المستوى</b>{student.level}</span>}
-              {studentLevelGroup && studentLevelGroup !== student.level?.trim() && <span><b>الفئة</b>{studentLevelGroup}</span>}
-              {committee && <span><b>اللجنة</b>{committee.name}</span>}
-              {student.nationalId && <span><b>الرقم</b><i dir="ltr">{student.nationalId}</i></span>}
+        <style dangerouslySetInnerHTML={{ __html: `
+          .sh { position: relative; overflow: hidden; padding: 16px 16px 14px; border-radius: 20px; color: #fff; background: linear-gradient(135deg, #082B45 0%, #0B3B5C 55%, #12507A 100%); box-shadow: 0 10px 30px rgba(11,59,92,.18); display: grid; gap: 12px; }
+          .sh::after { content: ""; position: absolute; inset-inline-start: -60px; top: -60px; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, rgba(232,192,104,.16), transparent 70%); pointer-events: none; }
+          .sh-top { display: flex; align-items: center; gap: 14px; }
+          .sh-id { flex: 1; min-width: 0; }
+          .sh-id small { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #E8C068; font-weight: 700; }
+          .sh-id h1 { margin: 2px 0 6px; font-size: 22px; font-weight: 800; line-height: 1.25; color: #fff; }
+          .sh-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+          .sh-tags span { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.10); font-size: 11.5px; font-weight: 700; color: rgba(255,255,255,.92); }
+          .sh-tags b { font-weight: 600; opacity: .65; margin: 0 !important; letter-spacing: 0 !important; }
+          .sh-ring { width: 72px; height: 72px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#E8C068 var(--student-progress), rgba(255,255,255,.14) 0); }
+          .sh-ring > div { width: 58px; height: 58px; border-radius: 50%; background: #0A3552; display: grid; place-items: center; text-align: center; line-height: 1.1; }
+          .sh-ring strong { font-size: 16px; font-weight: 900; } .sh-ring span { display: block; font-size: 8.5px; opacity: .7; font-weight: 700; }
+          .sh-ks { display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12); }
+          .sh-ks > div { text-align: center; padding: 0 4px; }
+          .sh-ks > div + div { border-inline-start: 1px solid rgba(255,255,255,.14); }
+          .sh-ks strong { display: block; font-size: 19px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+          .sh-ks span { display: block; font-size: 11px; font-weight: 700; opacity: .7; margin-top: 2px; }
+          .sh-rk { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+          .sh-rk > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 11px; border-radius: 12px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.10); }
+          .sh-rk span { font-size: 11.5px; font-weight: 700; opacity: .75; }
+          .sh-rk b { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; direction: rtl; unicode-bidi: isolate; }
+          .sh-rk b i { font-style: normal; font-size: 11.5px; color: #E8C068; font-weight: 700; }
+        ` }} />
+        <section className="sh" aria-label="ملخص أداء الطالب">
+          <div className="sh-top">
+            <div className="sh-id">
+              <small><span aria-hidden="true">✦</span> تقريرك المباشر</small>
+              <h1>{student.name}</h1>
+              <div className="sh-tags">
+                {student.level && <span><b>المستوى</b>{student.level}</span>}
+                {studentLevelGroup && studentLevelGroup !== student.level?.trim() && <span><b>الفئة</b>{studentLevelGroup}</span>}
+                {committee && <span><b>اللجنة</b>{committee.name.replace(/^\s*ال?لجنة\s+/, '') || committee.name}</span>}
+              </div>
             </div>
-            <div className="student-hero-summary" aria-label="ملخص أداء الطالب">
-              <div><span>متوسط الدرجة</span><b>{averageScore ?? '—'}<small>{averageScore != null ? ' / 100' : ''}</small></b></div>
-              <div><span>الترتيب العام</span><b>{rankOverall > 0 ? rankOverall : '—'}<small>{rankOverall > 0 ? ` / ${ranked.length}` : ''}</small></b></div>
-              <div><span>ترتيب الفئة</span><b>{rankInLevel > 0 ? rankInLevel : '—'}<small>{rankInLevel > 0 ? ` / ${rankedInLevel.length}` : ''}</small></b></div>
+            <div className="sh-ring" style={progressStyle}>
+              <div><div><strong dir="ltr">{completion}%</strong><span>الإنجاز</span></div></div>
             </div>
           </div>
-          <div className="student-progress-wrap">
-            <div className="student-progress-ring" style={progressStyle}>
-              <div><strong dir="ltr">{completion}%</strong><span>نسبة الإنجاز</span></div>
-            </div>
-            <div className="student-progress-caption"><b>{memorized}</b> من أصل <b>{target}</b> حزباً</div>
+          <div className="sh-ks">
+            <div><strong>{target}</strong><span>الهدف</span></div>
+            <div><strong style={{ color: '#8EE3B5' }}>{memorized}</strong><span>المرصود</span></div>
+            <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, target - memorized)}</strong><span>المتبقي</span></div>
+            <div><strong style={{ color: '#E8C068' }}>{averageScore ?? '—'}</strong><span>الدرجة</span></div>
+          </div>
+          <div className="sh-rk">
+            <div><span>الترتيب العام</span><b>{rankOverall > 0 ? <>{rankOverall}<i>{'\u200F'}/{ranked.length}</i></> : '—'}</b></div>
+            <div><span>ترتيب الفئة</span><b>{rankInLevel > 0 ? <>{rankInLevel}<i>{'\u200F'}/{rankedInLevel.length}</i></> : '—'}</b></div>
           </div>
         </section>
 
