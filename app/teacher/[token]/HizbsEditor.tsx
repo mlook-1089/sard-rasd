@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { hizbsForJuz, juzsForHizbs } from '@/lib/hizbPresets';
 import { surahName } from '@/lib/quranSurahs';
+import MarkWordChip from '@/components/MarkWordChip';
 import { committeeNumber } from '@/lib/committeeLabel';
 
 export type TeacherAttendance = 'present' | 'absent' | 'unset';
@@ -72,7 +73,7 @@ type StudentSessionResult = {
   alerts: number;
   score: number | null;
   passed: boolean | null;
-  marks: { surah: number; ayah: number; type: 'error' | 'alert' }[];
+  marks: { surah: number; ayah: number; type: 'error' | 'alert'; resolved?: { words: { page: number; code: string; isMark: boolean; isEnd: boolean }[]; truncatedBefore?: boolean; truncatedAfter?: boolean } | null }[];
 };
 
 type HizbResultRow = {
@@ -159,6 +160,8 @@ function StudentDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [focusHizb, setFocusHizb] = useState<number | null>(null);
+  const [focusOut, setFocusOut] = useState(false);
+  const closeFocus = () => { setFocusOut(true); setTimeout(() => { setFocusHizb(null); setFocusOut(false); }, 220); };
 
   useEffect(() => {
     setLoading(true);
@@ -347,8 +350,8 @@ function StudentDetail({
 
       {focusHizb != null && (
         <>
-          <div className="jx-bg" onClick={() => setFocusHizb(null)} />
-          <div className={`jx-float ${focusSt}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
+          <div className={`jx-bg${focusOut ? ' out' : ''}`} onClick={closeFocus} />
+          <div className={`jx-float ${focusSt}${focusOut ? ' out' : ''}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
             <div className="jf-h">
               <div className="jf-n"><b>{focusHizb}</b></div>
               <div className="jf-t">
@@ -356,7 +359,7 @@ function StudentDetail({
                 <span>الجزء {Math.ceil(focusHizb / 2)}{focusSessions.length > 1 ? ` · ${focusSessions.length} محاولات` : ''}{focusStat && !focusStat.isAssigned ? ' · خارج الأحزاب المحددة' : ''}</span>
               </div>
               {focusSt !== 'remaining' && <span className={`jf-st ${focusSt}`}>{focusSt === 'passed' ? 'مجتاز' : 'غير مجتاز'}</span>}
-              <button type="button" className="jf-x" onClick={() => setFocusHizb(null)} aria-label="إغلاق">
+              <button type="button" className="jf-x" onClick={closeFocus} aria-label="إغلاق">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7 7 10 10M17 7 7 17"/></svg>
               </button>
             </div>
@@ -387,9 +390,10 @@ function StudentDetail({
                         </summary>
                         <div className="jf-mk-l">
                           {r.marks.map((mark, index) => (
-                            <span key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={mark.type}>
+                            <div key={`${r.id}-${mark.surah}-${mark.ayah}-${mark.type}-${index}`} className={mark.type}>
                               {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
-                            </span>
+                              {mark.resolved && <span className="w"><MarkWordChip words={mark.resolved.words} kind={mark.type} truncatedBefore={mark.resolved.truncatedBefore} truncatedAfter={mark.resolved.truncatedAfter} /></span>}
+                            </div>
                           ))}
                         </div>
                       </details>

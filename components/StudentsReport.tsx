@@ -1,5 +1,7 @@
 'use client';
 import { SDX_CSS } from '@/components/studentDetailCss';
+import MarkWordChip from '@/components/MarkWordChip';
+import { surahName } from '@/lib/quranSurahs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PageLoading from '@/components/PageLoading';
 import { useRouter } from 'next/navigation';
@@ -22,6 +24,7 @@ type SessRow = {
   id: number; startedAt: string; durationSeconds: number | null;
   hizbNumber: number; errors: number; alerts: number; score: number | null;
   passed: boolean | null; reciterName: string; programId?: number | null;
+  marks?: { type: 'error' | 'alert'; surah: number; ayah: number; resolved: { words: { page: number; code: string; isMark: boolean; isEnd: boolean }[]; truncatedBefore?: boolean; truncatedAfter?: boolean } | null }[];
 };
 
 type SortKey = 'name' | 'circleName' | 'target' | 'recorded' | 'left' | 'avgScore';
@@ -524,12 +527,14 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
   const [targetHizbs, setTargetHizbs] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [focusHizb, setFocusHizb] = useState<number | null>(null);
-  useBackClose(focusHizb != null, () => setFocusHizb(null));
+  const [focusOut, setFocusOut] = useState(false);
+  const closeFocus = () => { setFocusOut(true); setTimeout(() => { setFocusHizb(null); setFocusOut(false); }, 220); };
+  useBackClose(focusHizb != null, closeFocus);
 
   useEffect(() => {
     setLoading(true);
     Promise.all([
-      fetch(`/api/sessions?studentId=${student.id}`).then((r) => r.json()),
+      fetch(`/api/sessions?studentId=${student.id}&withMarks=1`).then((r) => r.json()),
       fetch(`/api/students/${student.id}`).then((r) => r.json())
     ])
       .then(([sessData, stData]) => {
@@ -785,8 +790,8 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
         const fmtD = (sec: number | null) => (sec == null ? '—' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} د`);
         return (
           <>
-            <div className="jx-bg" onClick={() => setFocusHizb(null)} />
-            <div className={`jx-float ${st}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
+            <div className={`jx-bg${focusOut ? ' out' : ''}`} onClick={closeFocus} />
+            <div className={`jx-float ${st}${focusOut ? ' out' : ''}`} role="dialog" aria-label={`تفاصيل الحزب ${focusHizb}`}>
               <div className="jf-h">
                 <div className="jf-n"><b>{focusHizb}</b></div>
                 <div className="jf-t">
@@ -794,7 +799,7 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
                   <span>الجزء {Math.ceil(focusHizb / 2)}{focusSessions.length > 1 ? ` · ${focusSessions.length} محاولات` : ''}{h && !h.isAssigned ? ' · خارج الأحزاب المحددة' : ''}</span>
                 </div>
                 {st !== 'remaining' && <span className={`jf-st ${st}`}>{st === 'passed' ? 'مجتاز' : 'غير مجتاز'}</span>}
-                <button type="button" className="jf-x" onClick={() => setFocusHizb(null)} aria-label="إغلاق">
+                <button type="button" className="jf-x" onClick={closeFocus} aria-label="إغلاق">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7 7 10 10M17 7 7 17"/></svg>
                 </button>
               </div>
@@ -817,6 +822,22 @@ function StudentDetail({ student, onBack, admin = false, waHref }: { student: Co
                         <div><span>التنبيهات</span><b className={r.alerts > 0 ? 'a' : ''}>{r.alerts}</b></div>
                         <div><span>المدة</span><b>{fmtD(r.durationSeconds)}</b></div>
                       </div>
+                      {Array.isArray(r.marks) && r.marks.length > 0 && (
+                        <details className="jf-mk">
+                          <summary>
+                            <span>مواضع الأخطاء والتنبيهات <i>({r.marks.length})</i></span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="m8 10 4 4 4-4"/></svg>
+                          </summary>
+                          <div className="jf-mk-l">
+                            {r.marks.map((mark, index) => (
+                              <div key={`${r.id}-${index}`} className={mark.type}>
+                                {mark.type === 'error' ? 'خطأ' : 'تنبيه'} · سورة {surahName(mark.surah)} · الآية {mark.ayah}
+                                {mark.resolved && <span className="w"><MarkWordChip words={mark.resolved.words} kind={mark.type} truncatedBefore={mark.resolved.truncatedBefore} truncatedAfter={mark.resolved.truncatedAfter} /></span>}
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
                   );
                 })

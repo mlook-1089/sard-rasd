@@ -50,7 +50,9 @@ export const SDX_CSS = `        .sdx-h { position: relative; overflow: hidden; p
         .jx-lg em { font-style: normal; font-size: 11px; font-weight: 900; font-variant-numeric: tabular-nums; }
         .jx-lg .s { color: #15803d; } .jx-lg .e { color: #b91c1c; } .jx-lg .a { color: #d97706; } .jx-lg .x { color: var(--ink2); } .jx-lg .t { color: var(--ink2); font-weight: 800; }
         .jx-bg { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, .28); animation: jxFade .2s ease both; }
-        .jx-float { position: fixed; z-index: 61; inset-inline: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 520px; max-height: 75vh; overflow-y: auto; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 18px 48px rgba(15, 23, 42, .28); animation: jxUp .26s cubic-bezier(.2,.8,.2,1) both; }
+        .jx-float { position: fixed; z-index: 61; inset-inline: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 520px; max-height: 75vh; overflow-y: auto; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 18px 48px rgba(15, 23, 42, .28); animation: jxUp .32s cubic-bezier(.32,.72,0,1) both; }
+        .jx-bg.out { animation: jxFadeOut .22s ease both; }
+        .jx-float.out { animation: jxDown .22s cubic-bezier(.4,0,1,1) both; }
         .jx-float.passed { border: 1.5px solid #1E6B45; } .jx-float.failed { border: 1.5px solid #8E2A22; }
         .jf-h { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #F6F8FA; border-bottom: 1px solid var(--line); }
         .jx-float.passed .jf-h { background: #F1F9F4; } .jx-float.failed .jf-h { background: #FDF3F3; }
@@ -72,6 +74,8 @@ export const SDX_CSS = `        .sdx-h { position: relative; overflow: hidden; p
         .jf-m > div:first-child b { font-size: 16px; } .jf-m b.ok { color: var(--ok); } .jf-m b.bad { color: var(--bad); } .jf-m b.e { color: #C0261F; } .jf-m b.a { color: #C28A00; }
         @keyframes jxUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
         @keyframes jxFade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes jxFadeOut { from { opacity: 1; } to { opacity: 0; } }
+        @keyframes jxDown { from { transform: none; opacity: 1; } to { transform: translateY(28px); opacity: 0; } }
         .sdx-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
         .sdx-acts > * { flex: 0 0 auto; }
         .jf-mk { margin: 0 10px 10px; border-radius: 10px; background: #F3EEDF; overflow: hidden; }
@@ -80,7 +84,14 @@ export const SDX_CSS = `        .sdx-h { position: relative; overflow: hidden; p
         .jf-mk summary i { font-style: normal; color: #9A7D3A; }
         .jf-mk summary svg { width: 15px; height: 15px; transition: transform .15s; } .jf-mk[open] summary svg { transform: rotate(180deg); }
         .jf-mk-l { display: grid; gap: 5px; padding: 0 8px 8px; }
-        .jf-mk-l span { position: relative; overflow: hidden; padding: 6px 12px 6px 8px; border-radius: 8px; background: #FDFAF2; border: 1px solid var(--line); font-size: 11.5px; font-weight: 700; }
-        .jf-mk-l span::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; }
+        .jf-mk-l > * { position: relative; overflow: hidden; padding: 6px 12px 6px 8px; border-radius: 8px; background: #FDFAF2; border: 1px solid var(--line); font-size: 11.5px; font-weight: 700; }
+        .jf-mk-l > *::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; }
         .jf-mk-l .error { color: #B42318; } .jf-mk-l .alert { color: #A16207; }
+        .jf-mk-l .w { display: block; margin-top: 6px; color: var(--ink); }
+        .jf-mk-l .w > span[dir="rtl"] { font-size: 15px !important; line-height: 1.45 !important; padding: 0 !important; background: none !important; border: 0 !important; }
+        .jf-mk { interpolate-size: allow-keywords; }
+        .jf-mk::details-content { height: 0; overflow: hidden; transition: height .32s cubic-bezier(.32,.72,0,1), content-visibility .32s allow-discrete; }
+        .jf-mk[open]::details-content { height: auto; }
+        .jf-mk[open] .jf-mk-l { animation: jxMk .32s cubic-bezier(.32,.72,0,1) both; }
+        @keyframes jxMk { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 `;
