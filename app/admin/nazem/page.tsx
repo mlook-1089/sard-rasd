@@ -142,20 +142,20 @@ export default function NazemPage() {
     await saveConfig({ studentMap, readerMap });
   }
 
-  async function runUpload(dryRun: boolean) {
+  async function runUpload(dryRun: boolean, force: boolean = false) {
     if (!enabled) { setMsg({ ok: false, text: 'فعّل التكامل من الأعلى أولاً' }); return; }
     setUploading(true); setMsg(null); setReport([]); setSummary(null);
     try {
       const res = await fetch('/api/admin/nazem/upload', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ from: from || undefined, to: to || undefined, limit, dryRun })
+        body: JSON.stringify({ from: from || undefined, to: to || undefined, limit, dryRun, force })
       });
       const d = await res.json();
       if (!d.ok) { setMsg({ ok: false, text: d.error || 'فشل الرفع' }); return; }
       setReport(d.report || []);
       setSummary(d.summary || null);
-      const tag = dryRun ? 'معاينة' : 'رفع';
+      const tag = dryRun ? 'معاينة' : (force ? 'رفع قسري' : 'رفع');
       setMsg({ ok: true, text: `✓ ${tag}: ${d.summary.uploaded} ناجحة، ${d.summary.skipped} متخطّاة، ${d.summary.failed} فاشلة من ${d.summary.total}` });
     } finally { setUploading(false); }
   }
@@ -237,11 +237,22 @@ export default function NazemPage() {
           </div>
 
           <div className="flex gap-2 flex-wrap">
-            <button className="u-btn u-btn-s" onClick={() => runUpload(true)} disabled={uploading}>
-              {uploading ? '...' : 'معاينة (كم جزء جاهز؟)'}
+            <button className="u-btn u-btn-s" onClick={() => runUpload(true, false)} disabled={uploading}>
+              {uploading ? '...' : 'معاينة'}
             </button>
-            <button className="u-btn u-btn-ok lg" onClick={() => runUpload(false)} disabled={uploading} style={{ fontWeight: 700 }}>
-              {uploading ? '... جاري الرفع' : '🚀 ارفع كل الأجزاء الجاهزة الآن'}
+            <button className="u-btn u-btn-ok lg" onClick={() => runUpload(false, false)} disabled={uploading} style={{ fontWeight: 700 }}>
+              {uploading ? '...' : '🚀 ارفع الجاهز'}
+            </button>
+            <button
+              className="u-btn lg"
+              onClick={async () => {
+                if (!confirm('الوضع القسري:\n\n• يتجاهل فحوص عدّاد ناظم\n• يرفع للطلاب الفائضين حتى 30 ثم يُقرّ الباقي محلياً\n• يستعمله بعد فهم الحالة فقط\n\nمتابعة؟')) return;
+                await runUpload(false, true);
+              }}
+              disabled={uploading}
+              style={{ background: 'var(--warn)', color: '#fff', fontWeight: 700 }}
+            >
+              {uploading ? '...' : '⚡ رفع قسري (ارفع كلها)'}
             </button>
             {syncStateCount > 0 && (
               <button
@@ -256,6 +267,10 @@ export default function NazemPage() {
               </button>
             )}
           </div>
+          <p className="text-xs mt-2" style={{ color: 'var(--ink3)' }}>
+            <strong>الرفع القسري</strong>: استخدمه حين تثق أن أجزاء ناظم «الزائدة» رُفعت من قبل خارج هذه المنصّة.
+            يرفع ما يمكن رفعه فعلياً إلى ناظم (حتى 30)، والباقي يُؤشَّر محلياً كمرفوع — لن يُرسل شيء زائد إلى ناظم.
+          </p>
         </section>
       )}
 

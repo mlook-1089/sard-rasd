@@ -55,6 +55,7 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => ({} as any));
   const dryRun = !!body.dryRun;
+  const force = !!body.force;  // وضع قسري: يتجاوز mismatch، ويرفع للفائضين حتى 30 ثم يُقرّ الباقي
   const limit = Math.min(500, Math.max(1, Math.floor(Number(body.limit) || 100)));
 
   const [s] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
@@ -82,7 +83,7 @@ export async function POST(req: Request) {
 
   try {
     return await doUpload({
-      body, dryRun, limit, companyId: s.nazemCompanyId, studentMap, readerMap, defaultReader,
+      body, dryRun, force, limit, companyId: s.nazemCompanyId, studentMap, readerMap, defaultReader,
       creds, syncState
     });
   } finally {
@@ -93,6 +94,7 @@ export async function POST(req: Request) {
 async function doUpload(ctx: {
   body: any;
   dryRun: boolean;
+  force: boolean;
   limit: number;
   companyId: number;
   studentMap: Record<string, number>;
@@ -101,7 +103,7 @@ async function doUpload(ctx: {
   creds: { username: string; password: string };
   syncState: Record<string, number>;
 }) {
-  const { body, dryRun, limit, companyId, studentMap, readerMap, defaultReader, creds, syncState } = ctx;
+  const { body, dryRun, force, limit, companyId, studentMap, readerMap, defaultReader, creds, syncState } = ctx;
 
   // ===== 2) استعلام جلسات الرفع المرشّحة =====
   const where: any[] = [
@@ -206,6 +208,8 @@ async function doUpload(ctx: {
     expectedNazemCount: number | null; // null = أول مرة
     status: 'ok' | 'first-time' | 'mismatch' | 'exceeds-30' | 'unmapped';
     reason?: string;
+    /** في وضع force: كم جزءاً يُرفع فعلاً قبل الوصول إلى 30 */
+    uploadQuota?: number;
   };
   const studentPlans = new Map<number, StudentPlan>();
   for (const c of toProcess) {
@@ -221,8 +225,21 @@ async function doUpload(ctx: {
     }
     const currentCount = nazemCountMap.get(nazemId) ?? 0;
     const lastKnown = syncState[String(nazemId)];
-    // كم جزءاً سيُرفع لهذا الطالب في هذه الدفعة؟
     const studentJuzCount = toProcess.filter((x) => x.studentId === c.studentId).length;
+
+    // --- وضع force: يتجاوز mismatch ويرفع للفائضين حتى 30 ثم يُقرّ الباقي ---
+    if (force) {
+      const quota = Math.max(0, Math.min(studentJuzCount, 30 - currentCount));
+      studentPlans.set(c.studentId, {
+        localStudentId: c.studentId, nazemStudentId: nazemId,
+        currentNazemCount: currentCount, expectedNazemCount: lastKnown ?? null,
+        status: 'ok',
+        uploadQuota: quota
+      });
+      continue;
+    }
+
+    // --- الوضع العادي (الحماية الكاملة) ---
     if (currentCount + studentJuzCount > 30) {
       studentPlans.set(c.studentId, {
         localStudentId: c.studentId, nazemStudentId: nazemId,
@@ -247,6 +264,9 @@ async function doUpload(ctx: {
       status: lastKnown === undefined ? 'first-time' : 'ok'
     });
   }
+
+  // متتبّع أرقام الأجزاء المرفوعة لكل طالب (لوضع force) — للحصر داخل حصة الرفع
+  const uploadedPerStudent = new Map<number, number>();
 
   // ===== 5) بناء التقرير =====
   const report: UploadRow[] = [];
@@ -293,6 +313,16 @@ async function doUpload(ctx: {
       if (plan.status === 'mismatch') {
         report[i].status = 'skipped'; report[i].message = plan.reason; report[i].skipReason = 'mismatch'; continue;
       }
+      // وضع force: اعرض ما سيحدث
+      if (force && plan.uploadQuota !== undefined) {
+        const usedSoFar = uploadedPerStudent.get(c.studentId) || 0;
+        if (usedSoFar >= plan.uploadQuota) {
+          report[i].status = 'uploaded';
+          report[i].message = `✓ سيُقرّ محلياً (ناظم ممتلئ عند 30 لهذا الطالب)`;
+          continue;
+        }
+        uploadedPerStudent.set(c.studentId, usedSoFar + 1);
+      }
       const nReader = readerMap[report[i].reciterName] || defaultReader;
       if (!nReader) {
         report[i].status = 'skipped'; report[i].message = `لا يوجد مسمع ناظم مربوط للاسم «${report[i].reciterName}»`; report[i].skipReason = 'no-reader'; continue;
@@ -319,6 +349,22 @@ async function doUpload(ctx: {
       report[i].skipReason = plan.status;
       continue;
     }
+
+    // وضع force: هل بقيت حصة رفع لهذا الطالب؟
+    if (force && plan.uploadQuota !== undefined) {
+      const usedSoFar = uploadedPerStudent.get(c.studentId) || 0;
+      if (usedSoFar >= plan.uploadQuota) {
+        // الحصة استُنفدت — أقرّ الجزء محلياً (اعتبره مرفوعاً أصلاً)
+        await db.update(sessionsTbl).set({
+          nazemUploadedAt: new Date(),
+          nazemError: 'إقرار تلقائي: تجاوز سقف 30 في ناظم — رُفع خارج المنصّة'
+        }).where(inArray(sessionsTbl.id, [c.first.id, c.second.id]));
+        report[i].status = 'uploaded';
+        report[i].message = `✓ أُقرّ محلياً (ناظم ممتلئ عند 30 لهذا الطالب — رُفع من قبل عبر طريق آخر)`;
+        continue;
+      }
+    }
+
     const nReader = readerMap[report[i].reciterName] || defaultReader;
     if (!nReader) {
       report[i].status = 'skipped';
@@ -332,6 +378,7 @@ async function doUpload(ctx: {
         const newCount = (runningCount.get(c.studentId) ?? plan.currentNazemCount) + 1;
         runningCount.set(c.studentId, newCount);
         syncState[String(plan.nazemStudentId)] = newCount;
+        uploadedPerStudent.set(c.studentId, (uploadedPerStudent.get(c.studentId) || 0) + 1);
         report[i].status = 'uploaded';
         report[i].message = `تم رفع الجزء ${c.juz} (student=${plan.nazemStudentId}, reader=${nReader}, عدّاد ناظم=${newCount})`;
         await db.update(sessionsTbl).set({
