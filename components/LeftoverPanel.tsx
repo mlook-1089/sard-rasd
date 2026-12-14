@@ -23,20 +23,20 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
   const pct = d.shown ? Math.round((d.finished / d.shown) * 100) : 0;
   const record = base === 'admin' ? '/admin/record?committee=-1' : '/supervisor/record';
   return (
-    <section className="lp">
+    <section className="lp olive">
       <style dangerouslySetInnerHTML={{ __html: `
         .lp { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .lp .cl-h { background: #3D5A2A; color: #fff; }
         .lp .cl-h svg { color: rgba(255,255,255,.75); }
         .lp-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
         .lp-t small { font-size: 12px; font-weight: 700; opacity: .8; font-variant-numeric: tabular-nums; }
-        .lp-b { padding: 12px; display: grid; gap: 10px; }
+        .lp-b { background: var(--olive-bg); border-top: 1px solid color-mix(in srgb, var(--brand) 18%, transparent); padding: 12px; display: grid; gap: 10px; }
         .lp-p { display: flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 800; color: var(--ink2); }
-        .lp-p > div { flex: 1; height: 8px; border-radius: 8px; background: var(--card2); overflow: hidden; }
+        .lp-p > div { flex: 1; height: 8px; border-radius: 8px; background: color-mix(in srgb, var(--brand) 14%, var(--card)); overflow: hidden; }
         .lp-p i { display: block; height: 100%; background: var(--ok); border-radius: 8px; transition: width .5s ease; }
         .lp-n { font-size: 12px; font-weight: 700; color: var(--warn); }
         .lp-a { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .lp-a > * { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; }
+        .lp-a > * { height: 44px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--line)); background: var(--card); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; }
         .lp-a > .pri { background: #3D5A2A; border-color: #3D5A2A; color: #fff; }
         .lp-a > *:disabled { opacity: .6; }
         .lp-a > * { transition: transform .15s ease, background .2s ease; }

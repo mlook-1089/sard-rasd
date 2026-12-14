@@ -1495,3 +1495,7 @@ button.student-hizb.selected{ outline:3px solid var(--brand); outline-offset:3px
 .data-in{ animation: dataIn .32s cubic-bezier(.2,.7,.3,1) both; }
 @keyframes dataIn{ from{ opacity:0; transform: translateY(8px); } to{ opacity:1; transform:none; } }
 @media (prefers-reduced-motion: reduce){ .data-in{ animation:none; } }
+
+/* لجنة المتبقين: ثيم زيتي (المطوية وتقريرها) */
+.olive{ --brand:#3D5A2A; --brand-2:#4A6B34; --brand-ink:#3D5A2A; --brand-soft:#EEF3E6; --olive-bg:#F3F6EE; }
+html.dark .olive{ --brand:#4E7236; --brand-2:#5C8441; --brand-ink:#B5D19A; --brand-soft:#1E2A17; --olive-bg:#18211A; }
