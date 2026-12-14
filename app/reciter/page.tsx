@@ -21,7 +21,7 @@ export default function ReciterSetup() {
       if (cur) { const obj = JSON.parse(cur); setCommitteeId(obj.committeeId || ''); setReciterName(obj.name || ''); }
       // دخل بمسح باركود المشرف: اللجنة محددة مسبقًا
       const fromQr = new URLSearchParams(window.location.search).get('c');
-      if (fromQr && /^\d+$/.test(fromQr)) setCommitteeId(fromQr);
+      if (fromQr && /^-?\d+$/.test(fromQr)) setCommitteeId(fromQr);
     } catch {}
   }, []);
 
