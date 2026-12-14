@@ -294,6 +294,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         .sr-dd svg { color: var(--ink3); flex-shrink: 0; pointer-events: none; }
         .sr-xl { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; border-radius: 12px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--ok) 30%, var(--line)); color: var(--ok); font-weight: 800; font-size: 13px; text-decoration: none; white-space: nowrap; }
         .sr-xl:hover { background: color-mix(in srgb, var(--ok) 7%, var(--card)); }
+        .st-rpt-table th.nm > span { cursor: pointer; display: inline-flex; align-items: center; }
+        .st-rpt-table th .nm-cc { display: none; margin-inline-start: 10px; padding-inline-start: 10px; border-inline-start: 1px solid rgba(255,255,255,.3); }
         .st-rpt-table .n { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
         /* إزاحة الأعمدة لليمين بطلب عمر (العنوان والقيم معًا) */
         .st-rpt-table .c-t { padding-inline: 8px 16px; }
@@ -326,6 +328,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
           .st-rpt-table td.nm, .st-rpt-table th.nm { padding-inline-start: 10px; }
           .st-rpt-table td.nm .st-rpt-link { display: block; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
           .st-rpt-table .cc { display: none; }
+          .st-rpt-table th .nm-cc { display: inline-flex; }
           .st-circle-sub { display: block; font-size: 11px; margin-top: 1px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
           .st-rpt-table th:last-child, .st-rpt-table td:last-child { padding-inline-end: 10px; }
           .st-rpt-link { font-size: 13px; }
@@ -418,7 +421,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         );
       })()}
 
-      {admin && (
+      {admin && !leftover && (
         <div className="sr-dds">
           <label className="sr-dd"><span className="k">اللجنة</span>
             <select value={comF} onChange={(e) => { setComF(e.target.value); setCirF(''); }}>
@@ -467,7 +470,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             <thead>
               <tr>
                 <th className="rk">#</th>
-                <th className="nm" onClick={() => toggleSort('name')}>الطالب{sortGlyph('name')}</th>
+                <th className="nm"><span className="nm-k" onClick={() => toggleSort('name')}>الطالب{sortGlyph('name')}</span><span className="nm-cc" onClick={() => toggleSort('circleName')}>الحلقة{sortGlyph('circleName')}</span></th>
                 <th className="cc" onClick={() => toggleSort('circleName')}>الحلقة{sortGlyph('circleName')}</th>
                 <th className="n c-t" onClick={() => toggleSort('target')}>الأحزاب{sortGlyph('target')}</th>
                 <th className="n c-m" onClick={() => toggleSort('recorded')}>المرصود{sortGlyph('recorded')}</th>
