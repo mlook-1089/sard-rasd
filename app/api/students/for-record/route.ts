@@ -203,7 +203,7 @@ export async function GET(req: Request) {
     const recited = Object.keys(hizbResults).map(Number);
     const remaining = assigned.filter((h) => !recited.includes(h)).sort((a, b) => a - b);
     if (leftover && (hiddenIds.includes(st.id) || !listIds.has(st.id))) continue;
-    const attendanceStatus = leftover ? 'unset' : attMap.get(st.id) ?? 'unset';
+    const attendanceStatus = attMap.get(st.id) ?? 'unset';
     const activeSession = activeSessionMap.get(st.id) ?? null;
 
     out.push({
