@@ -26,7 +26,7 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
     <section className="lp">
       <style dangerouslySetInnerHTML={{ __html: `
         .lp { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-        .lp .cl-h { background: #5B4A12; color: #fff; }
+        .lp .cl-h { background: #3D5A2A; color: #fff; }
         .lp .cl-h svg { color: rgba(255,255,255,.75); }
         .lp-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
         .lp-t small { font-size: 12px; font-weight: 700; opacity: .8; font-variant-numeric: tabular-nums; }
@@ -37,7 +37,7 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
         .lp-n { font-size: 12px; font-weight: 700; color: var(--warn); }
         .lp-a { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .lp-a > * { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; }
-        .lp-a > .pri { background: #5B4A12; border-color: #5B4A12; color: #fff; }
+        .lp-a > .pri { background: #3D5A2A; border-color: #3D5A2A; color: #fff; }
         .lp-a > *:disabled { opacity: .6; }
         .lp-a svg { width: 17px; height: 17px; flex-shrink: 0; }
       ` }} />

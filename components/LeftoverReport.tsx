@@ -45,7 +45,7 @@ export default function LeftoverReport() {
     <div className="lr">
       <style dangerouslySetInnerHTML={{ __html: `
         .lr { display: grid; gap: 12px; }
-        .lr-top { background: #5B4A12; color: #fff; border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+        .lr-top { background: #3D5A2A; color: #fff; border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
         .lr-top h1 { margin: 0; font-size: 18px; font-weight: 900; }
         .lr-k { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
         .lr-k b { display: block; font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
