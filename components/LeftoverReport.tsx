@@ -53,13 +53,13 @@ export default function LeftoverReport() {
         .lr-s button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
         .lr-f { display: flex; gap: 8px; align-items: center; }
         .lr-f input[type=search] { flex: 1; min-width: 0; height: 40px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-family: inherit; font-size: 14px; background: var(--card); color: var(--ink); }
-        .lr-f label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--ink2); white-space: nowrap; }
+        .lr-f label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--ink2); white-space: nowrap; flex-shrink: 0; }
         .lr-g { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
         .lr-gh { display: flex; justify-content: space-between; padding: 9px 14px; background: var(--card2); font-size: 13px; font-weight: 900; color: var(--ink); }
         .lr-gh span { font-weight: 700; color: var(--ink3); font-size: 12px; }
         .lr-r { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 14px; align-items: center; }
         .lr-r + .lr-r { border-top: 1px solid var(--line); }
-        .lr-n { font-size: 14px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .lr-n { font-size: 14px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
         .lr-m { font-size: 11.5px; font-weight: 700; color: var(--ink3); grid-column: 1; }
         .lr-v { grid-row: 1 / span 3; grid-column: 2; text-align: center; min-width: 54px; }
         .lr-v b { display: block; font-size: 18px; font-weight: 900; color: var(--warn); font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -82,7 +82,7 @@ export default function LeftoverReport() {
       </div>
       <div className="lr-f">
         <input type="search" placeholder="ابحث باسم الطالب أو الحلقة" value={q} onChange={(e) => setQ(e.target.value)} />
-        <label><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> بدون اللي خلّصوا</label>
+        <label><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> إخفاء المنتهين</label>
       </div>
       {!rows ? <div className="lr-e">جاري التحميل…</div>
         : !groups.some((g) => g.rows.length) ? <div className="lr-e">ما فيه طلاب</div>
