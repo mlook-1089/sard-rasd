@@ -421,7 +421,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         );
       })()}
 
-      {admin && (
+      {admin && !leftover && (
         <div className="sr-dds">
           <label className="sr-dd"><span className="k">اللجنة</span>
             <select value={comF} onChange={(e) => { setComF(e.target.value); setCirF(''); }}>
