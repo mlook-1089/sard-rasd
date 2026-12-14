@@ -294,7 +294,7 @@ export default function RecordFlow({
     const url = committeeIdRequired
       ? `/api/students/for-record?committeeId=${targetCommittee}`
       : `/api/students/for-record`;
-    const keep = targetCommittee === -1 && !fresh && keepRef.current.length ? `&keep=${keepRef.current.join(',')}` : '';
+    const keep = '';
     try {
       const r = await fetch(url + keep, { cache: 'no-store' });
       const d = await r.json();
@@ -1259,10 +1259,7 @@ export default function RecordFlow({
                 )}
               </div>
               {liveCommitteeId === -1 ? (
-                <button type="button" className="rp-rf" disabled={refreshing} onClick={async () => { setRefreshing(true); await loadStudents(-1, true); setRefreshing(false); }}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={refreshing ? 'spin' : ''}><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
-                  {refreshing ? 'جاري التحديث…' : `تحديث القائمة · ${students.length} طالب`}
-                </button>
+                <div className="rp-rf">قائمة المتبقين · {students.length} طالب</div>
               ) : (
               <div className="rp-flt" role="tablist">
                 {([['all', 'الكل', students.length], ['present', 'الحاضرون', students.filter((s) => s.attendanceStatus === 'present').length]] as const).map(([v, l, n]) => (

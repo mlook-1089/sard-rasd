@@ -35,6 +35,7 @@ async function main() {
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS unread_score INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS leftover_enabled BOOLEAN NOT NULL DEFAULT false`;
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS leftover_hidden JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS leftover_list JSONB NOT NULL DEFAULT '[]'::jsonb`;
   // backfill: كل جلسة راسبة (منتهية وغير ملغاة) تأخذ fail_score الحالي
   await sql`
     UPDATE sessions

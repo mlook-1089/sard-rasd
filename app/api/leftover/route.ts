@@ -12,10 +12,7 @@ export const dynamic = 'force-dynamic';
  * «لجنة المتبقين»: لجنة عرض مؤقتة تجمع كل طالب باقي له أحزاب من كل اللجان.
  * الطالب يبقى في لجنته الأصلية؛ هنا بس التفعيل والطلاب المخفيين.
  */
-export async function GET() {
-  const g = await requireRole(['admin']);
-  if (!g.ok) return g.res;
-  const [s] = await db.select({ enabled: settings.leftoverEnabled, hidden: settings.leftoverHidden }).from(settings).where(eq(settings.id, 1)).limit(1);
+async function remainingStudents() {
   const pid = await getActiveProgramId();
   const prog = pid ? sql`and (s.program_id = ${pid} or s.program_id is null)` : sql``;
   const res: any = await db.execute(sql`
@@ -29,10 +26,20 @@ export async function GET() {
     where st.status = 'active'
     order by st.name`);
   const rows = (res.rows ?? res) as { id: number; name: string; circle: string | null; committee: string | null; left: number }[];
+  return rows.filter((r) => Number(r.left) > 0);
+}
+
+export async function GET() {
+  const g = await requireRole(['admin']);
+  if (!g.ok) return g.res;
+  const [s] = await db.select({ enabled: settings.leftoverEnabled, hidden: settings.leftoverHidden, list: settings.leftoverList }).from(settings).where(eq(settings.id, 1)).limit(1);
+  const list = (s?.list as number[]) || [];
+  const hidden = (s?.hidden as number[]) || [];
   return NextResponse.json({
     enabled: !!s?.enabled,
-    hidden: (s?.hidden as number[]) || [],
-    students: rows.filter((r) => Number(r.left) > 0)
+    hidden,
+    shown: list.filter((id) => !hidden.includes(id)).length,
+    students: await remainingStudents()
   });
 }
 
@@ -42,6 +49,8 @@ export async function PATCH(req: Request) {
   const b = await req.json().catch(() => ({}));
   const patch: any = {};
   if ('enabled' in b) patch.leftoverEnabled = !!b.enabled;
+  // تحديث القائمة: تاخذ الباقي لهم أحزاب الحين وتشيل اللي خلّصوا (وكذلك عند التفعيل)
+  if (b.refresh || b.enabled === true) patch.leftoverList = (await remainingStudents()).map((r) => r.id);
   if ('hidden' in b && Array.isArray(b.hidden)) {
     patch.leftoverHidden = Array.from(new Set(b.hidden.map((x: unknown) => Math.floor(Number(x))).filter((x: number) => x > 0))).slice(0, 2000);
   }

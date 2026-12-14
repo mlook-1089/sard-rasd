@@ -7,6 +7,7 @@ type Row = { id: number; name: string; circle: string | null; committee: string 
 export default function LeftoverCard() {
   const [enabled, setEnabled] = useState(false);
   const [hidden, setHidden] = useState<number[]>([]);
+  const [shownCount, setShownCount] = useState(0);
   const [rows, setRows] = useState<Row[]>([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -14,20 +15,20 @@ export default function LeftoverCard() {
 
   async function load() {
     const d = await fetch('/api/leftover', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
-    if (d) { setEnabled(!!d.enabled); setHidden(d.hidden || []); setRows(d.students || []); }
+    if (d) { setEnabled(!!d.enabled); setHidden(d.hidden || []); setRows(d.students || []); setShownCount(d.shown || 0); }
     setLoaded(true);
   }
   useEffect(() => { load(); }, []);
 
-  async function save(patch: { enabled?: boolean; hidden?: number[] }) {
+  async function save(patch: { enabled?: boolean; hidden?: number[]; refresh?: boolean }) {
     setBusy(true);
     try {
       await fetch('/api/leftover', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
+      await load();
     } finally { setBusy(false); }
   }
 
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
-  const shown = rows.filter((r) => !hiddenSet.has(r.id)).length;
   const list = useMemo(() => {
     const t = q.trim();
     return rows
@@ -54,6 +55,8 @@ export default function LeftoverCard() {
         .lo-st > div { flex: 1; padding: 8px 10px; border-radius: 12px; background: var(--card2); }
         .lo-st span { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 700; }
         .lo-st strong { font-size: 18px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+        .lo-rf { width: 100%; height: 42px; margin-top: 8px; border: 0; border-radius: 12px; background: var(--brand); color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+        .lo-rf:disabled { opacity: .6; }
         .lo-d { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; interpolate-size: allow-keywords; }
         .lo-d::details-content { height: 0; overflow: hidden; transition: height .32s cubic-bezier(.32,.72,0,1), content-visibility .32s allow-discrete; }
         .lo-d[open]::details-content { height: auto; }
@@ -74,7 +77,7 @@ export default function LeftoverCard() {
       <label className="lo-h">
         <div>
           <b>لجنة المتبقين (مؤقتة)</b>
-          <small>تجمع كل طالب باقي له أحزاب من كل اللجان، والطالب يبقى في لجنته. تطلع للمسمّعين كلجنة باسم «المتبقين».</small>
+          <small>تجمع كل طالب باقي له أحزاب من كل اللجان، والطالب يبقى في لجنته. تطلع للمسمّعين كلجنة باسم «المتبقين»، واللي يخلّص ينشال لما تحدّث القائمة.</small>
         </div>
         <span className="lo-sw">
           <input type="checkbox" checked={enabled} disabled={busy}
@@ -86,9 +89,10 @@ export default function LeftoverCard() {
       {enabled && (
         <>
           <div className="lo-st">
-            <div><span>تظهر للمسمّعين</span><strong>{shown}</strong></div>
-            <div><span>مخفيين</span><strong>{rows.length - shown}</strong></div>
+            <div><span>في القائمة الحين</span><strong>{shownCount}</strong></div>
+            <div><span>باقي لهم أحزاب</span><strong>{rows.length}</strong></div>
           </div>
+          <button type="button" className="lo-rf" disabled={busy} onClick={() => save({ refresh: true })}>{busy ? 'جاري التحديث…' : '↻ تحديث القائمة (يشيل اللي خلّصوا ويضيف الجدد)'}</button>
           <details className="lo-d">
             <summary>
               <span>إخفاء طلاب منها</span>

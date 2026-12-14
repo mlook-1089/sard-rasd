@@ -27,15 +27,16 @@ export async function GET(req: Request) {
     committeeId = raw === -1 ? -1 : Math.max(0, raw) || undefined;
   }
   // لجنة المتبقين (-1): كل طالب باقي له أحزاب من كل اللجان، بلا تحضير.
-  // اللي يخلّص يبقى ظاهر لين يضغط «تحديث» (keep = المعروضين حاليًا)
+  // القائمة ثابتة: اللي يخلّص يبقى ظاهر لين يحدّثها المدير
   const leftover = committeeId === -1;
   let hiddenIds: number[] = [];
+  let listIds = new Set<number>();
   if (leftover) {
-    const [st] = await db.select({ on: settings.leftoverEnabled, hidden: settings.leftoverHidden }).from(settings).where(eq(settings.id, 1)).limit(1);
+    const [st] = await db.select({ on: settings.leftoverEnabled, hidden: settings.leftoverHidden, list: settings.leftoverList }).from(settings).where(eq(settings.id, 1)).limit(1);
     if (!st?.on) return NextResponse.json({ students: [] });
     hiddenIds = (st.hidden as number[]) || [];
+    listIds = new Set((st.list as number[]) || []);
   }
-  const keep = new Set((url.searchParams.get('keep') || '').split(',').map(Number).filter((x) => x > 0));
   if (!committeeId) return NextResponse.json({ error: 'اللجنة مطلوبة' }, { status: 400 });
 
   const activeProgramId = await getActiveProgramId();
@@ -201,7 +202,7 @@ export async function GET(req: Request) {
     // المنجز = كل حزب له نتيجة (مجتاز أو راسب) — نفس تعريف lib/progress
     const recited = Object.keys(hizbResults).map(Number);
     const remaining = assigned.filter((h) => !recited.includes(h)).sort((a, b) => a - b);
-    if (leftover && (hiddenIds.includes(st.id) || (remaining.length === 0 && !keep.has(st.id)))) continue;
+    if (leftover && (hiddenIds.includes(st.id) || !listIds.has(st.id))) continue;
     const attendanceStatus = leftover ? 'unset' : attMap.get(st.id) ?? 'unset';
     const activeSession = activeSessionMap.get(st.id) ?? null;
 

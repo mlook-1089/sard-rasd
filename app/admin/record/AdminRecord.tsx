@@ -11,6 +11,8 @@ export default function AdminRecord({ name }: { name: string }) {
   const [committeeId, setCommitteeId] = useState<number | undefined>();
   const [checked, setChecked] = useState(false);
   const [busyMsg, setBusyMsg] = useState('');
+  const [lv, setLv] = useState(0);
+  const [lvBusy, setLvBusy] = useState(false);
 
   useEffect(() => {
     fetch('/api/committees?withLeftover=1').then((r) => r.json()).then((d) => setCommittees(d.rows || [])).catch(() => {});
@@ -59,9 +61,15 @@ export default function AdminRecord({ name }: { name: string }) {
         </div>
       </div>
       {busyMsg && <div className="u-note warn" style={{ marginBottom: 10 }}>{busyMsg}</div>}
+      {committeeId === -1 && (
+        <button type="button" className="u-btn u-btn-g" style={{ width: '100%', marginBottom: 10 }} disabled={lvBusy}
+          onClick={async () => { setLvBusy(true); await fetch('/api/leftover', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh: true }) }).catch(() => {}); setLv((x) => x + 1); setLvBusy(false); }}>
+          {lvBusy ? 'جاري التحديث…' : '↻ تحديث قائمة المتبقين (يشيل اللي خلّصوا)'}
+        </button>
+      )}
       {committeeId ? (
         <RecordFlow
-          key={committeeId}
+          key={`${committeeId}-${lv}`}
           committeeId={committeeId}
           committeeName={com?.name}
           defaultReciterName={name}
