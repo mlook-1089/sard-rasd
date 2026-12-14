@@ -142,6 +142,8 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [fil, setFil] = useState<'all' | 'done' | 'left' | 'none'>('all');
+  const [absentIds, setAbsentIds] = useState<Set<number>>(new Set());
+  const [hideAbs, setHideAbs] = useState(true);
 
   useEffect(() => {
     // Isolated requests: a failed aggregates endpoint must NOT hide the student list.
@@ -157,6 +159,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
     ])
       .then(([stData, repData, lvData]) => {
         const only = leftover ? new Set<number>(((lvData?.rows || []) as any[]).map((r) => r.id)) : null;
+        if (leftover) setAbsentIds(new Set<number>(((lvData?.rows || []) as any[]).filter((r) => r.absent).map((r) => r.id)));
         const activeStudents: Student[] = ((stData?.rows || []) as any[])
           .filter((s) => s.status === 'active' && (only ? only.has(s.id) : committeeId == null || s.committeeId === committeeId));
         const repMap = new Map<number, ReportRow>();
@@ -207,6 +210,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     const list = students.filter((s) => {
+      if (leftover && hideAbs && absentIds.has(s.id)) return false;
       if (fil === 'done' && !(s.target > 0 && s.recorded >= s.target)) return false;
       if (fil === 'left' && !(s.recorded > 0 && s.recorded < s.target)) return false;
       if (fil === 'none' && s.recorded > 0) return false;
@@ -231,10 +235,10 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [students, q, sortKey, sortDir, fil, comF, cirF]);
+  }, [students, q, sortKey, sortDir, fil, comF, cirF, leftover, hideAbs, absentIds]);
 
   // نفس الطلاب بعد فلتر اللجنة والحلقة: الملخص والعدّادات تمشي معها
-  const scoped = useMemo(() => students.filter((x) => (!comF || (x.committeeName || '') === comF) && (!cirF || (x.circleName || '') === cirF)), [students, comF, cirF]);
+  const scoped = useMemo(() => students.filter((x) => !(leftover && hideAbs && absentIds.has(x.id)) && (!comF || (x.committeeName || '') === comF) && (!cirF || (x.circleName || '') === cirF)), [students, comF, cirF, leftover, hideAbs, absentIds]);
   const comOpts = useMemo(() => Array.from(new Set(students.map((x) => x.committeeName || '').filter(Boolean))).sort((a, b) => (committeeNumber(a) ?? 99) - (committeeNumber(b) ?? 99) || a.localeCompare(b, 'ar')), [students]);
   const cirOpts = useMemo(() => Array.from(new Set(students.filter((x) => !comF || x.committeeName === comF).map((x) => x.circleName || '').filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ar')), [students, comF]);
 
@@ -384,6 +388,10 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
         .sr-flt button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 7px 2px; font-family: inherit; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; transition: background .2s; }
         .sr-flt button b { font-size: 11px; color: var(--ink3); margin-inline-start: 3px; }
         .sr-flt button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+        .sr-abs { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: var(--card2); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink2); cursor: pointer; }
+        .sr-abs i { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--ink3); display: grid; place-items: center; font-style: normal; font-size: 12px; color: #fff; transition: background .2s, border-color .2s; }
+        .sr-abs[aria-pressed="true"] i { background: var(--brand); border-color: var(--brand); }
+        .sr-abs b { margin-inline-start: auto; font-size: 11px; color: var(--ink3); }
         .sr-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center; width: 100%; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; font-family: inherit; text-align: start; cursor: pointer; }
         .sr-row:last-child { border-bottom: 0; }
         .sr-row .n { font-size: 14.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -445,6 +453,12 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
           <button key={v} type="button" aria-pressed={fil === v} onClick={() => setFil(v)}>{l}<b>{n}</b></button>
         ))}
       </div>
+
+      {leftover && absentIds.size > 0 && (
+        <button type="button" className="sr-abs" aria-pressed={hideAbs} onClick={() => setHideAbs((v) => !v)}>
+          <i aria-hidden="true">{hideAbs ? '✓' : ''}</i>إخفاء الغائبين<b>{absentIds.size}</b>
+        </button>
+      )}
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <div className="u-search" style={{ flex: 1, minWidth: 0 }}>

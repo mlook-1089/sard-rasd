@@ -18,6 +18,7 @@ async function studentProgress() {
   const res: any = await db.execute(sql`
     select st.id, st.name, ci.name as circle, cm.name as committee,
       (select count(*) from student_hizbs h where h.student_id = st.id)::int as planned,
+      ${pid ? sql`exists(select 1 from attendance a where a.student_id = st.id and a.program_id = ${pid} and a.status = 'absent')` : sql`false`} as absent,
       (select count(distinct s.hizb_number) from sessions s join student_hizbs h on h.student_id = s.student_id and h.hizb_number = s.hizb_number
          where s.student_id = st.id and not s.cancelled and s.ended_at is not null and s.passed is not null ${prog})::int as done
     from students st
@@ -25,7 +26,7 @@ async function studentProgress() {
     left join committees cm on cm.id = st.committee_id
     where st.status = 'active'
     order by st.name`);
-  const rows = (res.rows ?? res) as { id: number; name: string; circle: string | null; committee: string | null; planned: number; done: number }[];
+  const rows = (res.rows ?? res) as { id: number; name: string; circle: string | null; committee: string | null; planned: number; done: number; absent: boolean }[];
   return rows.map((r) => ({ ...r, planned: Number(r.planned), done: Number(r.done), left: Math.max(0, Number(r.planned) - Number(r.done)) }));
 }
 
