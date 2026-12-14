@@ -16,6 +16,7 @@ type UploadRow = {
   startedAt: string | null;
   status?: 'uploaded' | 'skipped' | 'failed';
   message?: string;
+  skipReason?: 'unmapped' | 'exceeds-30' | 'mismatch' | 'partial' | 'no-reader';
 };
 
 export default function NazemPage() {
@@ -159,6 +160,29 @@ export default function NazemPage() {
     } finally { setUploading(false); }
   }
 
+  /** «اعتبرها مرفوعة أصلاً» — تؤشّر جلسات (أو كل جلسات طالب) محلياً كمرفوعة بدون POST */
+  async function acknowledge(args: { sessionIds?: number[]; studentIds?: number[]; reason: string; confirmText: string }) {
+    if (!confirm(args.confirmText)) return;
+    try {
+      const res = await fetch('/api/admin/nazem/acknowledge', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sessionIds: args.sessionIds || [],
+          studentIds: args.studentIds || [],
+          reason: args.reason
+        })
+      });
+      const d = await res.json();
+      if (!d.ok) { setMsg({ ok: false, text: d.error || 'فشل الإقرار' }); return; }
+      setMsg({ ok: true, text: `✓ تم إقرار ${d.markedCount} جلسة كمرفوعة محلياً` });
+      // أعد المعاينة لتحديث التقرير
+      await runUpload(true);
+    } catch (e: any) {
+      setMsg({ ok: false, text: e?.message || 'فشل الإقرار' });
+    }
+  }
+
   // ===== Derived =====
   const filteredLocalStudents = useMemo(() => {
     const q = mapSearch.trim();
@@ -173,6 +197,15 @@ export default function NazemPage() {
   }, [localStudents, distinctReciters, studentMap, readerMap, defaultReaderId]);
 
   const readyToUpload = enabled && hasCreds && !!companyId;
+
+  // الطلاب في التقرير الذين تجاوز عدّادهم 30 — يمكن إقرارهم دفعة واحدة
+  const exceedsStudents = useMemo(() => {
+    const ids = new Set<number>();
+    for (const r of report) {
+      if (r.skipReason === 'exceeds-30') ids.add(r.studentId);
+    }
+    return Array.from(ids);
+  }, [report]);
 
   return (
     <div className="u-page">
@@ -405,6 +438,26 @@ export default function NazemPage() {
             <span style={{ color: 'var(--bad)' }}>✕ فشل: {summary.failed}</span>
           </div>
 
+          {/* إقرار مجمّع للطلاب الفائضين (>30) */}
+          {exceedsStudents.length > 0 && (
+            <div className="mt-3" style={{ padding: 12, borderRadius: 10, background: 'var(--warn-soft, #fff7e6)', border: '1px solid var(--warn)' }}>
+              <p className="text-sm mb-2">
+                <strong>{exceedsStudents.length} طالب</strong> لديهم أجزاء في ناظم أصلاً تتجاوز مجموع 30 مع المحلي.
+                غالباً رُفعت من قبل عبر طريق آخر (نظام قديم، إدخال يدوي، اختبار مركزي).
+              </p>
+              <button
+                className="u-btn u-btn-s sm"
+                onClick={() => acknowledge({
+                  studentIds: exceedsStudents,
+                  reason: 'تجاوز سقف 30 — رُفعت خارج المنصّة',
+                  confirmText: `اعتبر كل الجلسات غير المرفوعة لـ ${exceedsStudents.length} طالب كمرفوعة محلياً؟ لن يُرسل شيء إلى ناظم.`
+                })}
+              >
+                اعتبرها كلها مرفوعة أصلاً ({exceedsStudents.length} طالب)
+              </button>
+            </div>
+          )}
+
           {report.length > 0 && (
             <>
               <div className="flex items-center gap-2 mt-3">
@@ -426,11 +479,12 @@ export default function NazemPage() {
                   </thead>
                   <tbody>
                     {report
-                      .filter((r) => showPartial || r.status !== 'skipped' || !r.message?.includes('ناقص'))
+                      .filter((r) => showPartial || r.skipReason !== 'partial')
                       .map((r, idx) => {
                         const hizbs: number[] = [];
                         if (r.firstHizbSessionId) hizbs.push(r.juz * 2 - 1);
                         if (r.secondHizbSessionId) hizbs.push(r.juz * 2);
+                        const canAcknowledge = r.skipReason === 'exceeds-30' || r.skipReason === 'mismatch';
                         return (
                           <tr key={`${r.studentId}-${r.juz}-${idx}`} style={{ borderTop: '1px solid var(--line)' }}>
                             <td style={{ padding: 8, textAlign: 'center', fontWeight: 'bold' }}>{r.juz}</td>
@@ -444,7 +498,22 @@ export default function NazemPage() {
                               {r.status === 'skipped' && <span style={{ color: 'var(--warn)' }}>⚠</span>}
                               {r.status === 'failed' && <span style={{ color: 'var(--bad)' }}>✕</span>}
                             </td>
-                            <td style={{ padding: 8, fontSize: 12, color: 'var(--ink3)' }}>{r.message}</td>
+                            <td style={{ padding: 8, fontSize: 12, color: 'var(--ink3)' }}>
+                              {r.message}
+                              {canAcknowledge && (
+                                <button
+                                  className="u-btn sm"
+                                  style={{ marginInlineStart: 8, padding: '2px 8px', fontSize: 11 }}
+                                  onClick={() => acknowledge({
+                                    sessionIds: r.sessionIds,
+                                    reason: `${r.skipReason === 'exceeds-30' ? 'تجاوز 30' : 'اختلاف عدّاد'} — رُفعت خارج المنصّة`,
+                                    confirmText: `اعتبر جلسات الجزء ${r.juz} للطالب ${r.studentName} كمرفوعة محلياً؟ لن يُرسل شيء إلى ناظم.`
+                                  })}
+                                >
+                                  اعتبرها مرفوعة أصلاً
+                                </button>
+                              )}
+                            </td>
                           </tr>
                         );
                       })}

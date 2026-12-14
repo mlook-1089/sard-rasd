@@ -25,6 +25,8 @@ export type UploadRow = {
   startedAt: string | null;
   status?: 'uploaded' | 'skipped' | 'failed';
   message?: string;
+  /** سبب التخطّي — يسمح للواجهة بعرض زر «اعتبرها مرفوعة أصلاً» حين يلزم */
+  skipReason?: 'unmapped' | 'exceeds-30' | 'mismatch' | 'partial' | 'no-reader';
 };
 
 const LOCK_TIMEOUT_MINUTES = 15;
@@ -226,7 +228,7 @@ async function doUpload(ctx: {
         localStudentId: c.studentId, nazemStudentId: nazemId,
         currentNazemCount: currentCount, expectedNazemCount: lastKnown ?? null,
         status: 'exceeds-30',
-        reason: `عدّاد ناظم الحالي ${currentCount} + ${studentJuzCount} أجزاء جديدة = ${currentCount + studentJuzCount} (يتجاوز 30)`
+        reason: `ناظم عنده ${currentCount} جزءاً أصلاً لهذا الطالب، ومحاولة إضافة ${studentJuzCount} جزءاً تجعل المجموع ${currentCount + studentJuzCount} > 30 (مستحيل). يعني هذه الأجزاء رُفعت لناظم من قبل عبر طريق آخر — اعتبرها «مرفوعة أصلاً» لإزالتها من قائمة الانتظار بدون إرسال شيء.`
       });
       continue;
     }
@@ -235,7 +237,7 @@ async function doUpload(ctx: {
         localStudentId: c.studentId, nazemStudentId: nazemId,
         currentNazemCount: currentCount, expectedNazemCount: lastKnown,
         status: 'mismatch',
-        reason: `عدّاد ناظم الآن ${currentCount}، لكن آخر ما نعرفه بعد رفعنا كان ${lastKnown}. تَغيّر خارج هذه المنصّة — تَخَطّي للحماية من التكرار. (أعد ضبط حالة المزامنة لتجاوز هذا)`
+        reason: `عدّاد ناظم الآن ${currentCount}، لكن آخر ما نعرفه كان ${lastKnown}. تغيّر خارج هذه المنصّة — نتخطّى لحمايتك من التكرار.`
       });
       continue;
     }
@@ -272,7 +274,8 @@ async function doUpload(ctx: {
       secondHizbSessionId: p.missingHizb === p.juz * 2 - 1 ? p.half.id : null,
       startedAt: p.half.startedAt.toISOString(),
       status: 'skipped',
-      message: `جزء ناقص — الحزب ${p.missingHizb} لم يُسمَّع نجاحاً بعد`
+      message: `جزء ناقص — الحزب ${p.missingHizb} لم يُسمَّع نجاحاً بعد`,
+      skipReason: 'partial'
     });
   }
 
@@ -281,11 +284,19 @@ async function doUpload(ctx: {
     for (let i = 0; i < toProcess.length; i++) {
       const c = toProcess[i];
       const plan = studentPlans.get(c.studentId)!;
-      if (plan.status === 'unmapped') { report[i].status = 'skipped'; report[i].message = plan.reason; continue; }
-      if (plan.status === 'exceeds-30') { report[i].status = 'skipped'; report[i].message = plan.reason; continue; }
-      if (plan.status === 'mismatch') { report[i].status = 'skipped'; report[i].message = plan.reason; continue; }
+      if (plan.status === 'unmapped') {
+        report[i].status = 'skipped'; report[i].message = plan.reason; report[i].skipReason = 'unmapped'; continue;
+      }
+      if (plan.status === 'exceeds-30') {
+        report[i].status = 'skipped'; report[i].message = plan.reason; report[i].skipReason = 'exceeds-30'; continue;
+      }
+      if (plan.status === 'mismatch') {
+        report[i].status = 'skipped'; report[i].message = plan.reason; report[i].skipReason = 'mismatch'; continue;
+      }
       const nReader = readerMap[report[i].reciterName] || defaultReader;
-      if (!nReader) { report[i].status = 'skipped'; report[i].message = `لا يوجد مسمع ناظم مربوط للاسم «${report[i].reciterName}»`; continue; }
+      if (!nReader) {
+        report[i].status = 'skipped'; report[i].message = `لا يوجد مسمع ناظم مربوط للاسم «${report[i].reciterName}»`; report[i].skipReason = 'no-reader'; continue;
+      }
       report[i].status = 'uploaded';
       report[i].message = `→ ناظم: student=${plan.nazemStudentId}, reader=${nReader}, جزء ${c.juz} (عدّاد ناظم الآن=${plan.currentNazemCount})`;
     }
@@ -305,12 +316,14 @@ async function doUpload(ctx: {
     if (plan.status === 'unmapped' || plan.status === 'exceeds-30' || plan.status === 'mismatch') {
       report[i].status = 'skipped';
       report[i].message = plan.reason!;
+      report[i].skipReason = plan.status;
       continue;
     }
     const nReader = readerMap[report[i].reciterName] || defaultReader;
     if (!nReader) {
       report[i].status = 'skipped';
       report[i].message = `لا يوجد مسمع ناظم مربوط للاسم «${report[i].reciterName}»`;
+      report[i].skipReason = 'no-reader';
       continue;
     }
     try {
