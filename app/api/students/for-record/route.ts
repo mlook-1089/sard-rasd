@@ -204,6 +204,8 @@ export async function GET(req: Request) {
     const remaining = assigned.filter((h) => !recited.includes(h)).sort((a, b) => a - b);
     if (leftover && (hiddenIds.includes(st.id) || !listIds.has(st.id))) continue;
     const attendanceStatus = attMap.get(st.id) ?? 'unset';
+    // المتبقون: الغائب لا يظهر في الرصد إطلاقًا
+    if (leftover && attendanceStatus === 'absent') continue;
     const activeSession = activeSessionMap.get(st.id) ?? null;
 
     out.push({
