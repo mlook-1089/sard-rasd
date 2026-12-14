@@ -77,7 +77,7 @@ export default function LeftoverCard() {
       <label className="lo-h">
         <div>
           <b>لجنة المتبقين (مؤقتة)</b>
-          <small>تجمع كل طالب باقي له أحزاب من كل اللجان، والطالب يبقى في لجنته. تطلع للمسمّعين كلجنة باسم «المتبقين»، واللي يخلّص ينشال لما تحدّث القائمة.</small>
+          <small>تجمع كل طالب لديه أحزاب متبقية من جميع اللجان، ويبقى الطالب في لجنته الأصلية. تظهر للمسمِّعين لجنةً باسم «المتبقين»، ويُحذف منها من أتمّ عند تحديث القائمة.</small>
         </div>
         <span className="lo-sw">
           <input type="checkbox" checked={enabled} disabled={busy}
@@ -89,13 +89,13 @@ export default function LeftoverCard() {
       {enabled && (
         <>
           <div className="lo-st">
-            <div><span>في القائمة الحين</span><strong>{shownCount}</strong></div>
-            <div><span>باقي لهم أحزاب</span><strong>{rows.length}</strong></div>
+            <div><span>في القائمة حاليًا</span><strong>{shownCount}</strong></div>
+            <div><span>لديهم أحزاب متبقية</span><strong>{rows.length}</strong></div>
           </div>
-          <button type="button" className="lo-rf" disabled={busy} onClick={() => save({ refresh: true })}>{busy ? 'جاري التحديث…' : '↻ تحديث القائمة (يشيل اللي خلّصوا ويضيف الجدد)'}</button>
+          <button type="button" className="lo-rf" disabled={busy} onClick={() => save({ refresh: true })}>{busy ? 'جاري التحديث…' : '↻ تحديث القائمة (حذف من أتمّ وإضافة الجدد)'}</button>
           <details className="lo-d">
             <summary>
-              <span>إخفاء طلاب منها</span>
+              <span>إخفاء طلاب من القائمة</span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
             </summary>
             <div className="lo-in">
@@ -110,11 +110,11 @@ export default function LeftoverCard() {
                         setHidden(next); save({ hidden: next });
                       }} />
                       <div><b>{r.name}</b><small>{[r.circle, r.committee].filter(Boolean).join(' · ')}</small></div>
-                      <em>باقي {r.left}</em>
+                      <em>متبقٍّ {r.left}</em>
                     </label>
                   );
                 })}
-                {list.length === 0 && <div className="u-empty">ما فيه طلاب باقي لهم أحزاب</div>}
+                {list.length === 0 && <div className="u-empty">لا يوجد طلاب لديهم أحزاب متبقية</div>}
               </div>
             </div>
           </details>

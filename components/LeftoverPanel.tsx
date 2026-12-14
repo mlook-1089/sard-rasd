@@ -43,14 +43,14 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
         .lp-a > *:active { transform: scale(.97); }
         .lp-a svg { width: 17px; height: 17px; flex-shrink: 0; }
       ` }} />
-      <Collapse id="leftover" title={<span className="lp-t">لجنة المتبقين<small>{ar(d.shown)} طالب · {ar(d.leftHizbs)} حزب باقي</small></span>}>
+      <Collapse id="leftover" title={<span className="lp-t">لجنة المتبقين<small>{ar(d.shown)} طالب · {ar(d.leftHizbs)} حزبًا متبقيًا</small></span>}>
         <div className="lp-b">
           <div className="lp-p">
-            <span>خلّص {ar(d.finished)}</span>
+            <span>أتمّ {ar(d.finished)}</span>
             <div><i style={{ width: `${pct}%` }} /></div>
             <span>{ar(pct)}٪</span>
           </div>
-          {d.outside > 0 && <div className="lp-n">+{ar(d.outside)} طالب جديد باقي له أحزاب — حدّث القائمة</div>}
+          {d.outside > 0 && <div className="lp-n">+من الطلاب ({ar(d.outside)}) لديهم أحزاب متبقية — حدِّث القائمة لإضافتهم</div>}
           <div className="lp-a">
             <Link href={`/${base}/leftover`} className="pri">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg>التقرير
@@ -66,7 +66,7 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
               await fetch('/api/leftover', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh: true }) }).catch(() => {});
               await load(); setBusy(false);
             }}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>{busy ? 'يحدّث…' : 'تحديث'}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>{busy ? 'جارٍ التحديث…' : 'تحديث'}
             </button>
           </div>
         </div>

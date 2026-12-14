@@ -1555,7 +1555,7 @@ export default function RecordFlow({
                     </div>
                   </div>
 
-                  {o.editedAt && <div className="ed-md">✎ عدّله {o.editedBy || '—'} · {fmtAt(o.editedAt)}</div>}
+                  {o.editedAt && <div className="ed-md">✎ عدّله: {o.editedBy || '—'} · {fmtAt(o.editedAt)}</div>}
 
                   <div className="ed-cnt">
                     {([
@@ -1572,7 +1572,7 @@ export default function RecordFlow({
                   </div>
 
                   <div className="ed-a">
-                    <button type="button" className="ed-save" onClick={saveEditedRecordedHizb} disabled={savingRecordedEdit || !changed}>{savingRecordedEdit ? 'جاري الحفظ…' : changed ? `حفظ التعديل · ${previewScore}` : 'ما فيه تعديل'}</button>
+                    <button type="button" className="ed-save" onClick={saveEditedRecordedHizb} disabled={savingRecordedEdit || !changed}>{savingRecordedEdit ? 'جاري الحفظ…' : changed ? `حفظ التعديل · ${previewScore}` : 'لا يوجد تعديل'}</button>
                     <button type="button" className="ed-cl" onClick={closeEdit} disabled={savingRecordedEdit}>إلغاء</button>
                   </div>
                 </div>

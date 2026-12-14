@@ -65,7 +65,7 @@ export default function AdminRecord({ name }: { name: string }) {
       {committeeId === -1 && (
         <button type="button" className="u-btn u-btn-g" style={{ width: '100%', marginBottom: 10 }} disabled={lvBusy}
           onClick={async () => { setLvBusy(true); await fetch('/api/leftover', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh: true }) }).catch(() => {}); setLv((x) => x + 1); setLvBusy(false); }}>
-          {lvBusy ? 'جاري التحديث…' : '↻ تحديث قائمة المتبقين (يشيل اللي خلّصوا)'}
+          {lvBusy ? 'جاري التحديث…' : '↻ تحديث قائمة المتبقين (حذف من أتمّ)'}
         </button>
       )}
       {committeeId ? (
