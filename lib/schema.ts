@@ -122,6 +122,8 @@ export const supervisors = pgTable('supervisors', {
   displayName: text('display_name'),
   passwordHash: text('password_hash').notNull(),
   committeeId: integer('committee_id').references(() => committees.id, { onDelete: 'set null' }),
+  // مشرف «لجنة المتبقين» المؤقتة (بدل لجنة ثابتة)
+  leftover: boolean('leftover').default(false).notNull(),
   canEditRecords: boolean('can_edit_records').default(true).notNull(),
   canDeleteRecords: boolean('can_delete_records').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull()

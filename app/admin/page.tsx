@@ -9,6 +9,7 @@ import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import Link from 'next/link';
 import CommitteeReportButton from '@/components/CommitteeReportButton';
 import Collapse from '@/components/Collapse';
+import LeftoverPanel from '@/components/LeftoverPanel';
 
 export const dynamic = 'force-dynamic';
 
@@ -197,6 +198,8 @@ export default async function AdminHome() {
           </Collapse>
         </section>
       )}
+
+      <LeftoverPanel recordHref="/admin/record?committee=-1" />
 
       <LiveSessionsPanel scope="all" allowCancel />
 

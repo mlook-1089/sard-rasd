@@ -5,6 +5,7 @@ import { and, count, eq, isNotNull, sql } from 'drizzle-orm';
 import { loadProgress } from '@/lib/progress';
 import { getSession } from '@/lib/auth';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
+import LeftoverPanel from '@/components/LeftoverPanel';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,14 @@ export default async function SupervisorHome() {
     return (
       <div className="u-page">
         <div className="u-note warn">لم يتم تعيين لجنة لحسابك بعد. يرجى التواصل مع الإدارة.</div>
+      </div>
+    );
+  }
+  if (s.committeeId === -1) {
+    return (
+      <div className="u-page" style={{ display: 'grid', gap: 12 }}>
+        <LeftoverPanel recordHref="/supervisor/record" />
+        <LiveSessionsPanel scope="mine" allowCancel />
       </div>
     );
   }

@@ -29,25 +29,41 @@ async function remainingStudents() {
   return rows.filter((r) => Number(r.left) > 0);
 }
 
+const isLeftoverSup = (s: { role: string; committeeId?: number }) => s.role === 'supervisor' && s.committeeId === -1;
+
 export async function GET() {
-  const g = await requireRole(['admin']);
+  const g = await requireRole(['admin', 'supervisor']);
   if (!g.ok) return g.res;
+  if (g.session.role === 'supervisor' && !isLeftoverSup(g.session)) return NextResponse.json({ error: 'unauthorized' }, { status: 403 });
   const [s] = await db.select({ enabled: settings.leftoverEnabled, hidden: settings.leftoverHidden, list: settings.leftoverList }).from(settings).where(eq(settings.id, 1)).limit(1);
   const list = (s?.list as number[]) || [];
   const hidden = (s?.hidden as number[]) || [];
+  const rem = await remainingStudents();
+  const remMap = new Map(rem.map((r) => [r.id, Number(r.left)]));
+  const inList = list.filter((id) => !hidden.includes(id));
+  const listSet = new Set(list);
   return NextResponse.json({
     enabled: !!s?.enabled,
     hidden,
-    shown: list.filter((id) => !hidden.includes(id)).length,
-    students: await remainingStudents()
+    shown: inList.length,
+    finished: inList.filter((id) => !remMap.has(id)).length,
+    leftHizbs: inList.reduce((t, id) => t + (remMap.get(id) || 0), 0),
+    outside: rem.filter((r) => !listSet.has(r.id) && !hidden.includes(r.id)).length,
+    students: g.session.role === 'admin' ? rem : []
   });
 }
 
 export async function PATCH(req: Request) {
-  const g = await requireRole(['admin']);
+  const g = await requireRole(['admin', 'supervisor']);
   if (!g.ok) return g.res;
   const b = await req.json().catch(() => ({}));
   const patch: any = {};
+  if (g.session.role === 'supervisor') {
+    // مشرف المتبقين: التحديث بس
+    if (!isLeftoverSup(g.session) || !b.refresh) return NextResponse.json({ error: 'unauthorized' }, { status: 403 });
+    await db.update(settings).set({ leftoverList: (await remainingStudents()).map((r) => r.id) }).where(eq(settings.id, 1));
+    return NextResponse.json({ ok: true });
+  }
   if ('enabled' in b) patch.leftoverEnabled = !!b.enabled;
   // تحديث القائمة: تاخذ الباقي لهم أحزاب الحين وتشيل اللي خلّصوا (وكذلك عند التفعيل)
   if (b.refresh || b.enabled === true) patch.leftoverList = (await remainingStudents()).map((r) => r.id);

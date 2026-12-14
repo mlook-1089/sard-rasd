@@ -357,6 +357,7 @@ function EditSupervisor({ row, committees, onClose, onSaved, onDelete }: { row: 
             <label htmlFor="es-com">اللجنة</label>
             <select id="es-com" value={committeeId} onChange={(e) => setCommitteeId(e.target.value)} className="u-input">
               <option value="">— بدون لجنة —</option>
+              <option value="-1">المتبقين (مؤقتة)</option>
               {committees.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
@@ -504,6 +505,7 @@ function AddSupervisor({ committees, onClose, onSaved }: { committees: any[]; on
               className="u-input"
             >
               <option value="">— اختر لجنة —</option>
+              <option value="-1">المتبقين (مؤقتة)</option>
               {committees.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>

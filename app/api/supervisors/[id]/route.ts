@@ -26,7 +26,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     patch.username = u;
   }
   if ('displayName' in b) patch.displayName = String(b.displayName ?? '').trim() || null;
-  if ('committeeId' in b) patch.committeeId = b.committeeId || null;
+  if ('committeeId' in b) { patch.leftover = Number(b.committeeId) === -1; patch.committeeId = Number(b.committeeId) > 0 ? Number(b.committeeId) : null; }
   if (b.password) {
     const collision = await passwordCollides(b.password, { kind: 'supervisor', id });
     if (collision) return NextResponse.json({ error: 'كلمة المرور مستخدمة بالفعل' }, { status: 409 });

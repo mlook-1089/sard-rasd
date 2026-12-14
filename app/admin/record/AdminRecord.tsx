@@ -19,7 +19,8 @@ export default function AdminRecord({ name }: { name: string }) {
     try {
       const act = JSON.parse(localStorage.getItem('rasd_active_session') || 'null');
       const saved = Number(localStorage.getItem(KEY) || 0);
-      const id = Number(act?.committeeId) || saved;
+      const q = Number(new URLSearchParams(window.location.search).get('committee')) || 0;
+      const id = Number(act?.committeeId) || q || saved;
       if (id) setCommitteeId(id);
     } catch {}
     setChecked(true);
