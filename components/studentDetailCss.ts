@@ -88,4 +88,10 @@ export const SDX_CSS = `        .sdx-h { position: relative; overflow: hidden; p
         .jf-mk-l > *::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; }
         .jf-mk-l .error { color: #B42318; } .jf-mk-l .alert { color: #A16207; }
         .jf-mk-l .w { display: block; margin-top: 6px; color: var(--ink); }
+        .jf-mk-l .w > span[dir="rtl"] { font-size: 15px !important; line-height: 1.45 !important; padding: 0 !important; background: none !important; border: 0 !important; }
+        .jf-mk { interpolate-size: allow-keywords; }
+        .jf-mk::details-content { height: 0; overflow: hidden; transition: height .32s cubic-bezier(.32,.72,0,1), content-visibility .32s allow-discrete; }
+        .jf-mk[open]::details-content { height: auto; }
+        .jf-mk[open] .jf-mk-l { animation: jxMk .32s cubic-bezier(.32,.72,0,1) both; }
+        @keyframes jxMk { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 `;
