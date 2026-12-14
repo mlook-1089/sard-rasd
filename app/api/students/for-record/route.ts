@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { students, studentHizbs, sessions, attendance, circles } from '@/lib/schema';
+import { students, studentHizbs, sessions, attendance, circles, committees, settings } from '@/lib/schema';
 import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { getActiveProgramId } from '@/lib/activeProgram';
@@ -22,7 +22,21 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   let committeeId: number | undefined;
   if (s.role === 'supervisor') committeeId = s.committeeId ?? undefined;
-  else committeeId = Math.max(0, Math.floor(Number(url.searchParams.get('committeeId')) || 0)) || undefined;
+  else {
+    const raw = Math.floor(Number(url.searchParams.get('committeeId')) || 0);
+    committeeId = raw === -1 ? -1 : Math.max(0, raw) || undefined;
+  }
+  // لجنة المتبقين (-1): كل طالب باقي له أحزاب من كل اللجان، بلا تحضير.
+  // القائمة ثابتة: اللي يخلّص يبقى ظاهر لين يحدّثها المدير
+  const leftover = committeeId === -1;
+  let hiddenIds: number[] = [];
+  let listIds = new Set<number>();
+  if (leftover) {
+    const [st] = await db.select({ on: settings.leftoverEnabled, hidden: settings.leftoverHidden, list: settings.leftoverList }).from(settings).where(eq(settings.id, 1)).limit(1);
+    if (!st?.on) return NextResponse.json({ students: [] });
+    hiddenIds = (st.hidden as number[]) || [];
+    listIds = new Set((st.list as number[]) || []);
+  }
   if (!committeeId) return NextResponse.json({ error: 'اللجنة مطلوبة' }, { status: 400 });
 
   const activeProgramId = await getActiveProgramId();
@@ -36,7 +50,11 @@ export async function GET(req: Request) {
   })
     .from(students)
     .leftJoin(circles, eq(students.circleId, circles.id))
-    .where(and(eq(students.committeeId, committeeId), eq(students.status, 'active')));
+    .where(leftover ? eq(students.status, 'active') : and(eq(students.committeeId, committeeId), eq(students.status, 'active')));
+  const comNames = new Map<number, string>();
+  if (leftover) {
+    for (const c of await db.select({ id: committees.id, name: committees.name, cid: students.id }).from(students).innerJoin(committees, eq(committees.id, students.committeeId)).where(eq(students.status, 'active'))) comNames.set(c.cid, c.name);
+  }
 
   // Fetch attendance records for the active program
   const attMap = new Map<number, 'present' | 'absent' | 'unset'>();
@@ -184,14 +202,15 @@ export async function GET(req: Request) {
     // المنجز = كل حزب له نتيجة (مجتاز أو راسب) — نفس تعريف lib/progress
     const recited = Object.keys(hizbResults).map(Number);
     const remaining = assigned.filter((h) => !recited.includes(h)).sort((a, b) => a - b);
-    const attendanceStatus = attMap.get(st.id) ?? 'unset';
+    if (leftover && (hiddenIds.includes(st.id) || !listIds.has(st.id))) continue;
+    const attendanceStatus = leftover ? 'unset' : attMap.get(st.id) ?? 'unset';
     const activeSession = activeSessionMap.get(st.id) ?? null;
 
     out.push({
       id: st.id,
       name: st.name,
       level: st.level,
-      circleName: st.circleName ?? null,
+      circleName: leftover ? [st.circleName, comNames.get(st.id)].filter(Boolean).join(' · ') || null : st.circleName ?? null,
       assigned,
       recited,
       remaining,

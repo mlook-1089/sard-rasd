@@ -13,7 +13,8 @@ export default async function SupervisorLayout({ children }: { children: React.R
   if (!s || s.role !== 'supervisor') redirect('/');
 
   let committeeName = '';
-  if (s.committeeId) {
+  if (s.committeeId === -1) committeeName = 'المتبقين';
+  else if (s.committeeId) {
     const [c] = await db.select().from(committees).where(eq(committees.id, s.committeeId)).limit(1);
     committeeName = c?.name || '';
   }

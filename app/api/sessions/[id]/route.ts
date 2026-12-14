@@ -1,3 +1,4 @@
+import { supervisorOwnsSession } from '@/lib/leftover';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { sessionMarks, sessions } from '@/lib/schema';
@@ -61,7 +62,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       // Permissions: admin can cancel any session; supervisor can cancel
       // sessions in THEIR committee only; reciter can cancel any session they
       // see in their UI (the UI already scopes by device/owner).
-      if (session.role === 'supervisor' && session.committeeId !== row.committeeId) {
+      if (session.role === 'supervisor' && !(await supervisorOwnsSession(session.committeeId, row))) {
         return NextResponse.json({ error: 'forbidden' }, { status: 403 });
       }
       // Idempotent: cancelling an already-cancelled or finalized session is a no-op.
@@ -180,7 +181,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   if (b.action === 'edit') {
     // Permissions: admin always; supervisor within their committee; reciter only for sessions recorded from their own device.
-    if (session.role === 'supervisor' && session.committeeId !== row.committeeId) {
+    if (session.role === 'supervisor' && !(await supervisorOwnsSession(session.committeeId, row))) {
       return NextResponse.json({ error: 'forbidden' }, { status: 403 });
     }
     // المسمّع يعدّل ما رصده هو فقط: الجلسة لازم تكون مرصودة من نفس جهازه
@@ -218,7 +219,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   const id = Number(params.id);
   const [row] = await db.select().from(sessions).where(eq(sessions.id, id)).limit(1);
   if (!row) return NextResponse.json({ error: 'not found' }, { status: 404 });
-  if (session.role === 'supervisor' && session.committeeId !== row.committeeId) {
+  if (session.role === 'supervisor' && !(await supervisorOwnsSession(session.committeeId, row))) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
   if (session.role === 'reciter') return NextResponse.json({ error: 'forbidden' }, { status: 403 });

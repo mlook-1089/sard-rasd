@@ -44,6 +44,11 @@ export const settings = pgTable('settings', {
   reciterPasswordHash: text('reciter_password_hash').notNull(),
   // ===== تكامل ناظم =====
   nazemEnabled: boolean('nazem_enabled').default(false).notNull(),
+  // «لجنة المتبقين» المؤقتة: تفعيلها، والطلاب المخفيين منها
+  leftoverEnabled: boolean('leftover_enabled').default(false).notNull(),
+  leftoverHidden: jsonb('leftover_hidden').$type<number[]>().default([]).notNull(),
+  // قائمة المتبقين الثابتة: تتحدث بس لما يضغط المدير «تحديث»
+  leftoverList: jsonb('leftover_list').$type<number[]>().default([]).notNull(),
   nazemCompanyId: integer('nazem_company_id'),           // معرف اللجنة/المجمع في ناظم
   nazemDefaultReaderId: integer('nazem_default_reader_id'), // reader_id الافتراضي عند تعذر الربط
   // خريطة: student.id (محلي) → nazem_student_id
@@ -117,6 +122,8 @@ export const supervisors = pgTable('supervisors', {
   displayName: text('display_name'),
   passwordHash: text('password_hash').notNull(),
   committeeId: integer('committee_id').references(() => committees.id, { onDelete: 'set null' }),
+  // مشرف «لجنة المتبقين» المؤقتة (بدل لجنة ثابتة)
+  leftover: boolean('leftover').default(false).notNull(),
   canEditRecords: boolean('can_edit_records').default(true).notNull(),
   canDeleteRecords: boolean('can_delete_records').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull()

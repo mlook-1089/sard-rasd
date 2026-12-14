@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { students, circles, committees, studentHizbs, sessions, programs, supervisors } from '@/lib/schema';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
+import { leftoverIds } from '@/lib/leftover';
 import { hash, randomPassword, passwordCollides, getSession } from '@/lib/auth';
 
 export const runtime = 'nodejs';
@@ -33,7 +34,10 @@ export async function GET() {
     .leftJoin(committees, eq(students.committeeId, committees.id))
     .$dynamic();
 
-  if (session.role === 'supervisor') {
+  if (session.role === 'supervisor' && session.committeeId === -1) {
+    const ids = await leftoverIds();
+    q = q.where(inArray(students.id, ids.length ? ids : [-1]));
+  } else if (session.role === 'supervisor') {
     let cid = session.committeeId ?? null;
     if (!cid && (session as any).supervisorId) {
       const [sup] = await db

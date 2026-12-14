@@ -11,7 +11,7 @@ export default async function SupervisorRecordPage() {
   if (!s || s.role !== 'supervisor' || !s.committeeId || !s.id) return null;
   const [[sup], [com]] = await Promise.all([
     db.select().from(supervisors).where(eq(supervisors.id, s.id)).limit(1),
-    db.select({ name: committees.name }).from(committees).where(eq(committees.id, s.committeeId)).limit(1)
+    s.committeeId === -1 ? Promise.resolve([{ name: 'المتبقين' }]) : db.select({ name: committees.name }).from(committees).where(eq(committees.id, s.committeeId)).limit(1)
   ]);
   return (
     <div className="u-page">

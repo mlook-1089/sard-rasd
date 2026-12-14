@@ -18,12 +18,13 @@ export async function GET() {
     committeeId: supervisors.committeeId, canEditRecords: supervisors.canEditRecords,
     canDeleteRecords: supervisors.canDeleteRecords,
     sortOrder: sql<number | null>`"supervisors"."sort_order"`,
-    committeeName: committees.name
+    committeeName: committees.name,
+    leftover: supervisors.leftover
   })
     .from(supervisors)
     .leftJoin(committees, eq(supervisors.committeeId, committees.id))
     .orderBy(supervisors.id);
-  return NextResponse.json({ rows });
+  return NextResponse.json({ rows: rows.map((r) => (r.leftover ? { ...r, committeeId: -1, committeeName: 'المتبقين' } : r)) });
 }
 
 export async function POST(req: Request) {
@@ -40,7 +41,8 @@ export async function POST(req: Request) {
     username: b.username.trim(),
     displayName: b.displayName || null,
     passwordHash: await hash(b.password),
-    committeeId: b.committeeId || null,
+    committeeId: Number(b.committeeId) > 0 ? Number(b.committeeId) : null,
+    leftover: Number(b.committeeId) === -1,
     canEditRecords: b.canEditRecords ?? true,
     canDeleteRecords: b.canDeleteRecords ?? true
   }).returning();

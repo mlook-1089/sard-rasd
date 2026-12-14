@@ -285,16 +285,21 @@ export default function RecordFlow({
 
   const liveCommitteeId = chosenCommittee;
 
-  const loadStudents = useCallback(async (cId?: number): Promise<Student[]> => {
+  // لجنة المتبقين: اللي يخلّص يبقى ظاهر لين «تحديث»
+  const keepRef = useRef<number[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const loadStudents = useCallback(async (cId?: number, fresh = false): Promise<Student[]> => {
     const targetCommittee = cId ?? liveCommitteeId;
     if (!targetCommittee && committeeIdRequired) return [];
     const url = committeeIdRequired
       ? `/api/students/for-record?committeeId=${targetCommittee}`
       : `/api/students/for-record`;
+    const keep = '';
     try {
-      const r = await fetch(url, { cache: 'no-store' });
+      const r = await fetch(url + keep, { cache: 'no-store' });
       const d = await r.json();
       const list: Student[] = d.students || [];
+      if (targetCommittee === -1) keepRef.current = list.map((s) => s.id);
       setStudents(list);
       setLoaded(true);
       studentsCache.set(url, list);
@@ -395,7 +400,7 @@ export default function RecordFlow({
           !r.endedAt &&
           !r.cancelled &&
           new Date(r.startedAt).getTime() > twoHoursAgo &&
-          (!committeeId || !r.committeeId || Number(r.committeeId) === Number(committeeId))
+          (!committeeId || committeeId === -1 || !r.committeeId || Number(r.committeeId) === Number(committeeId))
         );
         if (openRow) {
           if (openRow.committeeId && !chosenCommittee) {
@@ -1235,6 +1240,10 @@ export default function RecordFlow({
               .rp-top { margin: -14px -14px 12px; padding: 14px 14px 12px; background: var(--brand); }
               .rp-top .rp-h h3 { color: #fff; }
               .rp-top .rp-h small { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin-inline-start: 10px; }
+              .rp-rf { width: 100%; height: 38px; border: 0; border-radius: 10px; background: rgba(255,255,255,.14); color: #fff; font-family: inherit; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; transition: background .2s; }
+              .rp-rf:active { background: rgba(255,255,255,.24); }
+              .rp-rf .spin { animation: rpSpin .8s linear infinite; }
+              @keyframes rpSpin { to { transform: rotate(360deg); } }
               .rp-top .rp-flt { margin-bottom: 0; background: rgba(255,255,255,.12); }
               .rp-top .rp-flt button { color: rgba(255,255,255,.8); }
               .rp-top .rp-flt button b { color: rgba(255,255,255,.6); }
@@ -1249,11 +1258,15 @@ export default function RecordFlow({
                   <small>{[committeeName, reciterName].filter(Boolean).join(' · ')}</small>
                 )}
               </div>
+              {liveCommitteeId === -1 ? (
+                <div className="rp-rf">قائمة المتبقين · {students.length} طالب</div>
+              ) : (
               <div className="rp-flt" role="tablist">
                 {([['all', 'الكل', students.length], ['present', 'الحاضرون', students.filter((s) => s.attendanceStatus === 'present').length]] as const).map(([v, l, n]) => (
                   <button key={v} type="button" aria-pressed={attendanceFilter === v} onClick={() => setAttendanceFilter(v)}>{l}<b>{n}</b></button>
                 ))}
               </div>
+              )}
             </div>
 
             <div className="u-search">

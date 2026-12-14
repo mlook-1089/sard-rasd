@@ -80,7 +80,7 @@ export async function identifyStaffByPassword(password: string): Promise<Session
   const supervisorIndex = supervisorMatches.findIndex(Boolean);
   if (supervisorIndex >= 0) {
     const sup = sups[supervisorIndex];
-    return { role: 'supervisor', id: sup.id, committeeId: sup.committeeId ?? undefined };
+    return { role: 'supervisor', id: sup.id, committeeId: sup.leftover ? -1 : sup.committeeId ?? undefined };
   }
 
   return null;

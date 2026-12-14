@@ -19,7 +19,7 @@ export async function signReciterInvite(committeeId: number): Promise<{ token: s
 }
 
 export async function readReciterInvite(token: string): Promise<{ committeeId: number } | null> {
-  const m = /^(\d{1,6})\.([0-9a-z]{1,10})\.([A-Za-z0-9_-]{22})$/.exec(token);
+  const m = /^(-?\d{1,6})\.([0-9a-z]{1,10})\.([A-Za-z0-9_-]{22})$/.exec(token);
   if (!m) return null;
   const committeeId = Number(m[1]);
   const exp = parseInt(m[2], 36);

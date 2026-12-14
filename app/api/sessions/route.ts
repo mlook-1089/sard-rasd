@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { sessions, students, committees, attendance } from '@/lib/schema';
-import { and, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { sessions, students, committees, attendance, settings } from '@/lib/schema';
+import { and, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import { getActiveProgramId } from '@/lib/activeProgram';
 import { isSessionLive } from '@/lib/sessionLiveness';
@@ -35,7 +35,11 @@ export async function GET(req: Request) {
     const cid = Math.max(0, Math.floor(Number(committeeId) || 0));
     if (cid > 0) where.push(eq(sessions.committeeId, cid));
   }
-  if (session.role === 'supervisor' && session.committeeId) {
+  if (session.role === 'supervisor' && session.committeeId === -1) {
+    const [st] = await db.select({ list: settings.leftoverList }).from(settings).where(eq(settings.id, 1)).limit(1);
+    const ids = ((st?.list as number[]) || []);
+    where.push(inArray(sessions.studentId, ids.length ? ids : [-1]));
+  } else if (session.role === 'supervisor' && session.committeeId) {
     where.push(eq(sessions.committeeId, session.committeeId));
   }
   if (deviceTag && reciterName) {
@@ -78,12 +82,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   const b = await req.json();
-  const committeeId = session.role === 'supervisor'
-    ? session.committeeId
+  const studentId = Math.max(0, Math.floor(Number(b.studentId) || 0));
+  const leftover = session.role === 'supervisor' ? session.committeeId === -1 : Math.floor(Number(b.committeeId) || 0) === -1;
+  let committeeId = session.role === 'supervisor'
+    ? (leftover ? 0 : session.committeeId)
     : Math.max(0, Math.floor(Number(b.committeeId) || 0));
+  if (leftover && studentId) {
+    const [st] = await db.select({ c: students.committeeId }).from(students).where(eq(students.id, studentId)).limit(1);
+    committeeId = st?.c ?? 0;
+  }
   if (!committeeId) return NextResponse.json({ error: 'اللجنة مطلوبة' }, { status: 400 });
 
-  const studentId = Math.max(0, Math.floor(Number(b.studentId) || 0));
   const hizbNumber = Math.max(0, Math.floor(Number(b.hizbNumber) || 0));
   if (!studentId || hizbNumber < 1 || hizbNumber > 60) {
     return NextResponse.json({ error: 'بيانات الطالب أو الحزب غير صالحة' }, { status: 400 });
@@ -97,7 +106,7 @@ export async function POST(req: Request) {
     .from(attendance)
     .where(and(eq(attendance.studentId, studentId), eq(attendance.programId, activeId)))
     .limit(1);
-  if (att && att.status === 'absent') {
+  if (!leftover && att && att.status === 'absent') {
     return NextResponse.json({ error: 'لا يمكن تسميع طالب مسجل غائباً في التحضير' }, { status: 400 });
   }
 

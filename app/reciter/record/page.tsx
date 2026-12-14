@@ -11,7 +11,7 @@ export default function ReciterRecord() {
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    fetch('/api/committees').then((r) => r.json()).then((d) => setCommittees(d.rows || []));
+    fetch('/api/committees?withLeftover=1').then((r) => r.json()).then((d) => setCommittees(d.rows || []));
     try {
       const cur = localStorage.getItem('sard_reciter_setup');
       if (cur) {

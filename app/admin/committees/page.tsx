@@ -1,4 +1,5 @@
 'use client';
+import LeftoverCard from '@/components/LeftoverCard';
 import { useEffect, useRef, useState } from 'react';
 
 type Committee = {
@@ -156,6 +157,8 @@ export default function CommitteesPage() {
       </div>
 
       {err && <div className="u-note bad" role="alert" style={{ marginBottom: 12 }}>⚠ {err}</div>}
+
+      <LeftoverCard />
 
       {loading ? (
         <div className="u-empty">...جاري التحميل</div>
