@@ -17,6 +17,13 @@ export async function supervisorOwnsSession(sessionCommitteeId: number | undefin
   return sessionCommitteeId === row.committeeId;
 }
 
+/** طلاب قائمة المتبقين الظاهرين (القائمة ناقص المخفيين) */
+export async function leftoverIds(): Promise<number[]> {
+  const [s] = await db.select({ list: settings.leftoverList, hidden: settings.leftoverHidden }).from(settings).where(eq(settings.id, 1)).limit(1);
+  const hidden = new Set((s?.hidden as number[]) || []);
+  return ((s?.list as number[]) || []).filter((id) => !hidden.has(id));
+}
+
 export async function studentCommittee(studentId: number): Promise<number | null> {
   const [st] = await db.select({ c: students.committeeId }).from(students).where(eq(students.id, studentId)).limit(1);
   return st?.c ?? null;

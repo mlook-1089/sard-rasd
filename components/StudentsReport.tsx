@@ -120,8 +120,8 @@ function SupName({ id, committeeId, name }: { id: number; committeeId: number; n
   );
 }
 
-export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor, admin = false }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; committeeId: number; name: string }; admin?: boolean } = {}) {
-  const cacheKey = admin ? 'admin' : String(committeeId ?? 'own');
+export default function StudentsReport({ committeeId, title, backHref, onClose, supervisor, admin = false, leftover = false }: { committeeId?: number; title?: string; backHref?: string; onClose?: () => void; supervisor?: { id: number; committeeId: number; name: string }; admin?: boolean; leftover?: boolean } = {}) {
+  const cacheKey = leftover ? 'leftover' : admin ? 'admin' : String(committeeId ?? 'own');
   const [comF, setComF] = useState('');
   const [cirF, setCirF] = useState(() => (admin && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('circle') || '' : ''));
   const [waTpl, setWaTpl] = useState(DEFAULT_WA_TEMPLATE);
@@ -152,11 +152,13 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
 
     Promise.all([
       safeJson('/api/students'),
-      safeJson('/api/reports/students?format=json')
+      safeJson('/api/reports/students?format=json'),
+      leftover ? safeJson('/api/leftover?report=1') : Promise.resolve(null)
     ])
-      .then(([stData, repData]) => {
+      .then(([stData, repData, lvData]) => {
+        const only = leftover ? new Set<number>(((lvData?.rows || []) as any[]).map((r) => r.id)) : null;
         const activeStudents: Student[] = ((stData?.rows || []) as any[])
-          .filter((s) => s.status === 'active' && (committeeId == null || s.committeeId === committeeId));
+          .filter((s) => s.status === 'active' && (only ? only.has(s.id) : committeeId == null || s.committeeId === committeeId));
         const repMap = new Map<number, ReportRow>();
         for (const r of (repData?.rows || [])) {
           repMap.set(r.id, {
@@ -446,7 +448,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث باسم الطالب أو الحلقة..." />
         </div>
-        <a className="sr-xl" href={committeeId != null ? `/api/reports/students?committeeId=${committeeId}` : '/api/reports/students'} download>
+        <a className="sr-xl" href={leftover ? '/api/reports/students?leftover=1' : committeeId != null ? `/api/reports/students?committeeId=${committeeId}` : '/api/reports/students'} download>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" /><path d="M6 8h12M6 12h12M6 16h12M11 6v12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" /></svg>
           إكسل
         </a>
@@ -480,9 +482,9 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
                   <td className="rk">{i + 1}</td>
                   <td className="nm">
                     <button type="button" onClick={(e) => { e.stopPropagation(); openDetail(s); }} className="st-rpt-link">{s.name}</button>
-                    {circleSub(s, admin) && <div className="st-circle-sub">{circleSub(s, admin)}</div>}
+                    {circleSub(s, admin || leftover) && <div className="st-circle-sub">{circleSub(s, admin || leftover)}</div>}
                   </td>
-                  <td className="cc"><span>{circleSub(s, admin) || '—'}</span></td>
+                  <td className="cc"><span>{circleSub(s, admin || leftover) || '—'}</span></td>
                   <td className="n c-t" style={{ color: 'var(--ink2)' }}>{s.target}</td>
                   <td className="n c-m">{s.recorded}</td>
                   {(() => { const left = Math.max(0, s.target - s.recorded); return (

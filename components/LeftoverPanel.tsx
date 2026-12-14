@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Collapse from '@/components/Collapse';
 import ReciterQR from '@/components/ReciterQR';
-import { useBackClose } from '@/lib/useBackClose';
+import LeftoverSheet from '@/components/LeftoverSheet';
 
 type Info = { enabled: boolean; shown: number; finished: number; leftHizbs: number; outside: number };
 const ar = (n: number) => n.toLocaleString('ar-EG');
@@ -13,7 +13,7 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
   const [d, setD] = useState<Info | null>(null);
   const [busy, setBusy] = useState(false);
   const [qr, setQr] = useState(false);
-  useBackClose(qr, () => setQr(false));
+  const closeQr = useCallback(() => setQr(false), []);
   async function load() {
     const r = await fetch('/api/leftover', { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
     if (r) setD(r);
@@ -39,6 +39,8 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
         .lp-a > * { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; cursor: pointer; }
         .lp-a > .pri { background: #3D5A2A; border-color: #3D5A2A; color: #fff; }
         .lp-a > *:disabled { opacity: .6; }
+        .lp-a > * { transition: transform .15s ease, background .2s ease; }
+        .lp-a > *:active { transform: scale(.97); }
         .lp-a svg { width: 17px; height: 17px; flex-shrink: 0; }
       ` }} />
       <Collapse id="leftover" title={<span className="lp-t">لجنة المتبقين<small>{ar(d.shown)} طالب · {ar(d.leftHizbs)} حزب باقي</small></span>}>
@@ -69,15 +71,9 @@ export default function LeftoverPanel({ base }: { base: 'admin' | 'supervisor' }
           </div>
         </div>
       </Collapse>
-      {qr && (
-        <div className="fixed inset-0 grid place-items-center p-4 z-50" style={{ background: 'var(--overlay)' }}
-          role="dialog" aria-modal="true" aria-label="باركود المتبقين" onClick={(e) => e.target === e.currentTarget && setQr(false)}>
-          <div style={{ background: 'var(--card)', borderRadius: 20, padding: '20px 16px', width: '100%', maxWidth: 420 }}>
-            <ReciterQR committeeId={-1} committeeName="المتبقين" />
-            <button type="button" className="u-btn u-btn-g w" style={{ marginTop: 12 }} onClick={() => setQr(false)}>إغلاق</button>
-          </div>
-        </div>
-      )}
+      <LeftoverSheet open={qr} onClose={closeQr} label="باركود المتبقين">
+        <ReciterQR committeeId={-1} committeeName="المتبقين" />
+      </LeftoverSheet>
     </section>
   );
 }

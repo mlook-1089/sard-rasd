@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { students, circles, committees, settings } from '@/lib/schema';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
+import { leftoverIds } from '@/lib/leftover';
 import { loadProgress, emptyProgress, completionPct, scorePct } from '@/lib/progress';
 import { requireRole } from '@/lib/require';
 import { xlsxResponse } from '@/lib/xlsx';
@@ -19,6 +20,8 @@ export async function GET(req: NextRequest) {
 
   // المدير يقدر يصدّر لجنة وحدة (من زر تقرير اللجنة)
   const onlyCommittee = Number(req.nextUrl.searchParams.get('committeeId')) || 0;
+  const lv = (g.session.role === 'supervisor' && g.session.committeeId === -1) || req.nextUrl.searchParams.get('leftover') === '1';
+  const lvIds = lv ? await leftoverIds() : [];
   const [rows, progress, setRows] = await Promise.all([
     db.select({
       id: students.id,
@@ -33,7 +36,9 @@ export async function GET(req: NextRequest) {
       .leftJoin(circles, eq(students.circleId, circles.id))
       .leftJoin(committees, eq(students.committeeId, committees.id))
       // المشرف يشوف طلاب لجنته فقط (فيها أرقام الهوية وجوالات أولياء الأمور)
-      .where(g.session.role === 'supervisor'
+      .where(lv
+        ? inArray(students.id, lvIds.length ? lvIds : [-1])
+        : g.session.role === 'supervisor'
         ? eq(students.committeeId, g.session.committeeId ?? -1)
         : onlyCommittee ? eq(students.committeeId, onlyCommittee) : undefined)
       .orderBy(students.name),
