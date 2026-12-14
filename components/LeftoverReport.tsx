@@ -1,9 +1,12 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { committeeNumber } from '@/lib/committeeLabel';
 
 type Row = { id: number; name: string; circle: string | null; committee: string | null; planned: number; done: number; left: number };
 type Sort = 'left' | 'circle' | 'committee' | 'name';
 const SORTS: [Sort, string][] = [['left', 'الأكثر باقي'], ['circle', 'الحلقة'], ['committee', 'اللجنة'], ['name', 'الاسم']];
+// نفس التقارير: [رقم اللجنة] الحلقة
+const sub = (r: Row) => `${r.committee ? `[${committeeNumber(r.committee) ?? r.committee}] ` : ''}${r.circle || ''}`.trim();
 const ar = (n: number) => n.toLocaleString('ar-EG');
 
 /** تقرير طلاب «لجنة المتبقين»: ترتيب وتجميع حسب الحلقة/اللجنة/الباقي. */
@@ -93,7 +96,7 @@ export default function LeftoverReport() {
               <div className="lr-r" key={r.id}>
                 <div className="lr-n">{r.name}</div>
                 <div className={r.left ? 'lr-v' : 'lr-v ok'}>{r.left ? <><b>{ar(r.left)}</b><small>من {ar(r.planned)}</small></> : <b>✓ خلّص</b>}</div>
-                <div className="lr-m">{[sort !== 'circle' && r.circle, sort !== 'committee' && r.committee].filter(Boolean).join(' · ') || ' '}</div>
+                <div className="lr-m">{sub(r) || ' '}</div>
                 <div className="lr-bar"><i style={{ width: `${r.planned ? Math.round((r.done / r.planned) * 100) : 0}%` }} /></div>
               </div>
             ))}
