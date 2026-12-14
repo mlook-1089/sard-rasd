@@ -1,0 +1,50 @@
+import { NextResponse } from 'next/server';
+import { sql, eq } from 'drizzle-orm';
+import { db } from '@/lib/db';
+import { settings } from '@/lib/schema';
+import { requireRole } from '@/lib/require';
+import { getActiveProgramId } from '@/lib/activeProgram';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/**
+ * «لجنة المتبقين»: لجنة عرض مؤقتة تجمع كل طالب باقي له أحزاب من كل اللجان.
+ * الطالب يبقى في لجنته الأصلية؛ هنا بس التفعيل والطلاب المخفيين.
+ */
+export async function GET() {
+  const g = await requireRole(['admin']);
+  if (!g.ok) return g.res;
+  const [s] = await db.select({ enabled: settings.leftoverEnabled, hidden: settings.leftoverHidden }).from(settings).where(eq(settings.id, 1)).limit(1);
+  const pid = await getActiveProgramId();
+  const prog = pid ? sql`and (s.program_id = ${pid} or s.program_id is null)` : sql``;
+  const res: any = await db.execute(sql`
+    select st.id, st.name, ci.name as circle, cm.name as committee,
+      (select count(*) from student_hizbs h where h.student_id = st.id)::int
+      - (select count(distinct s.hizb_number) from sessions s join student_hizbs h on h.student_id = s.student_id and h.hizb_number = s.hizb_number
+         where s.student_id = st.id and not s.cancelled and s.ended_at is not null and s.passed is not null ${prog})::int as "left"
+    from students st
+    left join circles ci on ci.id = st.circle_id
+    left join committees cm on cm.id = st.committee_id
+    where st.status = 'active'
+    order by st.name`);
+  const rows = (res.rows ?? res) as { id: number; name: string; circle: string | null; committee: string | null; left: number }[];
+  return NextResponse.json({
+    enabled: !!s?.enabled,
+    hidden: (s?.hidden as number[]) || [],
+    students: rows.filter((r) => Number(r.left) > 0)
+  });
+}
+
+export async function PATCH(req: Request) {
+  const g = await requireRole(['admin']);
+  if (!g.ok) return g.res;
+  const b = await req.json().catch(() => ({}));
+  const patch: any = {};
+  if ('enabled' in b) patch.leftoverEnabled = !!b.enabled;
+  if ('hidden' in b && Array.isArray(b.hidden)) {
+    patch.leftoverHidden = Array.from(new Set(b.hidden.map((x: unknown) => Math.floor(Number(x))).filter((x: number) => x > 0))).slice(0, 2000);
+  }
+  if (Object.keys(patch).length) await db.update(settings).set(patch).where(eq(settings.id, 1));
+  return NextResponse.json({ ok: true });
+}

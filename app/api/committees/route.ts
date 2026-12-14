@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { committees, students, studentHizbs } from '@/lib/schema';
+import { committees, students, studentHizbs, settings } from '@/lib/schema';
 import { and, eq, count, inArray, sql } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
 import { sortCommittees } from '@/lib/committeeOrder';
@@ -8,7 +8,7 @@ import { sortCommittees } from '@/lib/committeeOrder';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: Request) {
   // Reciter needs this list too to pick which committee to record for.
   const g = await requireRole(['admin', 'supervisor', 'reciter']);
   if (!g.ok) return g.res;
@@ -32,6 +32,10 @@ export async function GET() {
     }
     return { ...c, studentsCount: k?.c ?? 0, hizbsCount };
   }));
+  if (new URL(req.url).searchParams.get('withLeftover') === '1' && g.session.role !== 'supervisor') {
+    const [s] = await db.select({ on: settings.leftoverEnabled }).from(settings).where(eq(settings.id, 1)).limit(1);
+    if (s?.on) return NextResponse.json({ rows: [{ id: -1, name: 'المتبقين', isLeftover: true }, ...withCounts] });
+  }
   return NextResponse.json({ rows: withCounts });
 }
 

@@ -78,12 +78,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   const b = await req.json();
-  const committeeId = session.role === 'supervisor'
+  const studentId = Math.max(0, Math.floor(Number(b.studentId) || 0));
+  const leftover = session.role !== 'supervisor' && Math.floor(Number(b.committeeId) || 0) === -1;
+  let committeeId = session.role === 'supervisor'
     ? session.committeeId
     : Math.max(0, Math.floor(Number(b.committeeId) || 0));
+  if (leftover && studentId) {
+    const [st] = await db.select({ c: students.committeeId }).from(students).where(eq(students.id, studentId)).limit(1);
+    committeeId = st?.c ?? 0;
+  }
   if (!committeeId) return NextResponse.json({ error: 'اللجنة مطلوبة' }, { status: 400 });
 
-  const studentId = Math.max(0, Math.floor(Number(b.studentId) || 0));
   const hizbNumber = Math.max(0, Math.floor(Number(b.hizbNumber) || 0));
   if (!studentId || hizbNumber < 1 || hizbNumber > 60) {
     return NextResponse.json({ error: 'بيانات الطالب أو الحزب غير صالحة' }, { status: 400 });
@@ -97,7 +102,7 @@ export async function POST(req: Request) {
     .from(attendance)
     .where(and(eq(attendance.studentId, studentId), eq(attendance.programId, activeId)))
     .limit(1);
-  if (att && att.status === 'absent') {
+  if (!leftover && att && att.status === 'absent') {
     return NextResponse.json({ error: 'لا يمكن تسميع طالب مسجل غائباً في التحضير' }, { status: 400 });
   }
 

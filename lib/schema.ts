@@ -44,6 +44,9 @@ export const settings = pgTable('settings', {
   reciterPasswordHash: text('reciter_password_hash').notNull(),
   // ===== تكامل ناظم =====
   nazemEnabled: boolean('nazem_enabled').default(false).notNull(),
+  // «لجنة المتبقين» المؤقتة: تفعيلها، والطلاب المخفيين منها
+  leftoverEnabled: boolean('leftover_enabled').default(false).notNull(),
+  leftoverHidden: jsonb('leftover_hidden').$type<number[]>().default([]).notNull(),
   nazemCompanyId: integer('nazem_company_id'),           // معرف اللجنة/المجمع في ناظم
   nazemDefaultReaderId: integer('nazem_default_reader_id'), // reader_id الافتراضي عند تعذر الربط
   // خريطة: student.id (محلي) → nazem_student_id

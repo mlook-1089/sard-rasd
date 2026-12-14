@@ -13,7 +13,7 @@ export default function AdminRecord({ name }: { name: string }) {
   const [busyMsg, setBusyMsg] = useState('');
 
   useEffect(() => {
-    fetch('/api/committees').then((r) => r.json()).then((d) => setCommittees(d.rows || [])).catch(() => {});
+    fetch('/api/committees?withLeftover=1').then((r) => r.json()).then((d) => setCommittees(d.rows || [])).catch(() => {});
     try {
       const act = JSON.parse(localStorage.getItem('rasd_active_session') || 'null');
       const saved = Number(localStorage.getItem(KEY) || 0);
