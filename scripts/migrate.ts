@@ -257,6 +257,9 @@ async function main() {
   await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS nazem_uploaded_at TIMESTAMP`;
   await sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS nazem_error TEXT`;
   await sql`CREATE INDEX IF NOT EXISTS sessions_nazem_uploaded_idx ON sessions(nazem_uploaded_at)`;
+  // v9: حماية ضد تكرار الرفع (قفل + حالة مزامنة لكل طالب)
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS nazem_upload_lock_at TIMESTAMP`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS nazem_sync_state JSONB NOT NULL DEFAULT '{}'::jsonb`;
   await sql`UPDATE students s SET exam_hizbs = m.h
     FROM (SELECT student_id, jsonb_agg(hizb_number ORDER BY hizb_number) AS h
           FROM student_hizbs WHERE is_mandatory GROUP BY student_id) m

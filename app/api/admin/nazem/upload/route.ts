@@ -1,25 +1,18 @@
 import { NextResponse } from 'next/server';
-import { and, asc, eq, gte, isNotNull, isNull, lte, inArray } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, isNull, lte, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { sessions as sessionsTbl, students as studentsTbl, settings } from '@/lib/schema';
 import { requireRole } from '@/lib/require';
 import { getNazemCreds } from '@/lib/nazemCreds';
-import { newJar, login, postSession } from '@/lib/nazem';
+import { newJar, login, postSession, getCompanyStudents } from '@/lib/nazem';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** ناظم يسجّل الوحدات بالأجزاء (1..30). كل جزء = حزبان:
  *   جزء 1 = حزب 1 + حزب 2، جزء 2 = حزب 3 + حزب 4 ... جزء 30 = حزب 59 + حزب 60.
- *   لذلك نرفع جزءاً واحداً إلى ناظم كلما اكتمل تسميع حزبيه الاثنين (نجاحاً) عندنا،
- *   ونؤشّر كلتا الجلستين كـ«رُفعت» حتى لا تُرفع مجدداً.
  */
-function hizbToJuz(hizbNumber: number): number {
-  return Math.ceil(hizbNumber / 2);
-}
-function juzHizbs(juz: number): [number, number] {
-  return [juz * 2 - 1, juz * 2];
-}
+function hizbToJuz(hizbNumber: number): number { return Math.ceil(hizbNumber / 2); }
 
 export type UploadRow = {
   juz: number;
@@ -29,22 +22,31 @@ export type UploadRow = {
   sessionIds: number[];
   firstHizbSessionId: number | null;
   secondHizbSessionId: number | null;
-  startedAt: string | null;   // توقيت آخر جلسة في الجزء
+  startedAt: string | null;
   status?: 'uploaded' | 'skipped' | 'failed';
   message?: string;
 };
 
-/**
- * body (كله اختياري):
- *   {
- *     programId?: number,
- *     from?: 'YYYY-MM-DD',       // على startedAt
- *     to?: 'YYYY-MM-DD',
- *     dryRun?: boolean,          // true: معاينة بلا رفع
- *     limit?: number             // أقصى عدد أجزاء للرفع (الافتراضي 100)
- *   }
- * ملاحظة: جميع الأجزاء المرفوعة لازم تكون ناجحة الحزبين. لا يُرفع جزء ناقص.
- */
+const LOCK_TIMEOUT_MINUTES = 15;
+
+async function acquireLock(): Promise<boolean> {
+  // تحديث شرطي: نضع القفل فقط إذا كان فارغاً أو قديماً جداً
+  const res: any = await db.execute(sql`
+    UPDATE settings
+    SET nazem_upload_lock_at = NOW()
+    WHERE id = 1
+      AND (nazem_upload_lock_at IS NULL
+           OR nazem_upload_lock_at < NOW() - INTERVAL '${sql.raw(String(LOCK_TIMEOUT_MINUTES))} minutes')
+    RETURNING id
+  `);
+  const rows = res?.rows || res || [];
+  return Array.isArray(rows) ? rows.length > 0 : false;
+}
+
+async function releaseLock(): Promise<void> {
+  await db.execute(sql`UPDATE settings SET nazem_upload_lock_at = NULL WHERE id = 1`);
+}
+
 export async function POST(req: Request) {
   const auth = await requireRole(['admin']);
   if (!auth.ok) return auth.res;
@@ -55,21 +57,51 @@ export async function POST(req: Request) {
 
   const [s] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
   if (!s) return NextResponse.json({ ok: false, error: 'لا توجد إعدادات' }, { status: 500 });
-  if (!s.nazemEnabled) {
-    return NextResponse.json({ ok: false, error: 'تكامل ناظم معطّل في الإعدادات' }, { status: 400 });
-  }
-  if (!s.nazemCompanyId) {
-    return NextResponse.json({ ok: false, error: 'لم يتم اختيار لجنة ناظم' }, { status: 400 });
-  }
+  if (!s.nazemEnabled) return NextResponse.json({ ok: false, error: 'تكامل ناظم معطّل في الإعدادات' }, { status: 400 });
+  if (!s.nazemCompanyId) return NextResponse.json({ ok: false, error: 'لم يتم اختيار لجنة ناظم' }, { status: 400 });
   const studentMap = (s.nazemStudentMap || {}) as Record<string, number>;
   const readerMap = (s.nazemReaderMap || {}) as Record<string, number>;
   const defaultReader = s.nazemDefaultReaderId || null;
+  const syncState: Record<string, number> = { ...(s.nazemSyncState || {}) };
 
   const creds = await getNazemCreds();
   if (!creds) return NextResponse.json({ ok: false, error: 'لا توجد بيانات اعتماد محفوظة' }, { status: 400 });
 
-  // كل الجلسات الناجحة غير المرفوعة بعد (داخل نطاق التاريخ إن وُجد).
-  // نحتاج هذه لنعرف أي الأجزاء اكتمل حزباها.
+  // ===== 1) القفل — منع تشغيل الرفع من جلستين في نفس الوقت =====
+  if (!dryRun) {
+    const got = await acquireLock();
+    if (!got) {
+      return NextResponse.json({
+        ok: false,
+        error: `هناك عملية رفع جارية بالفعل. انتظر حتى تنتهي أو حتى تمر ${LOCK_TIMEOUT_MINUTES} دقيقة.`
+      }, { status: 409 });
+    }
+  }
+
+  try {
+    return await doUpload({
+      body, dryRun, limit, companyId: s.nazemCompanyId, studentMap, readerMap, defaultReader,
+      creds, syncState
+    });
+  } finally {
+    if (!dryRun) await releaseLock();
+  }
+}
+
+async function doUpload(ctx: {
+  body: any;
+  dryRun: boolean;
+  limit: number;
+  companyId: number;
+  studentMap: Record<string, number>;
+  readerMap: Record<string, number>;
+  defaultReader: number | null;
+  creds: { username: string; password: string };
+  syncState: Record<string, number>;
+}) {
+  const { body, dryRun, limit, companyId, studentMap, readerMap, defaultReader, creds, syncState } = ctx;
+
+  // ===== 2) استعلام جلسات الرفع المرشّحة =====
   const where: any[] = [
     isNotNull(sessionsTbl.endedAt),
     eq(sessionsTbl.cancelled, false),
@@ -98,7 +130,7 @@ export async function POST(req: Request) {
     .where(and(...where))
     .orderBy(asc(sessionsTbl.startedAt));
 
-  // بناء خريطة (studentId → juz → {first, second})
+  // بناء دِلاء (studentId → juz → {first, second})
   type HalfInfo = { id: number; reciterName: string; startedAt: Date };
   type JuzBucket = { first: HalfInfo | null; second: HalfInfo | null; studentName: string | null };
   const byStudent = new Map<number, Map<number, JuzBucket>>();
@@ -112,7 +144,6 @@ export async function POST(req: Request) {
     if (!perJuz.has(juz)) perJuz.set(juz, { first: null, second: null, studentName: r.studentName });
     const bucket = perJuz.get(juz)!;
     const info: HalfInfo = { id: r.id, reciterName: r.reciterName, startedAt: new Date(r.startedAt) };
-    // لو تكرّرت جلسات لنفس الحزب، نأخذ الأقدم (أول جلسة ناجحة) للحفاظ على ترتيب التسميع
     if (isFirst) {
       if (!bucket.first || info.startedAt < bucket.first.startedAt) bucket.first = info;
     } else {
@@ -120,7 +151,6 @@ export async function POST(req: Request) {
     }
   }
 
-  // بناء قائمة الأجزاء المكتملة (كلا الحزبين) — بترتيب زمني يستند لآخر حزب اكتمل في الجزء
   type Complete = {
     studentId: number;
     studentName: string | null;
@@ -130,52 +160,95 @@ export async function POST(req: Request) {
     completedAt: Date;
   };
   const complete: Complete[] = [];
-  // كذلك الأجزاء الناقصة (نصف فقط) — نعرضها كـ«متخطّاة» في التقرير حتى يعرف المدير سبب عدم الرفع
-  type Partial = {
-    studentId: number;
-    studentName: string | null;
-    juz: number;
-    half: HalfInfo;
-    missingHizb: number; // رقم الحزب الناقص
-  };
-  const partial: Partial[] = [];
+  const partial: { studentId: number; studentName: string | null; juz: number; half: HalfInfo; missingHizb: number }[] = [];
 
   for (const [studentId, perJuz] of byStudent) {
     for (const [juz, bucket] of perJuz) {
       if (bucket.first && bucket.second) {
-        const completedAt = bucket.first.startedAt > bucket.second.startedAt
-          ? bucket.first.startedAt : bucket.second.startedAt;
-        complete.push({
-          studentId,
-          studentName: bucket.studentName,
-          juz,
-          first: bucket.first,
-          second: bucket.second,
-          completedAt
-        });
+        const completedAt = bucket.first.startedAt > bucket.second.startedAt ? bucket.first.startedAt : bucket.second.startedAt;
+        complete.push({ studentId, studentName: bucket.studentName, juz, first: bucket.first, second: bucket.second, completedAt });
       } else {
         const half = (bucket.first || bucket.second)!;
         const missingHizb = bucket.first ? juz * 2 : juz * 2 - 1;
-        partial.push({
-          studentId,
-          studentName: bucket.studentName,
-          juz,
-          half,
-          missingHizb
-        });
+        partial.push({ studentId, studentName: bucket.studentName, juz, half, missingHizb });
       }
     }
   }
-  // رتّب المكتملة زمنياً — مهم لأن ناظم يزيد العدّاد مع كل رفع
   complete.sort((a, b) => a.completedAt.getTime() - b.completedAt.getTime());
-
-  // اقطع عند السقف
   const toProcess = complete.slice(0, limit);
 
-  // بناء التقرير: مكتملة أولاً ثم الناقصة
+  // ===== 3) تسجيل الدخول + جلب عدّادات ناظم للطلاب (استدعاء واحد لكل اللجنة) =====
+  const jar = newJar();
+  try {
+    await login(jar, creds.username, creds.password);
+  } catch (e: any) {
+    return NextResponse.json({ ok: false, error: e?.message || 'فشل تسجيل الدخول إلى ناظم' }, { status: 400 });
+  }
+  // nazemId → current units_count
+  const nazemCountMap = new Map<number, number>();
+  try {
+    const nazemStudents = await getCompanyStudents(jar, companyId);
+    for (const st of nazemStudents) {
+      nazemCountMap.set(st.id, st.getStudentCurrentRank?.units_count ?? 0);
+    }
+  } catch (e: any) {
+    return NextResponse.json({ ok: false, error: `تعذّر قراءة عدّادات ناظم: ${e?.message || ''}` }, { status: 400 });
+  }
+
+  // ===== 4) تقييم كل طالب قبل الرفع =====
+  // لكل طالب: هل القيمة في ناظم تتطابق مع آخر ما نعرفه؟
+  type StudentPlan = {
+    localStudentId: number;
+    nazemStudentId: number;
+    currentNazemCount: number;
+    expectedNazemCount: number | null; // null = أول مرة
+    status: 'ok' | 'first-time' | 'mismatch' | 'exceeds-30' | 'unmapped';
+    reason?: string;
+  };
+  const studentPlans = new Map<number, StudentPlan>();
+  for (const c of toProcess) {
+    if (studentPlans.has(c.studentId)) continue;
+    const nazemId = studentMap[String(c.studentId)];
+    if (!nazemId) {
+      studentPlans.set(c.studentId, {
+        localStudentId: c.studentId, nazemStudentId: 0,
+        currentNazemCount: 0, expectedNazemCount: null,
+        status: 'unmapped', reason: 'الطالب غير مربوط بناظم'
+      });
+      continue;
+    }
+    const currentCount = nazemCountMap.get(nazemId) ?? 0;
+    const lastKnown = syncState[String(nazemId)];
+    // كم جزءاً سيُرفع لهذا الطالب في هذه الدفعة؟
+    const studentJuzCount = toProcess.filter((x) => x.studentId === c.studentId).length;
+    if (currentCount + studentJuzCount > 30) {
+      studentPlans.set(c.studentId, {
+        localStudentId: c.studentId, nazemStudentId: nazemId,
+        currentNazemCount: currentCount, expectedNazemCount: lastKnown ?? null,
+        status: 'exceeds-30',
+        reason: `عدّاد ناظم الحالي ${currentCount} + ${studentJuzCount} أجزاء جديدة = ${currentCount + studentJuzCount} (يتجاوز 30)`
+      });
+      continue;
+    }
+    if (lastKnown !== undefined && currentCount !== lastKnown) {
+      studentPlans.set(c.studentId, {
+        localStudentId: c.studentId, nazemStudentId: nazemId,
+        currentNazemCount: currentCount, expectedNazemCount: lastKnown,
+        status: 'mismatch',
+        reason: `عدّاد ناظم الآن ${currentCount}، لكن آخر ما نعرفه بعد رفعنا كان ${lastKnown}. تَغيّر خارج هذه المنصّة — تَخَطّي للحماية من التكرار. (أعد ضبط حالة المزامنة لتجاوز هذا)`
+      });
+      continue;
+    }
+    studentPlans.set(c.studentId, {
+      localStudentId: c.studentId, nazemStudentId: nazemId,
+      currentNazemCount: currentCount, expectedNazemCount: lastKnown ?? null,
+      status: lastKnown === undefined ? 'first-time' : 'ok'
+    });
+  }
+
+  // ===== 5) بناء التقرير =====
   const report: UploadRow[] = [];
   for (const c of toProcess) {
-    // اختر اسم المسمع من جلسة الحزب الثاني (آخر ما اكتمل)؛ لو قيمتها غائبة استخدم الأول
     const laterHalf = c.first.startedAt > c.second.startedAt ? c.first : c.second;
     report.push({
       juz: c.juz,
@@ -203,34 +276,35 @@ export async function POST(req: Request) {
     });
   }
 
+  // ===== 6) معاينة أم رفع فعلي؟ =====
   if (dryRun) {
     for (let i = 0; i < toProcess.length; i++) {
       const c = toProcess[i];
-      const nStudent = studentMap[String(c.studentId)];
-      if (!nStudent) { report[i].status = 'skipped'; report[i].message = 'الطالب غير مربوط بناظم'; continue; }
+      const plan = studentPlans.get(c.studentId)!;
+      if (plan.status === 'unmapped') { report[i].status = 'skipped'; report[i].message = plan.reason; continue; }
+      if (plan.status === 'exceeds-30') { report[i].status = 'skipped'; report[i].message = plan.reason; continue; }
+      if (plan.status === 'mismatch') { report[i].status = 'skipped'; report[i].message = plan.reason; continue; }
       const nReader = readerMap[report[i].reciterName] || defaultReader;
       if (!nReader) { report[i].status = 'skipped'; report[i].message = `لا يوجد مسمع ناظم مربوط للاسم «${report[i].reciterName}»`; continue; }
       report[i].status = 'uploaded';
-      report[i].message = `→ ناظم: student=${nStudent}, reader=${nReader}, جزء ${c.juz}`;
+      report[i].message = `→ ناظم: student=${plan.nazemStudentId}, reader=${nReader}, جزء ${c.juz} (عدّاد ناظم الآن=${plan.currentNazemCount})`;
     }
     return NextResponse.json({ ok: true, dryRun: true, report, summary: buildSummary(report) });
   }
 
-  // تسجيل الدخول مرة واحدة
-  const jar = newJar();
-  try {
-    await login(jar, creds.username, creds.password);
-  } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message || 'فشل تسجيل الدخول إلى ناظم' }, { status: 400 });
+  // ===== 7) الرفع الفعلي =====
+  // عدّاد متوقّع لكل طالب أثناء الرفع — يتزايد مع كل POST ناجح
+  const runningCount = new Map<number, number>();
+  for (const [sid, plan] of studentPlans) {
+    runningCount.set(sid, plan.currentNazemCount);
   }
 
-  // الرفع المتسلسل — جزء واحد لكل POST
   for (let i = 0; i < toProcess.length; i++) {
     const c = toProcess[i];
-    const nStudent = studentMap[String(c.studentId)];
-    if (!nStudent) {
+    const plan = studentPlans.get(c.studentId)!;
+    if (plan.status === 'unmapped' || plan.status === 'exceeds-30' || plan.status === 'mismatch') {
       report[i].status = 'skipped';
-      report[i].message = 'الطالب غير مربوط بناظم';
+      report[i].message = plan.reason!;
       continue;
     }
     const nReader = readerMap[report[i].reciterName] || defaultReader;
@@ -240,11 +314,13 @@ export async function POST(req: Request) {
       continue;
     }
     try {
-      const res = await postSession(jar, nStudent, nReader, true);
+      const res = await postSession(jar, plan.nazemStudentId, nReader, true);
       if (res.ok) {
+        const newCount = (runningCount.get(c.studentId) ?? plan.currentNazemCount) + 1;
+        runningCount.set(c.studentId, newCount);
+        syncState[String(plan.nazemStudentId)] = newCount;
         report[i].status = 'uploaded';
-        report[i].message = `تم رفع الجزء ${c.juz} (student=${nStudent}, reader=${nReader})`;
-        // أشّر الحزبين كلاهما كمرفوعَين
+        report[i].message = `تم رفع الجزء ${c.juz} (student=${plan.nazemStudentId}, reader=${nReader}, عدّاد ناظم=${newCount})`;
         await db.update(sessionsTbl).set({
           nazemUploadedAt: new Date(),
           nazemError: null
@@ -267,6 +343,9 @@ export async function POST(req: Request) {
       }).where(inArray(sessionsTbl.id, [c.first.id, c.second.id]));
     }
   }
+
+  // حفظ حالة المزامنة
+  await db.update(settings).set({ nazemSyncState: syncState }).where(eq(settings.id, 1));
 
   return NextResponse.json({ ok: true, report, summary: buildSummary(report) });
 }

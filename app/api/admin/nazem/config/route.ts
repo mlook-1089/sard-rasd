@@ -20,7 +20,9 @@ export async function GET() {
     studentMap: s?.nazemStudentMap || {},
     readerMap: s?.nazemReaderMap || {},
     hasCredentials: !!creds,
-    username: creds?.username || ''
+    username: creds?.username || '',
+    syncStateCount: Object.keys((s?.nazemSyncState || {}) as Record<string, number>).length,
+    uploadLockActive: !!s?.nazemUploadLockAt
   });
 }
 
@@ -56,6 +58,12 @@ export async function POST(req: Request) {
     await saveNazemCreds(body.username.trim(), body.password);
   } else if (body.clearCredentials) {
     await clearNazemCreds();
+  }
+
+  // إعادة ضبط حالة المزامنة — بعدها سيتعامل الرفع مع كل طالب كأنه «أول مرة»
+  // ويعتمد عدّاد ناظم الحالي خط أساس. يُستخدم إذا تم تعديل خارج المنصّة عمداً.
+  if (body.resetSyncState) {
+    patch.nazemSyncState = {};
   }
 
   await db.update(settings).set(patch).where(eq(settings.id, 1));

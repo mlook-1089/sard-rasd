@@ -50,6 +50,10 @@ export default function NazemPage() {
   const [summary, setSummary] = useState<{ total: number; uploaded: number; skipped: number; failed: number } | null>(null);
   const [msg, setMsg] = useState<null | { ok: boolean; text: string }>(null);
 
+  // ===== Sync state =====
+  const [syncStateCount, setSyncStateCount] = useState(0);
+  const [uploadLockActive, setUploadLockActive] = useState(false);
+
   // ===== Loaders =====
   const loadConfig = useCallback(async () => {
     const res = await fetch('/api/admin/nazem/config', { cache: 'no-store' });
@@ -61,6 +65,8 @@ export default function NazemPage() {
     setReaderMap(d.readerMap || {});
     setHasCreds(!!d.hasCredentials);
     setUsername(d.username || '');
+    setSyncStateCount(d.syncStateCount || 0);
+    setUploadLockActive(!!d.uploadLockActive);
     return d;
   }, []);
   useEffect(() => { loadConfig(); }, [loadConfig]);
@@ -186,6 +192,17 @@ export default function NazemPage() {
           <p className="text-sm mb-3" style={{ color: 'var(--ink2)' }}>
             كل الأجزاء المكتملة (حزباها ناجحة) غير المرفوعة بعد ستُرفع إلى ناظم باستخدام الربط المحفوظ.
           </p>
+
+          {/* شريط حماية ضد التكرار */}
+          <div className="text-xs mb-3" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--card)', border: '1px solid var(--line)' }}>
+            🛡 <strong>حماية ضد التكرار:</strong>
+            {' '}قفل خادم يمنع التشغيل من متصفحين،
+            تحقّق من عدّاد ناظم قبل كل طالب،
+            تَخَطّي للطلاب الذين تغيّر عدّادهم في ناظم خارج هذه المنصّة.
+            {syncStateCount > 0 && <> حالة مزامنة محفوظة لـ <strong>{syncStateCount}</strong> طالب.</>}
+            {uploadLockActive && <> <span style={{ color: 'var(--bad)' }}>⚠ القفل نشط — عملية رفع أخرى جارية.</span></>}
+          </div>
+
           <div className="flex gap-2 flex-wrap">
             <button className="u-btn u-btn-s" onClick={() => runUpload(true)} disabled={uploading}>
               {uploading ? '...' : 'معاينة (كم جزء جاهز؟)'}
@@ -193,6 +210,18 @@ export default function NazemPage() {
             <button className="u-btn u-btn-ok lg" onClick={() => runUpload(false)} disabled={uploading} style={{ fontWeight: 700 }}>
               {uploading ? '... جاري الرفع' : '🚀 ارفع كل الأجزاء الجاهزة الآن'}
             </button>
+            {syncStateCount > 0 && (
+              <button
+                className="u-btn sm"
+                onClick={async () => {
+                  if (!confirm(`إعادة ضبط حالة المزامنة لـ ${syncStateCount} طالب؟ بعدها سيُعتمد عدّاد ناظم الحالي خطَّ أساس جديد. هذا لا يحذف جلسات محفوظة.`)) return;
+                  await saveConfig({ resetSyncState: true });
+                }}
+                style={{ color: 'var(--ink3)' }}
+              >
+                إعادة ضبط المزامنة
+              </button>
+            )}
           </div>
         </section>
       )}

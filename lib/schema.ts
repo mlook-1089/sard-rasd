@@ -55,6 +55,11 @@ export const settings = pgTable('settings', {
   nazemStudentMap: jsonb('nazem_student_map').$type<Record<string, number>>().default({}).notNull(),
   // خريطة: اسم المسمع (نص الجلسة) → nazem_reader_id
   nazemReaderMap: jsonb('nazem_reader_map').$type<Record<string, number>>().default({}).notNull(),
+  // قفل عملية الرفع — غير null = هناك رفع جارٍ منذ هذا الوقت
+  nazemUploadLockAt: timestamp('nazem_upload_lock_at'),
+  // حالة المزامنة لكل طالب: { "<nazem_student_id>": last_known_units_count }
+  // نستعملها للكشف عن التكرار: لو تطابقت القيمة الحالية في ناظم مع آخر ما نعرفه، الرفع آمن.
+  nazemSyncState: jsonb('nazem_sync_state').$type<Record<string, number>>().default({}).notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull()
 });
 
