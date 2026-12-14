@@ -12,32 +12,41 @@ export const dynamic = 'force-dynamic';
  * «لجنة المتبقين»: لجنة عرض مؤقتة تجمع كل طالب باقي له أحزاب من كل اللجان.
  * الطالب يبقى في لجنته الأصلية؛ هنا بس التفعيل والطلاب المخفيين.
  */
-async function remainingStudents() {
+async function studentProgress() {
   const pid = await getActiveProgramId();
   const prog = pid ? sql`and (s.program_id = ${pid} or s.program_id is null)` : sql``;
   const res: any = await db.execute(sql`
     select st.id, st.name, ci.name as circle, cm.name as committee,
-      (select count(*) from student_hizbs h where h.student_id = st.id)::int
-      - (select count(distinct s.hizb_number) from sessions s join student_hizbs h on h.student_id = s.student_id and h.hizb_number = s.hizb_number
-         where s.student_id = st.id and not s.cancelled and s.ended_at is not null and s.passed is not null ${prog})::int as "left"
+      (select count(*) from student_hizbs h where h.student_id = st.id)::int as planned,
+      (select count(distinct s.hizb_number) from sessions s join student_hizbs h on h.student_id = s.student_id and h.hizb_number = s.hizb_number
+         where s.student_id = st.id and not s.cancelled and s.ended_at is not null and s.passed is not null ${prog})::int as done
     from students st
     left join circles ci on ci.id = st.circle_id
     left join committees cm on cm.id = st.committee_id
     where st.status = 'active'
     order by st.name`);
-  const rows = (res.rows ?? res) as { id: number; name: string; circle: string | null; committee: string | null; left: number }[];
-  return rows.filter((r) => Number(r.left) > 0);
+  const rows = (res.rows ?? res) as { id: number; name: string; circle: string | null; committee: string | null; planned: number; done: number }[];
+  return rows.map((r) => ({ ...r, planned: Number(r.planned), done: Number(r.done), left: Math.max(0, Number(r.planned) - Number(r.done)) }));
+}
+
+async function remainingStudents() {
+  return (await studentProgress()).filter((r) => r.left > 0);
 }
 
 const isLeftoverSup = (s: { role: string; committeeId?: number }) => s.role === 'supervisor' && s.committeeId === -1;
 
-export async function GET() {
+export async function GET(req: Request) {
   const g = await requireRole(['admin', 'supervisor']);
   if (!g.ok) return g.res;
   if (g.session.role === 'supervisor' && !isLeftoverSup(g.session)) return NextResponse.json({ error: 'unauthorized' }, { status: 403 });
   const [s] = await db.select({ enabled: settings.leftoverEnabled, hidden: settings.leftoverHidden, list: settings.leftoverList }).from(settings).where(eq(settings.id, 1)).limit(1);
   const list = (s?.list as number[]) || [];
   const hidden = (s?.hidden as number[]) || [];
+  if (new URL(req.url).searchParams.get('report')) {
+    // تقرير طلاب القائمة الحالية (بما فيهم اللي خلّصوا)
+    const ids = new Set(list.filter((id) => !hidden.includes(id)));
+    return NextResponse.json({ rows: (await studentProgress()).filter((r) => ids.has(r.id)) }, { headers: { 'Cache-Control': 'no-store' } });
+  }
   const rem = await remainingStudents();
   const remMap = new Map(rem.map((r) => [r.id, Number(r.left)]));
   const inList = list.filter((id) => !hidden.includes(id));

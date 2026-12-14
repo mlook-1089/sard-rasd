@@ -199,7 +199,7 @@ export default async function AdminHome() {
         </section>
       )}
 
-      <LeftoverPanel recordHref="/admin/record?committee=-1" />
+      <LeftoverPanel base="admin" />
 
       <LiveSessionsPanel scope="all" allowCancel />
 

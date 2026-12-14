@@ -22,7 +22,7 @@ export default async function SupervisorHome() {
   if (s.committeeId === -1) {
     return (
       <div className="u-page" style={{ display: 'grid', gap: 12 }}>
-        <LeftoverPanel recordHref="/supervisor/record" />
+        <LeftoverPanel base="supervisor" />
         <LiveSessionsPanel scope="mine" allowCancel />
       </div>
     );
