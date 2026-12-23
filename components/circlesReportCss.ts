@@ -31,15 +31,24 @@ export const REPORT_CSS = `
         .cr-table td.zero { color: var(--ink3); opacity: .6; }
         .cr-table td.ch { width: 1%; color: var(--ink3); opacity: .55; padding-inline: 2px 10px; }
         .cr-table tr.on td.ch svg { transform: rotate(-90deg); }
-        .at-more td { background: color-mix(in srgb, var(--brand) 4%, var(--card)); padding: 10px 14px 12px; text-align: start; font-weight: 600; font-size: 13.5px; }
-        .at-more dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; }
-        .at-more dt { font-weight: 800; } .at-more dd { margin: 0; color: var(--ink); line-height: 1.75; }
-        .at-more dd span { white-space: nowrap; } .at-more dd em { font-style: normal; color: var(--ink3); font-size: 12px; margin-inline-start: 4px; }
+        .cr-table .at-more td { background: color-mix(in srgb, var(--brand) 4%, var(--card)); padding: 2px 14px 4px; text-align: start; }
+        .at-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); column-gap: 28px; }
+        .at-list li { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+        .at-list .n { flex: 1; min-width: 0; font-weight: 700; color: var(--ink); }
+        .at-list .tm { flex: none; height: 40px; min-width: 52px; padding: 0 6px; border: 0; background: none; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink2); cursor: pointer; text-decoration: underline; text-decoration-color: var(--ink3); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+        .at-list .s { flex: none; min-width: 58px; font-size: 12.5px; font-weight: 800; color: var(--ink3); }
+        .at-list .s::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-inline-end: 6px; }
+        .at-list .present .s { color: var(--ok); } .at-list .late .s { color: var(--warn); } .at-list .absent .s { color: var(--bad); }
+        .at-ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(0,20,35,.45); }
+        .at-box { width: 100%; max-width: 320px; background: var(--card); border-radius: 18px; padding: 18px; text-align: center; }
+        .at-box p { margin: 2px 0 16px; font-size: 15px; font-weight: 700; color: var(--ink2); line-height: 1.7; } .at-box p b { color: var(--ink); }
+        .at-box input[type=time] { width: 100%; height: 48px; box-sizing: border-box; font-size: 20px; font-weight: 800; text-align: center; margin-bottom: 14px; }
+        .at-acts { display: flex; gap: 8px; } .at-acts .u-btn { flex: 1; min-height: 44px; }
         .st-sort { display: inline-block; margin-inline-start: 2px; font-size: 8px; opacity: .45; }
         .st-sort.on { opacity: 1; color: var(--gold-bright, #f5d27a); }
         @media (max-width: 640px) {
           .cr-table th { font-size: 10.5px; padding: 9px 3px; }
           .cr-table td { padding: 9px 3px; font-size: 13.5px; }
-          .at-more td { padding: 10px 12px 12px; }
+          .cr-table .at-more td { padding: 2px 12px 4px; }
         }
       `;
