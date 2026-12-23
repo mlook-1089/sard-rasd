@@ -53,11 +53,11 @@ export async function POST(req: Request) {
 
   const body = (await req.json().catch(() => ({}))) as { studentId?: number; status?: string; at?: string };
   const studentId = Number(body.studentId);
-  // تعديل وقت الحضور فقط: { studentId, at } — وقت سابق خلال آخر ٧ أيام
+  // تعديل وقت الحضور فقط: { studentId, at } — وقت سابق: للمشرف خلال آخر ٧ أيام، وللمدير بلا حد
   if (body.at && !body.status) {
     const at = new Date(body.at);
     const now = Date.now();
-    if (isNaN(at.getTime()) || at.getTime() > now + 60_000 || at.getTime() < now - 7 * 86400_000) {
+    if (isNaN(at.getTime()) || at.getTime() > now + 60_000 || (s.role !== 'admin' && at.getTime() < now - 7 * 86400_000)) {
       return NextResponse.json({ error: 'وقت غير صالح' }, { status: 400 });
     }
     const [st0] = await db.select({ committeeId: students.committeeId }).from(students).where(eq(students.id, studentId)).limit(1);
