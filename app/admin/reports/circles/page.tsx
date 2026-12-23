@@ -49,7 +49,7 @@ const CHEV = (
 const VIEWS = [['progress', 'الإنجاز'], ['attendance', 'الحضور'], ['total', 'الإجمالي']] as const;
 type View = (typeof VIEWS)[number][0];
 
-// تقرير الحلقات بثلاث طرق: الإنجاز، والحضور، والإجمالي (الدرجة والأجزاء والحضور)
+// تقرير الحلقات بثلاث طرق: الإنجاز، والحضور، والإجمالي (الدرجة والحضور)
 export default function CirclesReportPage() {
   const [view, setView] = useState<View>('progress');
   // الخيار محفوظ في الرابط، فتحديث الصفحة ما يرجّعك للأول

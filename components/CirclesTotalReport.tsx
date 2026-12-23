@@ -3,12 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import PageLoading from '@/components/PageLoading';
 import { REPORT_CSS } from '@/components/circlesReportCss';
 
-type Row = { id: number; name: string; teacherName: string; score: number; juz: number; attendance: number; total: number };
-type SortKey = 'name' | 'score' | 'juz' | 'attendance' | 'total';
+type Row = { id: number; name: string; teacherName: string; score: number; attendance: number; total: number };
+type SortKey = 'name' | 'score' | 'attendance' | 'total';
 
-// ترتيب الحلقات بالدرجة وعدد الأجزاء والحضور، كل واحد بوزنه
+// ترتيب الحلقات بالدرجة والحضور، كل واحد بوزنه
 export default function CirclesTotalReport() {
-  const [d, setD] = useState<{ rows: Row[]; all: Pick<Row, 'score' | 'juz' | 'attendance' | 'total'>; weights: { score: number; juz: number; attendance: number } } | null>(null);
+  const [d, setD] = useState<{ rows: Row[]; all: Pick<Row, 'score' | 'attendance' | 'total'>; weights: { score: number; attendance: number } } | null>(null);
   const [err, setErr] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('total');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -49,10 +49,9 @@ export default function CirclesTotalReport() {
       </div>
 
       <section className="sr-info">
-        <div className="t"><span>كل الحلقات</span><small>الدرجة {d.weights.score} + الأجزاء {d.weights.juz} + الحضور {d.weights.attendance}</small></div>
+        <div className="t"><span>كل الحلقات</span><small>الدرجة {d.weights.score} + الحضور {d.weights.attendance}</small></div>
         <div className="ks">
           <div><b>{d.all.score}%</b><small>الدرجة</small></div>
-          <div><b>{d.all.juz}</b><small>أجزاء لكل طالب</small></div>
           <div><b>{d.all.attendance}%</b><small>الحضور</small></div>
           <div><b style={{ color: '#F5D27A' }}>{d.all.total}%</b><small>الإجمالي</small></div>
         </div>
@@ -68,7 +67,6 @@ export default function CirclesTotalReport() {
               <tr>
                 <Th k="name">الحلقة</Th>
                 <Th k="score">الدرجة</Th>
-                <Th k="juz">أجزاء/طالب</Th>
                 <Th k="attendance">الحضور</Th>
                 <Th k="total">الإجمالي</Th>
               </tr>
@@ -80,7 +78,6 @@ export default function CirclesTotalReport() {
                   <tr key={c.id} className={i % 2 ? 'cr-row z' : 'cr-row'} style={{ cursor: 'default' }}>
                     <td><span className="at-n"><i className={r <= 3 ? 'top' : ''}>{r}</i><span><b>{c.name}</b>{c.teacherName && <small>{c.teacherName}</small>}</span></span></td>
                     <td style={{ color: 'var(--ink2)' }}>{c.score}%</td>
-                    <td style={{ color: 'var(--ink2)' }}>{c.juz}</td>
                     <td style={{ color: 'var(--ink2)' }}>{c.attendance}%</td>
                     <td style={{ fontWeight: 900, fontSize: 15, color: c.total >= 90 ? 'var(--ok)' : c.total >= 70 ? 'var(--warn)' : 'var(--bad)' }}>{c.total}%</td>
                   </tr>
