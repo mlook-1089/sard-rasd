@@ -426,13 +426,13 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
         .st-sec > .st-h { border-bottom: 1px solid transparent; transition: border-color .3s; } .st-sec.on > .st-h { border-bottom-color: var(--line); } .st-sec.on > .st-h svg { transform: rotate(180deg); }
         .st-sec > .st-h svg { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
         .st-sec .u-field:last-child { margin-bottom: 0; }
-        .st-g { padding: 14px 0; border-top: 1px solid var(--line); }
+        .st-g { padding: 10px 0; border-top: 1px solid var(--line); }
         .st-g:first-child { border-top: 0; padding-top: 0; } .st-g:last-child { padding-bottom: 0; }
-        .st-g > b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); }
-        .st-g > small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; margin-top: 1px; }
-        .st-g-f { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
-        .st-g-f span { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink2); margin-bottom: 5px; white-space: nowrap; }
-        .st-g-f input { width: 100%; text-align: center; font-weight: 800; font-size: 16px; height: 44px; }
+        .st-g > b { display: block; font-size: 13.5px; font-weight: 800; color: var(--ink); }
+        .st-g > small { display: block; font-size: 11.5px; line-height: 1.5; color: var(--ink3); font-weight: 600; }
+        .st-g-f { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+        .st-g-f span { display: block; font-size: 12px; font-weight: 700; color: var(--ink2); margin-bottom: 3px; white-space: nowrap; }
+        .st-g-f input.u-input { width: 100%; text-align: center; font-weight: 800; font-size: 16px; height: 36px; min-height: 0; padding-block: 0; border-radius: 10px; }
         .st-sec .st-half { display: inline-block; width: calc(50% - 5px); vertical-align: top; }
         .st-sec .st-half:nth-of-type(odd) { margin-inline-end: 10px; }
         .st-sub { margin: 16px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 800; color: var(--ink2); }
