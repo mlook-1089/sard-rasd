@@ -11,16 +11,21 @@ type SortKey = 'name' | 'total' | 'onTime' | 'late' | 'absent' | 'pct';
 const CHEV = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
 );
+const STATE = { present: 'حاضر', late: 'متأخر', absent: 'غائب', unset: 'لم يُسجَّل' } as const;
+const ORDER = { present: 0, late: 1, unset: 2, absent: 3 } as const;
 // 07:05 تنعرض 7:05
 const clock = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}`; };
 
-// مقارنة حضور الحلقات: ملخص فوق، ووقت التأخر، وجدول مرتب بالنسبة، والضغط على حلقة يطلع أسماء المتأخرين والغائبين
+// مقارنة حضور الحلقات: ملخص فوق، ووقت التأخر، وجدول مرتب بالنسبة، والضغط على حلقة يطلع طلابها بحالتهم ووقت حضورهم، والوقت يتعدّل بالضغط عليه
 export default function CirclesAttendanceReport() {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('pct');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [open, setOpen] = useState<number | null>(null);
+  const [edit, setEdit] = useState<{ s: AttendanceStudent; hm: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -30,6 +35,19 @@ export default function CirclesAttendanceReport() {
     } catch { setErr('تعذّر تحميل التقرير. حدّث الصفحة.'); }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // يتغيّر الوقت ويبقى يوم الحضور كما هو
+  async function saveTime() {
+    if (!edit?.s.at || !edit.hm || saving) return;
+    const day = new Date(edit.s.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
+    setSaving(true); setSaveErr('');
+    try {
+      const r = await fetch('/api/attendance', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ studentId: edit.s.id, at: new Date(`${day}T${edit.hm}:00+03:00`).toISOString() }) });
+      if (!r.ok) { setSaveErr((await r.json().catch(() => ({}))).error || 'تعذّر حفظ الوقت'); return; }
+      await load();
+      setEdit(null);
+    } catch { setSaveErr('خطأ في الاتصال بالخادم'); } finally { setSaving(false); }
+  }
 
   // الترتيب بالنسبة ثابت مهما تغيّر فرز الجدول، والنسب المتساوية تاخذ نفس المركز
   const rank = useMemo(() => new Map((d?.circles || []).map((c) => [c.id, 1 + (d?.circles || []).filter((o) => o.pct > c.pct).length])), [d]);
@@ -95,10 +113,8 @@ export default function CirclesAttendanceReport() {
             </thead>
             <tbody>
               {list.map((c, i) => {
-                const mine = d.students.filter((s) => s.circleId === c.id);
-                const late = mine.filter((s) => s.state === 'late').sort((a, b) => a.time.localeCompare(b.time));
-                const absent = mine.filter((s) => s.state === 'absent');
-                const unset = mine.filter((s) => s.state === 'unset');
+                // الأبكر أولًا، ثم من لم يُسجَّل، ثم الغائبون
+                const mine = open === c.id ? d.students.filter((s) => s.circleId === c.id).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.at || '').localeCompare(b.at || '')) : [];
                 const r = rank.get(c.id)!;
                 return (
                   <Fragment key={c.id}>
@@ -114,13 +130,15 @@ export default function CirclesAttendanceReport() {
                     {open === c.id && (
                       <tr className="at-more">
                         <td colSpan={cols}>
-                          {late.length + absent.length + unset.length === 0 ? 'الكل حضر في الوقت.' : (
-                            <dl>
-                              {late.length > 0 && <><dt style={{ color: 'var(--warn)' }}>متأخر</dt><dd>{late.map((s, j) => <Fragment key={s.id}>{j > 0 && '، '}<span>{s.name}<em>{clock(s.time)}</em></span></Fragment>)}</dd></>}
-                              {absent.length > 0 && <><dt style={{ color: 'var(--bad)' }}>غائب</dt><dd>{absent.map((s, j) => <Fragment key={s.id}>{j > 0 && '، '}<span>{s.name}</span></Fragment>)}</dd></>}
-                              {unset.length > 0 && <><dt>لم يُسجَّل</dt><dd>{unset.map((s, j) => <Fragment key={s.id}>{j > 0 && '، '}<span>{s.name}</span></Fragment>)}</dd></>}
-                            </dl>
-                          )}
+                          <ul className="at-list">
+                            {mine.map((s) => (
+                              <li key={s.id} className={s.state}>
+                                <span className="n">{s.name}</span>
+                                {s.at && <button type="button" className="tm" title="تعديل الوقت" onClick={() => { setSaveErr(''); setEdit({ s, hm: s.time }); }}>{clock(s.time)}</button>}
+                                <span className="s">{STATE[s.state]}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </td>
                       </tr>
                     )}
@@ -129,6 +147,20 @@ export default function CirclesAttendanceReport() {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {edit && (
+        <div className="at-ov" role="dialog" aria-modal="true" onClick={() => !saving && setEdit(null)}>
+          <form className="at-box" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); saveTime(); }}>
+            <p>وقت حضور<br /><b>{edit.s.name}</b></p>
+            <input type="time" className="u-input" aria-label="وقت الحضور" value={edit.hm} onChange={(e) => setEdit({ ...edit, hm: e.target.value })} />
+            {saveErr && <div className="u-note bad" style={{ marginBottom: 12 }}>{saveErr}</div>}
+            <div className="at-acts">
+              <button type="submit" className="u-btn u-btn-p" disabled={!edit.hm || saving}>{saving ? 'جاري…' : 'حفظ'}</button>
+              <button type="button" className="u-btn u-btn-g" disabled={saving} onClick={() => setEdit(null)}>تراجع</button>
+            </div>
+          </form>
         </div>
       )}
     </div>

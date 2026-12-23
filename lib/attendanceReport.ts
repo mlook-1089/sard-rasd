@@ -11,7 +11,7 @@ import { getActiveProgram } from './activeProgram';
  * نسبة الحضور = (حاضر + ½ متأخر) ÷ عدد الطلاب.
  */
 export type AttendanceState = 'present' | 'late' | 'absent' | 'unset';
-export type AttendanceStudent = { id: number; name: string; circleId: number | null; circleName: string; committeeName: string; state: AttendanceState; time: string };
+export type AttendanceStudent = { id: number; name: string; circleId: number | null; circleName: string; committeeName: string; state: AttendanceState; time: string; at: string | null };
 export type AttendanceCount = { total: number; onTime: number; late: number; absent: number; unset: number; pct: number };
 export type CircleAttendance = AttendanceCount & { id: number; name: string; teacherName: string };
 
@@ -43,7 +43,7 @@ export async function loadAttendanceReport() {
     const a = att.get(s.id);
     const time = a?.status === 'present' && a.at ? riyadh.format(a.at) : '';
     const state: AttendanceState = a?.status === 'present' ? (lateTime && time > lateTime ? 'late' : 'present') : a?.status === 'absent' ? 'absent' : 'unset';
-    return { id: s.id, name: s.name, circleId: s.circleId, circleName: s.circleName || 'بدون حلقة', committeeName: s.committeeName || '', state, time };
+    return { id: s.id, name: s.name, circleId: s.circleId, circleName: s.circleName || 'بدون حلقة', committeeName: s.committeeName || '', state, time, at: time && a?.at ? a.at.toISOString() : null };
   }).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 
   const rows: CircleAttendance[] = circleRows
