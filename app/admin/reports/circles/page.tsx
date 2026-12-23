@@ -24,7 +24,7 @@ function buildWhatsAppUrl(phone: string | null | undefined, text: string): strin
 type Row = {
   id: number; name: string; teacherName: string; teacherPhone: string;
   studentsCount: number; target: number; recited: number; passed: number; failed: number;
-  pending: number; completionNum: number;
+  pending: number; totalScore: number; scoreNum: number;
 };
 
 function formatCircleWhatsApp(r: Row): string {
@@ -35,21 +35,21 @@ function formatCircleWhatsApp(r: Row): string {
     `إجمالي الهدف: ${r.target} حزب`,
     `المرصود: ${r.recited} (مجتاز ${r.passed} · راسب ${r.failed})`,
     `المتبقي: ${r.pending}`,
-    `نسبة الإنجاز: ${r.completionNum}%`
+    `الدرجة: ${r.recited > 0 ? `${r.scoreNum}%` : '—'}`
   );
   return lines.join('\n');
 }
 
-type SortKey = 'name' | 'studentsCount' | 'target' | 'recited' | 'pending' | 'completionNum';
+type SortKey = 'name' | 'studentsCount' | 'target' | 'recited' | 'pending' | 'scoreNum';
 
 const CHEV = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
 );
 
-const VIEWS = [['progress', 'الإنجاز'], ['attendance', 'الحضور'], ['total', 'الإجمالي']] as const;
+const VIEWS = [['progress', 'الدرجة'], ['attendance', 'الحضور'], ['total', 'الإجمالي']] as const;
 type View = (typeof VIEWS)[number][0];
 
-// تقرير الحلقات بثلاث طرق: الإنجاز، والحضور، والإجمالي (الدرجة والحضور)
+// تقرير الحلقات بثلاث طرق: الدرجة، والحضور، والإجمالي (الدرجة والحضور)
 export default function CirclesReportPage() {
   const [view, setView] = useState<View>('progress');
   // الخيار محفوظ في الرابط، فتحديث الصفحة ما يرجّعك للأول
@@ -83,7 +83,7 @@ function CirclesProgressReport() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('completionNum');
+  const [sortKey, setSortKey] = useState<SortKey>('scoreNum');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [open, setOpen] = useState<number | null>(null);
 
@@ -97,7 +97,7 @@ function CirclesProgressReport() {
           id: r.id, name: r.name || '', teacherName: r.teacherName || '', teacherPhone: r.teacherPhone || '',
           studentsCount: Number(r.studentsCount || 0), target: Number(r.target || 0), recited: Number(r.recited || 0),
           passed: Number(r.passed || 0), failed: Number(r.failed || 0), pending: Number(r.pending || 0),
-          completionNum: Number(r.completionNum || 0)
+          totalScore: Number(r.totalScore || 0), scoreNum: Number(r.scoreNum || 0)
         })));
       })
       .catch(() => {})
@@ -122,7 +122,8 @@ function CirclesProgressReport() {
     });
   }, [rows, q, sortKey, sortDir]);
 
-  const tot = useMemo(() => rows.reduce((a, r) => ({ s: a.s + r.studentsCount, t: a.t + r.target, m: a.m + r.recited }), { s: 0, t: 0, m: 0 }), [rows]);
+  const tot = useMemo(() => rows.reduce((a, r) => ({ s: a.s + r.studentsCount, t: a.t + r.target, m: a.m + r.recited, g: a.g + r.totalScore }), { s: 0, t: 0, m: 0, g: 0 }), [rows]);
+  const grade = tot.m ? `${Math.round((tot.g / tot.t) * 10) / 10}%` : '—';
   const pct = tot.t ? Math.min(100, Math.round((tot.m / tot.t) * 100)) : 0;
 
   if (loading) return <PageLoading />;
@@ -174,7 +175,7 @@ function CirclesProgressReport() {
           <div><b>{tot.t}</b><small>الهدف</small></div>
           <div><b style={{ color: '#8EE3B5' }}>{tot.m}</b><small>المرصود</small></div>
           <div><b style={{ color: '#FFB4B4' }}>{Math.max(0, tot.t - tot.m)}</b><small>المتبقي</small></div>
-          <div><b>{pct}%</b><small>الإنجاز</small></div>
+          <div><b>{grade}</b><small>الدرجة</small></div>
         </div>
         <div className="pg"><i style={{ width: `${pct}%` }} /></div>
       </section>
@@ -202,7 +203,7 @@ function CirclesProgressReport() {
                 <th onClick={() => toggleSort('target')}>الأحزاب{glyph('target')}</th>
                 <th onClick={() => toggleSort('recited')}>المرصود{glyph('recited')}</th>
                 <th onClick={() => toggleSort('pending')}>المتبقي{glyph('pending')}</th>
-                <th onClick={() => toggleSort('completionNum')}>النسبة{glyph('completionNum')}</th>
+                <th onClick={() => toggleSort('scoreNum')}>الدرجة{glyph('scoreNum')}</th>
                 <th className="ch" aria-hidden="true" />
               </tr>
             </thead>
@@ -215,7 +216,7 @@ function CirclesProgressReport() {
                     <td style={{ color: 'var(--ink2)' }}>{r.target}</td>
                     <td>{r.recited}</td>
                     <td style={{ color: r.pending > 0 ? 'var(--bad)' : 'var(--ink3)', fontWeight: 800 }}>{r.pending > 0 ? r.pending : '—'}</td>
-                    <td style={{ color: r.completionNum >= 30 ? 'var(--ok)' : r.completionNum > 0 ? 'var(--warn)' : 'var(--ink3)', fontWeight: 800 }}>{r.target > 0 ? `${r.completionNum}%` : '—'}</td>
+                    <td style={{ color: !r.recited ? 'var(--ink3)' : r.scoreNum >= 80 ? 'var(--ok)' : r.scoreNum >= 60 ? 'var(--warn)' : 'var(--bad)', fontWeight: 800 }}>{r.recited > 0 ? `${r.scoreNum}%` : '—'}</td>
                     <td className="ch">{CHEV}</td>
                   </tr>
                   {open === r.id && (

@@ -75,6 +75,9 @@ export async function GET(req: NextRequest) {
       alerts: st.sumAlt,
       avgScore: avgScoreNum,
       scoredCount: st.scoredCount,
+      // نصيبه من درجة المجموعة (حلقة أو لجنة)
+      groupSum: p.groupSum,
+      grade: st.scoredCount > 0 ? `${avgScoreNum}%` : '—',
       completionNum,
       completion: `${completionNum}%`
     };
@@ -92,8 +95,8 @@ export async function GET(req: NextRequest) {
 
   return xlsxResponse('تقرير-الطلاب.xlsx', [{
     name: 'الطلاب',
-    headers: ['الاسم', 'الهوية', 'ولي الأمر', 'المستوى', 'الحلقة', 'اللجنة', 'الهدف', 'المقروء', 'مجتاز', 'راسب', 'الأخطاء', 'التنبيهات', 'النسبة'],
-    keys: ['name', 'nationalId', 'parentPhone', 'level', 'circleName', 'committeeName', 'target', 'memorized', 'passed', 'failed', 'errors', 'alerts', 'completion'],
+    headers: ['الاسم', 'الهوية', 'ولي الأمر', 'المستوى', 'الحلقة', 'اللجنة', 'الهدف', 'المقروء', 'مجتاز', 'راسب', 'الأخطاء', 'التنبيهات', 'الدرجة'],
+    keys: ['name', 'nationalId', 'parentPhone', 'level', 'circleName', 'committeeName', 'target', 'memorized', 'passed', 'failed', 'errors', 'alerts', 'grade'],
     rows: out
   }]);
 }

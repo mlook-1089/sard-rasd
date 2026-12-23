@@ -50,6 +50,7 @@ export type TeacherStudentRow = {
   completion: number;
   avgScore: number;
   scoredCount: number;
+  groupSum: number;
   attendance: TeacherAttendance;
 };
 
@@ -220,7 +221,7 @@ function StudentDetail({
     hizbs: student.target,
     errors: student.errors,
     alerts: student.alerts,
-    completion: student.completion
+    completion: student.scoredCount > 0 ? student.avgScore : 0
   });
   const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(waText)}` : null;
 
@@ -1120,6 +1121,8 @@ export function TeacherPortalClient({
   const tTarget = rows.reduce((a, r) => a + (r.target || 0), 0);
   const tDone = rows.reduce((a, r) => a + Math.min(r.memorized || 0, r.target || 0), 0);
   const tPct = tTarget > 0 ? Math.round((tDone / tTarget) * 100) : 0;
+  // درجة الحلقة = متوسط درجات الأحزاب، نفس لوحة الشرف
+  const tScore = tDone > 0 ? `${Math.round((rows.reduce((a, r) => a + (r.groupSum || 0), 0) / tTarget) * 10) / 10}%` : '—';
   const [fil, setFil] = useState<'' | 'no' | 'in'>('');
   const [sharing, setSharing] = useState(false);
   // مشاركة التسجيل كصورة (واتساب وغيره)، وعمود اللجنة إذا تحددت اللجان
@@ -1335,7 +1338,7 @@ export function TeacherPortalClient({
             <div><strong>{tTarget}</strong><span>الهدف</span></div>
             <div><strong style={{ color: '#8EE3B5' }}>{tDone}</strong><span>المرصود</span></div>
             <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, tTarget - tDone)}</strong><span>المتبقي</span></div>
-            <div><strong>{tPct}%</strong><span>الإنجاز</span></div>
+            <div><strong>{tScore}</strong><span>الدرجة</span></div>
           </div>
           <div className="pg" aria-hidden="true"><i style={{ width: `${tPct}%` }} /></div>
         </section>

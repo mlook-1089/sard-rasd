@@ -136,6 +136,7 @@ export default async function TeacherPortal({ params }: PageProps) {
       completion,
       avgScore,
       scoredCount,
+      groupSum: p.groupSum,
       attendance: attendanceMap.get(s.id) || 'unset'
     });
   }

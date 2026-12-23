@@ -17,7 +17,7 @@ type Student = {
 };
 type ReportRow = {
   id: number; target: number; memorized: number; recorded: number; completionNum: number;
-  avgScore: number; scoredCount: number;
+  avgScore: number; scoredCount: number; groupSum: number;
   errors: number; alerts: number;
 };
 type SessRow = {
@@ -37,6 +37,7 @@ type Combined = Student & {
   completionNum: number;
   avgScore: number;
   scoredCount: number;
+  groupSum: number;
   errors: number;
   alerts: number;
 };
@@ -68,7 +69,8 @@ function waUrl(phone: string | null | undefined, text: string): string {
   return d.length >= 8 ? `https://wa.me/${d}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 function waText(tpl: string, s: Combined): string {
-  const pct = s.target > 0 ? Math.min(100, Math.round((s.recorded / s.target) * 100)) : 0;
+  // نفس نسبة الطالب في التقرير: متوسط درجات أحزابه
+  const pct = s.scoredCount > 0 ? s.avgScore : 0;
   return (tpl || DEFAULT_WA_TEMPLATE)
     .replace(/\{name\}/g, s.name)
     .replace(/\{memorized\}/g, String(s.recorded))
@@ -172,6 +174,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             completionNum: Number(r.completionNum || 0),
             avgScore: Number(r.avgScore || 0),
             scoredCount: Number(r.scoredCount || 0),
+            groupSum: Number(r.groupSum || 0),
             errors: Number(r.errors || 0),
             alerts: Number(r.alerts || 0)
           });
@@ -186,6 +189,7 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
             completionNum: rep?.completionNum ?? 0,
             avgScore: rep?.avgScore ?? 0,
             scoredCount: rep?.scoredCount ?? 0,
+            groupSum: rep?.groupSum ?? 0,
             errors: rep?.errors ?? 0,
             alerts: rep?.alerts ?? 0
           };
@@ -412,17 +416,17 @@ export default function StudentsReport({ committeeId, title, backHref, onClose, 
       {!loading && students.length > 0 && (() => {
         const tgt = scoped.reduce((a, x) => a + x.target, 0);
         const mem = scoped.reduce((a, x) => a + x.recorded, 0);
-        const scored = scoped.filter((x) => x.scoredCount > 0);
-        const avg = scored.length ? Math.round(scored.reduce((a, x) => a + x.avgScore, 0) / scored.length) : 0;
+        // متوسط درجات الأحزاب، نفس درجة الحلقة في لوحة الشرف
+        const grade = mem ? `${Math.round((scoped.reduce((a, x) => a + x.groupSum, 0) / tgt) * 10) / 10}%` : '—';
         const pct = tgt ? Math.round((mem / tgt) * 100) : 0;
         return (
           <section className="sr-info">
-            <div className="t"><span>{admin ? (cirF ? `حلقة ${cirF}` : comF || 'كل الطلاب') : title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>متوسط الدرجات {avg}%</small></div>
+            <div className="t"><span>{admin ? (cirF ? `حلقة ${cirF}` : comF || 'كل الطلاب') : title ? `أحزاب ${title}` : 'أحزاب اللجنة'}</span><small>رُصد {pct}%</small></div>
             <div className="ks">
               <div><b>{tgt}</b><small>الهدف</small></div>
               <div><b style={{ color: '#8EE3B5' }}>{mem}</b><small>المرصود</small></div>
               <div><b style={{ color: '#FFB4B4' }}>{Math.max(0, tgt - mem)}</b><small>المتبقي</small></div>
-              <div><b>{pct}%</b><small>الإنجاز</small></div>
+              <div><b>{grade}</b><small>الدرجة</small></div>
             </div>
             <div className="pg"><i style={{ width: `${pct}%` }} /></div>
           </section>
