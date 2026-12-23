@@ -3,18 +3,21 @@ import { db } from '@/lib/db';
 import { students } from '@/lib/schema';
 import { requireRole } from '@/lib/require';
 import { xlsxResponse } from '@/lib/xlsx';
-import { loadProgress, sumProgress, emptyProgress, completionPct } from '@/lib/progress';
+import { loadProgress, sumProgress, emptyProgress, scorePct } from '@/lib/progress';
 import { loadAttendanceReport } from '@/lib/attendanceReport';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const mean = (a: number, b: number) => Math.round(((a + b) / 2) * 10) / 10;
+// وزن كل جزء في الإجمالي (المجموع 100)
+const WEIGHTS = { score: 60, attendance: 40 };
+const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /**
- * الإجمالي بين الحلقات = متوسط نسبة الإنجاز ونسبة الحضور (النصف بالنصف)،
- * وهما نفس الرقمين في «الإنجاز» و«الحضور». الحلقات اللي ما شاركت ما تدخل.
+ * الإجمالي بين الحلقات، والحلقات اللي ما شاركت ما تدخل:
+ * - الدرجة: نفس درجة الحلقة في لوحة الشرف (اللي ما قُرئ محسوب داخلها).
+ * - الحضور: نفس نسبة تقرير «الحضور».
  */
 export async function GET(req: NextRequest) {
   const g = await requireRole(['admin']);
@@ -25,20 +28,21 @@ export async function GET(req: NextRequest) {
     loadProgress(),
     loadAttendanceReport()
   ]);
-  const of = (list: { id: number }[]) => completionPct(sumProgress(list.map((s) => progress.get(s.id) ?? emptyProgress())));
+  const grade = (list: { id: number }[], attendance: number) => {
+    const score = scorePct(sumProgress(list.map((s) => progress.get(s.id) ?? emptyProgress())));
+    return { score, attendance, total: r1((score * WEIGHTS.score + attendance * WEIGHTS.attendance) / 100) };
+  };
 
-  const rows = att.circles.map((c) => {
-    const completion = of(studs.filter((s) => s.circleId === c.id));
-    return { id: c.id, name: c.name, teacherName: c.teacherName, completion, attendance: c.pct, total: mean(completion, c.pct) };
-  }).sort((a, b) => b.total - a.total || b.completion - a.completion || a.name.localeCompare(b.name, 'ar'));
-  const completion = of(studs);
-  const all = { completion, attendance: att.total.pct, total: mean(completion, att.total.pct) };
+  const rows = att.circles
+    .map((c) => ({ id: c.id, name: c.name, teacherName: c.teacherName, ...grade(studs.filter((s) => s.circleId === c.id), c.pct) }))
+    .sort((a, b) => b.total - a.total || b.score - a.score || a.name.localeCompare(b.name, 'ar'));
+  const all = grade(studs, att.total.pct);
 
-  if (req.nextUrl.searchParams.get('format') === 'json') return NextResponse.json({ rows, all }, { headers: { 'cache-control': 'no-store' } });
+  if (req.nextUrl.searchParams.get('format') === 'json') return NextResponse.json({ rows, all, weights: WEIGHTS }, { headers: { 'cache-control': 'no-store' } });
   return xlsxResponse('إجمالي-الحلقات.xlsx', [{
     name: 'الإجمالي',
-    headers: ['الترتيب', 'الحلقة', 'المعلم', 'الإنجاز %', 'الحضور %', 'الإجمالي %'],
-    keys: ['rank', 'name', 'teacherName', 'completion', 'attendance', 'total'],
+    headers: ['الترتيب', 'الحلقة', 'المعلم', 'الدرجة %', 'الحضور %', 'الإجمالي %'],
+    keys: ['rank', 'name', 'teacherName', 'score', 'attendance', 'total'],
     rows: [...rows.map((r) => ({ rank: 1 + rows.filter((o) => o.total > r.total).length, ...r })), { rank: '', name: 'كل الحلقات', teacherName: '', ...all }]
   }]);
 }

@@ -4,6 +4,7 @@ import { students, circles, committees, studentHizbs, sessions, programs, superv
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { requireRole } from '@/lib/require';
 import { leftoverIds } from '@/lib/leftover';
+import { loadProgress, scorePct } from '@/lib/progress';
 import { hash, randomPassword, passwordCollides, getSession } from '@/lib/auth';
 
 export const runtime = 'nodejs';
@@ -110,6 +111,7 @@ export async function GET() {
     }
   }
 
+  const progress = await loadProgress();
   const rows = await Promise.all(
     baseRows.map(async (r) => {
       const hizbs = (hizbsByStudent.get(r.id) || []).slice().sort((a, b) => a - b);
@@ -121,7 +123,9 @@ export async function GET() {
       const memorizedCount = completedHizbs.length;
       const errors = st ? st.errors : 0;
       const alerts = st ? st.alerts : 0;
-      const completion = hizbs.length > 0 ? Math.min(100, Math.round((memorizedCount / hizbs.length) * 100)) : 0;
+      // متوسط درجات أحزابه، نفس النسبة في تقرير الطلاب
+      const p = progress.get(r.id);
+      const completion = p && p.recited > 0 ? scorePct(p) : 0;
 
       const expectedStatus =
         hizbs.length === 0 ? 'waiting_hizbs' : !r.committeeId ? 'waiting_committee' : 'active';

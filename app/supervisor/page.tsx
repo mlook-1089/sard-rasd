@@ -2,7 +2,7 @@ import { db } from '@/lib/db';
 import { committees, students, sessions, attendance } from '@/lib/schema';
 import { getActiveProgramId } from '@/lib/activeProgram';
 import { and, count, eq, isNotNull, sql } from 'drizzle-orm';
-import { loadProgress } from '@/lib/progress';
+import { loadProgress, scorePct, sumProgress, type Progress } from '@/lib/progress';
 import { getSession } from '@/lib/auth';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import LeftoverPanel from '@/components/LeftoverPanel';
@@ -46,18 +46,22 @@ export default async function SupervisorHome() {
   // نفس تعريف الرئيسية (lib/progress): أتمّوا = قرأ كل أحزابه (مجتازًا أو راسبًا)،
   // والأحزاب المقروءة = ما قُرئ وله نتيجة، للبرنامج النشط.
   let doneStudents = 0, withHizbs = 0, assignedTotal = 0, recitedTotal = 0;
+  const mine: Progress[] = [];
   if (ids.length > 0) {
     const progress = await loadProgress();
     for (const id of ids) {
       const p = progress.get(id);
       if (!p || p.target === 0) continue;
       withHizbs++;
+      mine.push(p);
       assignedTotal += p.target;
       recitedTotal += p.recited;
       if (p.recited >= p.target) doneStudents++;
     }
   }
   const pct = assignedTotal > 0 ? Math.min(100, Math.round((recitedTotal / assignedTotal) * 100)) : 0;
+  // الدرجة = متوسط درجات الأحزاب، نفس لوحة الشرف
+  const score = recitedTotal > 0 ? `${scorePct(sumProgress(mine))}%` : '—';
 
   const dateStr = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' }).format(new Date());
 
@@ -97,7 +101,7 @@ export default async function SupervisorHome() {
           <div><strong>{assignedTotal}</strong><span>الهدف</span></div>
           <div><strong style={{ color: '#8EE3B5' }}>{recitedTotal}</strong><span>المرصود</span></div>
           <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, assignedTotal - recitedTotal)}</strong><span>المتبقي</span></div>
-          <div><strong>{pct}%</strong><span>الإنجاز</span></div>
+          <div><strong>{score}</strong><span>الدرجة</span></div>
         </div>
         <div className="pg" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
       </a>

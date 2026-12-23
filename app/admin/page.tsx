@@ -4,7 +4,7 @@ import { committeeShort } from '@/lib/committeeLabel';
 import { sortCommittees } from '@/lib/committeeOrder';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { getActiveProgramId } from '@/lib/activeProgram';
-import { loadProgress, sumProgress, type Progress } from '@/lib/progress';
+import { loadProgress, scorePct, sumProgress, type Progress } from '@/lib/progress';
 import LiveSessionsPanel from '@/components/LiveSessionsPanel';
 import Link from 'next/link';
 import CommitteeReportButton from '@/components/CommitteeReportButton';
@@ -28,7 +28,9 @@ async function kpis(progress: Map<number, Progress>) {
   return {
     students: stCount?.c ?? 0, circles: crCount?.c ?? 0, committees: coCount?.c ?? 0, today: tdCount?.c ?? 0,
     attempts: t.attempts, recited: t.recited, passed: t.passed, failed: t.failed, target: t.target,
-    completion: Math.min(100, pctOf(t.recited, t.target))
+    completion: Math.min(100, pctOf(t.recited, t.target)),
+    // الدرجة = متوسط درجات الأحزاب، نفس لوحة الشرف
+    score: t.recited ? `${scorePct(t)}%` : '—'
   };
 }
 
@@ -144,7 +146,7 @@ export default async function AdminHome() {
           <div><strong>{Number(k.target)}</strong><span>الهدف</span></div>
           <div><strong style={{ color: '#8EE3B5' }}>{Number(k.recited)}</strong><span>المرصود</span></div>
           <div><strong style={{ color: '#FFB4B4' }}>{Math.max(0, Number(k.target) - Number(k.recited))}</strong><span>المتبقي</span></div>
-          <div><strong>{k.completion}%</strong><span>الإنجاز</span></div>
+          <div><strong>{k.score}</strong><span>الدرجة</span></div>
         </div>
         <div className="pg"><i style={{ width: `${k.completion}%` }} /></div>
         <small>مجتاز {Number(k.passed)} · راسب {Number(k.failed)}</small>
