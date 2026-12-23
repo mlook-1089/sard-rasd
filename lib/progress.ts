@@ -18,6 +18,8 @@ import { getGrading } from './grading';
  * - مجموع أفضل الدرجات bestSum: أفضل درجة لكل حزب مقروء؛ نسبة الدرجات = bestSum ÷ الهدف
  *   (الحزب اللي ما رُصد = «درجة الحزب اللي ما رُصد» من الإعدادات، افتراضيًا صفر،
  *   وللطالب الغائب «درجة الغائب» إذا كانت محددة).
+ * - groupSum: مثل bestSum لكن الغائب فيه مثل اللي ما رُصد. منه تنحسب نتيجة الحلقة والمجاميع،
+ *   فدرجة الغائب تأثر على نسبته هو فقط وما تظلم حلقته.
  */
 export type Progress = {
   target: number;
@@ -26,12 +28,13 @@ export type Progress = {
   failed: number;
   attempts: number;
   bestSum: number;
+  groupSum: number;
   errors: number;
   alerts: number;
 };
 
 export const emptyProgress = (target = 0): Progress => ({
-  target, recited: 0, passed: 0, failed: 0, attempts: 0, bestSum: 0, errors: 0, alerts: 0
+  target, recited: 0, passed: 0, failed: 0, attempts: 0, bestSum: 0, groupSum: 0, errors: 0, alerts: 0
 });
 
 export const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
@@ -94,17 +97,19 @@ export async function loadProgress(): Promise<Map<number, Progress>> {
   for (const [sid, p] of out) {
     p.failed = p.recited - p.passed;
     const missing = absent.has(sid) ? grd.absentScore ?? grd.unreadScore : grd.unreadScore;
-    p.bestSum += Math.max(0, p.target - p.recited) * missing;
+    const left = Math.max(0, p.target - p.recited);
+    p.groupSum = p.bestSum + left * grd.unreadScore;
+    p.bestSum += left * missing;
   }
   return out;
 }
 
-/** جمع أرقام مجموعة طلاب (لجنة، حلقة، الكل). */
+/** جمع أرقام مجموعة طلاب (لجنة، حلقة، الكل). الغائب ينحسب فيها مثل اللي ما رُصد (groupSum). */
 export function sumProgress(list: Iterable<Progress>): Progress {
   const t = emptyProgress();
   for (const p of list) {
     t.target += p.target; t.recited += p.recited; t.passed += p.passed; t.failed += p.failed;
-    t.attempts += p.attempts; t.bestSum += p.bestSum; t.errors += p.errors; t.alerts += p.alerts;
+    t.attempts += p.attempts; t.bestSum += p.groupSum; t.groupSum += p.groupSum; t.errors += p.errors; t.alerts += p.alerts;
   }
   return t;
 }
