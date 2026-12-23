@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 // وزن كل جزء في الإجمالي (المجموع 100)
-const WEIGHTS = { score: 70, attendance: 30 };
+const WEIGHTS = { score: 60, attendance: 40 };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /**
