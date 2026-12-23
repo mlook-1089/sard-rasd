@@ -1,6 +1,8 @@
 'use client';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import PageLoading from '@/components/PageLoading';
+import CirclesAttendanceReport from '@/components/CirclesAttendanceReport';
+import CirclesTotalReport from '@/components/CirclesTotalReport';
 
 function buildWhatsAppUrl(phone: string | null | undefined, text: string): string {
   const encoded = encodeURIComponent(text);
@@ -44,8 +46,40 @@ const CHEV = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
 );
 
-// نفس شكل تقرير الطلاب: ملخص فوق، وجدول، والضغط على حلقة يطلع زر طلابها وواتساب المعلم
+const VIEWS = [['progress', 'الإنجاز'], ['attendance', 'الحضور'], ['total', 'الإجمالي']] as const;
+type View = (typeof VIEWS)[number][0];
+
+// تقرير الحلقات بثلاث طرق: الإنجاز، والحضور، والإجمالي (الاثنين مع بعض)
 export default function CirclesReportPage() {
+  const [view, setView] = useState<View>('progress');
+  // الخيار محفوظ في الرابط، فتحديث الصفحة ما يرجّعك للأول
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('v');
+    if (VIEWS.some(([k]) => k === v)) setView(v as View);
+  }, []);
+  function pick(v: View) {
+    setView(v);
+    window.history.replaceState(window.history.state, '', v === 'progress' ? window.location.pathname : `?v=${v}`);
+  }
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: `
+        .cv { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; border-bottom: 1.5px solid var(--line); }
+        .cv button { border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 800; color: var(--ink3); min-height: 44px; padding: 8px 4px; margin-bottom: -1.5px; border-bottom: 3px solid transparent; cursor: pointer; }
+        .cv button[aria-selected=true] { color: var(--brand); border-bottom-color: var(--brand); }
+      ` }} />
+      <div className="u-page" style={{ paddingBottom: 0 }}>
+        <div className="cv" role="tablist" aria-label="طريقة عرض تقرير الحلقات">
+          {VIEWS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => pick(k)}>{label}</button>)}
+        </div>
+      </div>
+      {view === 'progress' ? <CirclesProgressReport /> : view === 'attendance' ? <CirclesAttendanceReport /> : <CirclesTotalReport />}
+    </>
+  );
+}
+
+// نفس شكل تقرير الطلاب: ملخص فوق، وجدول، والضغط على حلقة يطلع زر طلابها وواتساب المعلم
+function CirclesProgressReport() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');

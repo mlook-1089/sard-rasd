@@ -24,7 +24,7 @@ export async function PUT(req: Request) {
   const patch: { registrationDeadline?: string | null; examDate?: string | null; lateTime?: string | null } = {};
   if ('lateTime' in b) {
     const v = b.lateTime === null || b.lateTime === '' ? null : String(b.lateTime);
-    if (v !== null && !/^([01]d|2[0-3]):[0-5]d$/.test(v)) return NextResponse.json({ error: 'وقت غير صالح' }, { status: 400 });
+    if (v !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return NextResponse.json({ error: 'وقت غير صالح' }, { status: 400 });
     patch.lateTime = v;
   }
   for (const [key, col] of [['deadline', 'registrationDeadline'], ['examDate', 'examDate']] as const) {

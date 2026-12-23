@@ -26,6 +26,7 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
   // When each student was marked (for arrival order and the time label).
   const [times, setTimes] = useState<Record<number, number>>(() => attCache?.times ?? {});
   const [ask, setAsk] = useState<{ id: number; name: string; status: Status } | null>(null);
+  const [askAll, setAskAll] = useState(false);
   // تعديل وقت الحضور بالضغط عليه
   const [editT, setEditT] = useState<{ id: number; name: string; hm: string } | null>(null);
   async function saveTime(id: number, hm: string) {
@@ -168,11 +169,13 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
     }
   }
 
+  // «الكل حاضر» للذين لم يُسجَّلوا بعد فقط: لا يغيّر غائبًا ولا وقت من حُضِّر
+  const pending = useMemo(() => filteredStudents.filter((s) => (statuses[s.id] || 'unset') === 'unset'), [filteredStudents, statuses]);
   async function bulk(status: Status) {
-    if (bulkSaving || filteredStudents.length === 0) return;
+    if (bulkSaving || pending.length === 0) return;
     setBulkSaving(status);
     try {
-      for (const s of filteredStudents) {
+      for (const s of pending) {
         const ok = await setStatus(s.id, status);
         if (!ok) break;
       }
@@ -255,7 +258,7 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث عن طالب..." />
         </div>
-        <button type="button" onClick={() => bulk('present')} disabled={!program || filteredStudents.length === 0 || bulkSaving !== null}>
+        <button type="button" onClick={() => setAskAll(true)} disabled={!program || pending.length === 0 || bulkSaving !== null}>
           {bulkSaving === 'present' ? 'جاري…' : 'الكل حاضر'}
         </button>
       </div>
@@ -302,6 +305,17 @@ export default function AttendanceBoard({ committeeId, top }: { committeeId?: nu
             <div className="at-acts">
               <button type="button" className="u-btn u-btn-p" disabled={!editT.hm} onClick={() => { saveTime(editT.id, editT.hm); setEditT(null); }}>حفظ</button>
               <button type="button" className="u-btn u-btn-g" onClick={() => setEditT(null)}>تراجع</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {askAll && (
+        <div className="at-ov" role="dialog" aria-modal="true" onClick={() => setAskAll(false)}>
+          <div className="at-box" onClick={(e) => e.stopPropagation()}>
+            <p>تسجيل المتبقين حاضرين الآن<br /><b>عددهم {pending.length}</b>؟</p>
+            <div className="at-acts">
+              <button type="button" className="u-btn u-btn-p" onClick={() => { setAskAll(false); bulk('present'); }}>تأكيد</button>
+              <button type="button" className="u-btn u-btn-g" onClick={() => setAskAll(false)}>تراجع</button>
             </div>
           </div>
         </div>

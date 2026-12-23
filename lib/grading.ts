@@ -10,6 +10,7 @@ export async function getGrading() {
     pass: s?.passThreshold ?? 60,
     failScore: s?.failScore ?? 50,
     unreadScore: s?.unreadScore ?? 0,
+    absentScore: s?.absentScore ?? null,
     errDeduct: s?.errorDeduction ?? 2,
     alertDeduct: s?.alertDeduction ?? 1,
     slow: s?.slowSessionMinutes ?? 5,

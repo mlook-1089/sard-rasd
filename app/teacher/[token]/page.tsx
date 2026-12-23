@@ -1,10 +1,11 @@
 import { unstable_noStore as noStore } from 'next/cache';
 import { db } from '@/lib/db';
-import { circles, students, studentHizbs, sessions, settings, attendance, committees } from '@/lib/schema';
-import { and, eq, sql, inArray, isNotNull } from 'drizzle-orm';
+import { circles, students, studentHizbs, settings, attendance, committees } from '@/lib/schema';
+import { and, eq, inArray } from 'drizzle-orm';
 import { TeacherPortalClient, type TeacherStudentRow } from './HizbsEditor';
 import BrandLogo from '@/components/BrandLogo';
 import { getActiveProgram } from '@/lib/activeProgram';
+import { completionPct, emptyProgress, loadProgress, scorePct } from '@/lib/progress';
 import { daysUntil, hijriMonthDay, hijriSlash, isRegistrationClosed, isValidDeadline, weekdayAr, whenLabel } from '@/lib/registration';
 import TeacherBack from './TeacherBack';
 
@@ -87,57 +88,27 @@ export default async function TeacherPortal({ params }: PageProps) {
   const comName = new Map(comRows.map((c) => [c.id, c.name]));
   const rows: TeacherStudentRow[] = [];
 
-  // Two queries for the whole circle instead of two per student.
+  // أرقام الإنجاز والدرجات من lib/progress — نفس أرقام تقارير المدير والمشرف ولوحة الشرف:
+  // الأحزاب المسندة للطالب فقط، والحزب اللي ما رُصد يُحسب بدرجته من الإعدادات.
   const ids = studs.map((s) => s.id);
-  const [hzRows, aggRows, bestRows] = ids.length
-    ? await Promise.all([
-        db.select().from(studentHizbs).where(inArray(studentHizbs.studentId, ids)),
-        db.select({
-          studentId: sessions.studentId,
-          // المرصود = الأحزاب التي قُرئت وحُسبت لها نتيجة (مجتاز أو راسب)، بلا تكرار
-          memorized: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.passed} IS NOT NULL THEN ${sessions.hizbNumber} END)`,
-          errors: sql<number>`COALESCE(SUM(${sessions.errors}), 0)`,
-          alerts: sql<number>`COALESCE(SUM(${sessions.alerts}), 0)`,
-          scoredCount: sql<number>`COUNT(DISTINCT CASE WHEN ${sessions.score} IS NOT NULL THEN ${sessions.hizbNumber} END)`
-        })
-          .from(sessions)
-          .where(and(inArray(sessions.studentId, ids), eq(sessions.cancelled, false)))
-          .groupBy(sessions.studentId),
-        // أفضل درجة لكل حزب لكل طالب — نجمعها ونقسم على الهدف
-        // ليُحسب الحزب غير المقروء = صفر في النسبة
-        db.select({
-          studentId: sessions.studentId,
-          hizbNumber: sessions.hizbNumber,
-          bestScore: sql<number>`MAX(${sessions.score})`
-        })
-          .from(sessions)
-          .where(and(inArray(sessions.studentId, ids), eq(sessions.cancelled, false), isNotNull(sessions.score)))
-          .groupBy(sessions.studentId, sessions.hizbNumber)
-      ])
-    : [[], [], []];
+  const [hzRows, progress] = ids.length
+    ? await Promise.all([db.select().from(studentHizbs).where(inArray(studentHizbs.studentId, ids)), loadProgress()])
+    : [[], new Map() as Awaited<ReturnType<typeof loadProgress>>];
   const hzBy = new Map<number, typeof hzRows>();
   for (const h of hzRows) hzBy.set(h.studentId, [...(hzBy.get(h.studentId) || []), h]);
-  const aggBy = new Map(aggRows.map((a) => [a.studentId, a]));
-  const bestSumBy = new Map<number, number>();
-  for (const b of bestRows) {
-    if (b.bestScore == null) continue;
-    bestSumBy.set(b.studentId, (bestSumBy.get(b.studentId) ?? 0) + Number(b.bestScore));
-  }
 
   for (const s of studs) {
     const hs = hzBy.get(s.id) || [];
     const hizbsSet = hs.map((r) => r.hizbNumber).sort((a, b) => a - b);
     const mandatoryHizbs = Array.from(new Set([...(s.examHizbs || []), ...hs.filter((r) => r.isMandatory).map((r) => r.hizbNumber)])).sort((a, b) => a - b);
-    const agg = aggBy.get(s.id);
     const target = hizbsSet.length;
-    const memorized = Number(agg?.memorized ?? 0);
-    const errors = Number(agg?.errors ?? 0);
-    const alerts = Number(agg?.alerts ?? 0);
-    const scoredCount = Number(agg?.scoredCount ?? 0);
-    // النسبة = مجموع أفضل درجات الأحزاب ÷ الهدف (الحزب غير المقروء = 0)
-    const bestSum = bestSumBy.get(s.id) ?? 0;
-    const avgScore = target > 0 ? Math.round((bestSum / target) * 10) / 10 : 0;
-    const completion = target > 0 ? Math.round((memorized / target) * 100) : 0;
+    const p = progress.get(s.id) ?? emptyProgress(target);
+    const memorized = p.recited;
+    const errors = p.errors;
+    const alerts = p.alerts;
+    const scoredCount = p.recited;
+    const avgScore = scorePct(p);
+    const completion = completionPct(p);
     const effectiveStatus =
       target === 0
         ? 'waiting_hizbs'

@@ -56,6 +56,11 @@ export default function SettingsPage() {
   }
 
   function handleNumericBlur(field: string, e: React.FocusEvent<HTMLInputElement>) {
+    // درجة الغائب تقبل الفراغ: يعني مثل درجة الحزب اللي ما رُصد
+    if (field === 'absentScore' && !e.target.value.trim()) {
+      if (s && s[field] != null) save({ [field]: null });
+      return;
+    }
     const clean = Math.max(0, Math.floor(Number(e.target.value) || 0));
     e.target.value = String(clean);
     if (s && clean === s[field]) return;
@@ -208,6 +213,7 @@ export default function SettingsPage() {
             ['passThreshold', 'حد الرسوب', 'أقل من هذي الدرجة = راسب'],
             ['failScore', 'درجة الحزب الراسب', 'الدرجة اللي تنحفظ لأي حزب راسب'],
             ['unreadScore', 'درجة الحزب اللي ما رُصد', 'ينحسب بها في نسبة الطالب لين يُرصد'],
+            ['absentScore', 'درجة الغائب', 'لكل حزب على الطالب الغائب، وتدخل في نتيجة حلقته. فاضي = مثل اللي ما رُصد'],
             ['errorDeduction', 'خصم الخطأ', 'ينقص من الدرجة لكل خطأ'],
             ['alertDeduction', 'خصم التنبيه', 'ينقص من الدرجة لكل تنبيه'],
             ['slowSessionMinutes', 'دقائق البطء', 'بعدها تتلوّن الجلسة المباشرة بالأصفر'],
