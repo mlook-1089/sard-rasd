@@ -33,6 +33,7 @@ async function main() {
   // v8: درجة الحزب الراسب الثابتة (قابلة للتعديل من إعدادات المدير)
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS fail_score INTEGER NOT NULL DEFAULT 50`;
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS unread_score INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS absent_score INTEGER`;
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS leftover_enabled BOOLEAN NOT NULL DEFAULT false`;
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS leftover_hidden JSONB NOT NULL DEFAULT '[]'::jsonb`;
   await sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS leftover_list JSONB NOT NULL DEFAULT '[]'::jsonb`;

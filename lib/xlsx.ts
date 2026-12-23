@@ -29,6 +29,7 @@ export function xlsxResponse(filename: string, sheets: SheetSpec[]): Response {
     'تقرير-الطلاب.xlsx': 'students-report.xlsx',
     'تقرير-الحلقات.xlsx': 'circles-report.xlsx',
     'سجل-الرصد.xlsx': 'sessions-report.xlsx',
+    'تقرير-الحضور.xlsx': 'attendance-report.xlsx',
     'قالب-الطلاب.xlsx': 'students-template.xlsx',
     'قالب-الأحزاب-الإجبارية.xlsx': 'mandatory-hizbs-template.xlsx',
     'قالب-الأجزاء-الإجبارية.xlsx': 'mandatory-juzs-template.xlsx',

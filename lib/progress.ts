@@ -1,6 +1,6 @@
 import { db } from './db';
-import { sessions, studentHizbs } from './schema';
-import { sql } from 'drizzle-orm';
+import { attendance, programs, sessions, studentHizbs } from './schema';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getActiveProgramId } from './activeProgram';
 import { getGrading } from './grading';
 
@@ -16,7 +16,8 @@ import { getGrading } from './grading';
  * - الراسب  failed  : المقروء − المجتاز.
  * - المحاولات attempts: كل جلسة تسميع انتهت ولم تُلغَ (تشمل إعادة الراسب).
  * - مجموع أفضل الدرجات bestSum: أفضل درجة لكل حزب مقروء؛ نسبة الدرجات = bestSum ÷ الهدف
- *   (الحزب اللي ما رُصد = «درجة الحزب اللي ما رُصد» من الإعدادات، افتراضيًا صفر).
+ *   (الحزب اللي ما رُصد = «درجة الحزب اللي ما رُصد» من الإعدادات، افتراضيًا صفر،
+ *   وللطالب الغائب «درجة الغائب» إذا كانت محددة).
  */
 export type Progress = {
   target: number;
@@ -53,7 +54,7 @@ export async function sessionScopeSql() {
  */
 export async function loadProgress(): Promise<Map<number, Progress>> {
   const scope = await sessionScopeSql();
-  const [targets, perHizb, grd] = await Promise.all([
+  const [targets, perHizb, grd, absentRows] = await Promise.all([
     db.select({ sid: studentHizbs.studentId, c: sql<number>`count(*)` })
       .from(studentHizbs)
       .groupBy(studentHizbs.studentId),
@@ -71,8 +72,12 @@ export async function loadProgress(): Promise<Map<number, Progress>> {
       .innerJoin(studentHizbs, sql`${studentHizbs.studentId} = ${sessions.studentId} AND ${studentHizbs.hizbNumber} = ${sessions.hizbNumber}`)
       .where(scope)
       .groupBy(sessions.studentId, sessions.hizbNumber),
-    getGrading()
+    getGrading(),
+    db.select({ sid: attendance.studentId }).from(attendance)
+      .innerJoin(programs, eq(programs.id, attendance.programId))
+      .where(and(eq(attendance.status, 'absent'), eq(programs.isActive, true), isNull(programs.archivedAt)))
   ]);
+  const absent = new Set(absentRows.map((a) => a.sid));
 
   const out = new Map<number, Progress>();
   for (const t of targets) out.set(t.sid, emptyProgress(Number(t.c)));
@@ -86,9 +91,10 @@ export async function loadProgress(): Promise<Map<number, Progress>> {
     p.alerts += Number(r.alerts);
     out.set(r.sid, p);
   }
-  for (const p of out.values()) {
+  for (const [sid, p] of out) {
     p.failed = p.recited - p.passed;
-    p.bestSum += Math.max(0, p.target - p.recited) * grd.unreadScore;
+    const missing = absent.has(sid) ? grd.absentScore ?? grd.unreadScore : grd.unreadScore;
+    p.bestSum += Math.max(0, p.target - p.recited) * missing;
   }
   return out;
 }

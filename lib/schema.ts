@@ -24,6 +24,8 @@ export const settings = pgTable('settings', {
   failScore: integer('fail_score').default(50).notNull(),
   // درجة الحزب اللي ما رُصد في نسبة الطالب
   unreadScore: integer('unread_score').default(0).notNull(),
+  // درجة الحزب اللي ما رُصد إذا كان الطالب غائبًا؛ null = مثل unreadScore
+  absentScore: integer('absent_score'),
   errorDeduction: integer('error_deduction').default(2).notNull(),
   alertDeduction: integer('alert_deduction').default(1).notNull(),
   slowSessionMinutes: integer('slow_session_minutes').default(5).notNull(),

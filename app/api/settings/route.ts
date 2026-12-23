@@ -51,6 +51,10 @@ export async function PATCH(req: Request) {
       patch[f] = n;
     }
   }
+  // درجة الغائب: فاضية (null) = نفس درجة الحزب اللي ما رُصد
+  if ('absentScore' in b) {
+    patch.absentScore = b.absentScore === null || b.absentScore === '' ? null : Math.max(0, Math.floor(Number(b.absentScore) || 0));
+  }
   // Sanity: pass threshold cannot exceed totalScore, وfailScore لا يتجاوزه كذلك
   if ('totalScore' in patch || 'passThreshold' in patch || 'failScore' in patch) {
     const [cur] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
