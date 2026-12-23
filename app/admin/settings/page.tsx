@@ -3,6 +3,14 @@ import { useEffect, useState } from 'react';
 import BrandLogo, { announceBrandLogoChange } from '@/components/BrandLogo';
 import type { LevelGroup } from '@/lib/levelGroups';
 
+// إعدادات الدرجات مجموعة حسب السؤال اللي تجاوب عليه، بدل قائمة وحدة طويلة
+const GRADE_GROUPS: { title: string; hint: string; fields: [string, string][] }[] = [
+  { title: 'درجة الحزب', hint: 'تبدأ كاملة، وينقص منها كل خطأ وتنبيه', fields: [['totalScore', 'الدرجة الكاملة'], ['errorDeduction', 'خصم الخطأ'], ['alertDeduction', 'خصم التنبيه']] },
+  { title: 'النجاح والرسوب', hint: 'اللي ينزل عن درجة النجاح تنحفظ له درجة الراسب', fields: [['passThreshold', 'أقل درجة للنجاح'], ['failScore', 'درجة الراسب']] },
+  { title: 'اللي ما سمّع', hint: 'درجة الغائب عليه هو بس، وحلقته تحسبه مثل الحزب اللي ما رُصد', fields: [['unreadScore', 'حزب ما رُصد'], ['absentScore', 'الغائب']] },
+  { title: 'لون الجلسة المباشرة', hint: 'يتغيّر إذا طوّل الطالب، بالدقائق', fields: [['slowSessionMinutes', 'أصفر بعد'], ['stuckSessionMinutes', 'أحمر بعد']] }
+];
+
 export default function SettingsPage() {
   const [s, setS] = useState<any | null>(null);
   const [adminPassword, setAdminPassword] = useState('');
@@ -207,24 +215,20 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="الدرجات والخصومات" hint="كيف تنحسب درجة التسميع ومتى يُعتبر راسب">
-        <div className="st-rows">
-          {([
-            ['totalScore', 'الدرجة الكلية', 'درجة التسميع بدون أخطاء'],
-            ['passThreshold', 'حد الرسوب', 'أقل من هذي الدرجة = راسب'],
-            ['failScore', 'درجة الحزب الراسب', 'الدرجة اللي تنحفظ لأي حزب راسب'],
-            ['unreadScore', 'درجة الحزب اللي ما رُصد', 'ينحسب بها في نسبة الطالب لين يُرصد'],
-            ['absentScore', 'درجة الغائب', 'لكل حزب على الغائب، في نسبته هو فقط. نتيجة حلقته تحسبه مثل اللي ما رُصد'],
-            ['errorDeduction', 'خصم الخطأ', 'ينقص من الدرجة لكل خطأ'],
-            ['alertDeduction', 'خصم التنبيه', 'ينقص من الدرجة لكل تنبيه'],
-            ['slowSessionMinutes', 'دقائق البطء', 'بعدها تتلوّن الجلسة المباشرة بالأصفر'],
-            ['stuckSessionMinutes', 'دقائق التعثر', 'بعدها تتلوّن الجلسة المباشرة بالأحمر']
-          ] as const).map(([k, label, hint]) => (
-            <label key={k} className="st-r" htmlFor={`set-${k}`}>
-              <span><b>{label}</b><small>{hint}</small></span>
-              <input id={`set-${k}`} type="number" min={0} step={1} defaultValue={(s as any)[k]} onBlur={(e) => handleNumericBlur(k as any, e)} className="u-input" />
-            </label>
-          ))}
-        </div>
+        {GRADE_GROUPS.map((g) => (
+          <div key={g.title} className="st-g" role="group" aria-label={g.title}>
+            <b>{g.title}</b>
+            <small>{g.hint}</small>
+            <div className="st-g-f">
+              {g.fields.map(([k, label]) => (
+                <label key={k} htmlFor={`set-${k}`}>
+                  <span>{label}</span>
+                  <input id={`set-${k}`} type="number" inputMode="numeric" min={0} step={1} defaultValue={s[k] ?? ''} placeholder={k === 'absentScore' ? String(s.unreadScore ?? '') : undefined} onBlur={(e) => handleNumericBlur(k, e)} className="u-input" />
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
       </Section>
 
       <Section title="تجميع مستويات الطلاب" hint="دمج المستويات المتشابهة في فئة وحدة">
@@ -422,11 +426,13 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
         .st-sec > .st-h { border-bottom: 1px solid transparent; transition: border-color .3s; } .st-sec.on > .st-h { border-bottom-color: var(--line); } .st-sec.on > .st-h svg { transform: rotate(180deg); }
         .st-sec > .st-h svg { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
         .st-sec .u-field:last-child { margin-bottom: 0; }
-        .st-rows { display: grid; }
-        .st-r { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: text; }
-        .st-r:first-child { border-top: 0; padding-top: 0; }
-        .st-r > span { flex: 1; min-width: 0; } .st-r b { display: block; font-size: 14px; font-weight: 800; color: var(--ink); } .st-r small { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 600; margin-top: 1px; }
-        .st-r input { width: 84px; flex-shrink: 0; text-align: center; font-weight: 800; font-size: 15px; height: 42px; }
+        .st-g { padding: 14px 0; border-top: 1px solid var(--line); }
+        .st-g:first-child { border-top: 0; padding-top: 0; } .st-g:last-child { padding-bottom: 0; }
+        .st-g > b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+        .st-g > small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; margin-top: 1px; }
+        .st-g-f { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+        .st-g-f span { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink2); margin-bottom: 5px; white-space: nowrap; }
+        .st-g-f input { width: 100%; text-align: center; font-weight: 800; font-size: 16px; height: 44px; }
         .st-sec .st-half { display: inline-block; width: calc(50% - 5px); vertical-align: top; }
         .st-sec .st-half:nth-of-type(odd) { margin-inline-end: 10px; }
         .st-sub { margin: 16px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 800; color: var(--ink2); }
